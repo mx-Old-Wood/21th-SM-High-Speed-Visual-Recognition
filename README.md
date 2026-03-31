@@ -1,39 +1,49 @@
-# Loongson
+# Loongson LS2K0300 库
 
-#### 介绍
-{**以下是 Gitee 平台说明，您可以替换此简介**
-Gitee 是 OSCHINA 推出的基于 Git 的代码托管平台（同时支持 SVN）。专为开发者提供稳定、高效、安全的云端软件开发协作平台
-无论是个人、团队、或是企业，都能够用 Gitee 实现代码托管、项目管理、协作开发。企业项目请看 [https://gitee.com/enterprises](https://gitee.com/enterprises)}
+## 项目介绍
 
-#### 软件架构
-软件架构说明
+Loongson LS2K0300 库是为龙芯 LS2K0300 芯片开发的一套完整的软件库，提供了丰富的硬件驱动、组件和示例代码，帮助开发者快速构建基于 LS2K0300 芯片的应用。
 
+## 项目结构
 
-#### 安装教程
+├── YUYU_LS2K0300/           # 主代码目录
+│   ├── libraries/           # 库文件
+│   │   ├── doc/             # 文档
+│   │   ├── zf_common/       # 通用组件
+│   │   ├── zf_components/   # 功能组件
+│   │   ├── zf_device/       # 设备驱动
+│   │   └── zf_driver/       # 底层驱动
+│   ├── project/             # 项目文件
+│   └── .vscode/             # VSCode 配置
+├── Example/                 # 示例代码
+│   ├── Coreboard_Demo/      # 核心板示例
+│   └── Motherboard_Demo/    # 主板示例
+├── build_all.sh             # 构建脚本
+├── delete_temp_file.sh      # 删除临时文件脚本
+├── LICENSE                  # 许可证文件
+├── README.md                # 中文说明文档
+└── README.en.md             # 英文说明文档
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+## 使用说明
 
-#### 使用说明
+1. **包含库文件**
+   在您的项目中包含相应的头文件和库文件。
+2. **初始化硬件**
+   根据您的硬件配置，调用相应的初始化函数。
+3. **使用功能模块**
+   参考 `Example` 目录下的示例代码，使用库中提供的功能模块。
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+## 许可证
 
-#### 参与贡献
+本项目采用 MIT 许可证，详情请查看 [LICENSE](LICENSE) 文件。
 
-1.  Fork 本仓库
-2.  新建 Feat_xxx 分支
-3.  提交代码
-4.  新建 Pull Request
+## 联系方式
 
+如有问题或建议，欢迎通过以下方式联系：
 
-#### 特技
+- 邮箱：3255802655@qq.com
+- Gitee：[https://gitee.com/amireux_fish/loongson]
 
-1.  使用 Readme\_XXX.md 来支持不同的语言，例如 Readme\_en.md, Readme\_zh.md
-2.  Gitee 官方博客 [blog.gitee.com](https://blog.gitee.com)
-3.  你可以 [https://gitee.com/explore](https://gitee.com/explore) 这个地址来了解 Gitee 上的优秀开源项目
-4.  [GVP](https://gitee.com/gvp) 全称是 Gitee 最有价值开源项目，是综合评定出的优秀开源项目
-5.  Gitee 官方提供的使用手册 [https://gitee.com/help](https://gitee.com/help)
-6.  Gitee 封面人物是一档用来展示 Gitee 会员风采的栏目 [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+## 更新日志
+
+- **v1.0.0**：初始版本，包含基本的硬件驱动和示例代码
