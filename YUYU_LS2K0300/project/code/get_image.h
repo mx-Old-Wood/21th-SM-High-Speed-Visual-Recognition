@@ -69,6 +69,8 @@ extern uint8_t longest_white_column1;               // 左边最长白列
 extern uint8_t longest_white_row1;                  // 左边最长白行
 extern uint8_t longest_white_column2;               // 右边最长白列
 extern uint8_t longest_white_row2;                  // 右边最长白行
+extern bool add_left_line;                          // 添加左线
+extern bool add_right_line;                         // 添加右线
 /****************************** calculate image differ ******************************/
 struct middle_line // 中线
 {
@@ -104,7 +106,7 @@ void calculate_far_differ(uint8_t far_angle_line); // 计算远端偏差
 void calculate_BLDC_differ(uint8_t BLDC_angle_line); // 计算BLDC偏差
 /****************************** function ******************************/
 int16_t add_line(int16_t x, float k, float b); // 添加边线
-void linear_function_draw_line(uint8_t start_row, uint8_t end_row, float k, float b, uint8_t type); // 绘制边线
+void linear_function_draw_line(uint8_t image_buffer[][COL], uint8_t start_row, uint8_t end_row, float k, float b, uint8_t type); // 绘制边线
 int16_t find_max(int16_t a, int16_t b); // 查找最大值
 int16_t find_min(int16_t a, int16_t b); // 查找最小值
 float limit_value(float value, float max_value, float min_value); // 限制值

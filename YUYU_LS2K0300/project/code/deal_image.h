@@ -34,7 +34,7 @@
 extern uint8_t want_start_row;
 extern uint8_t want_end_row;
 /****************************** function ******************************/
-struct point
+struct point // 点
 {
     uint8_t x;
     uint8_t y;
@@ -48,12 +48,12 @@ struct crossroad // 十字路口
     int16_t left_blank_height;
     int16_t right_blank_height;
 };
-extern crossroad judge_crossroad;
+extern struct crossroad judge_crossroad;
 struct zebra_line // 斑马线
 {
     uint8_t flag;
 };
-extern zebra_line judge_zebra_line;
+extern struct zebra_line judge_zebra_line;
 struct roadblock // 避障
 {
     bool left_roadblock_flag;
@@ -61,7 +61,7 @@ struct roadblock // 避障
     uint8_t left_line;
     uint8_t right_line;
 };
-extern roadblock judge_roadblock;
+extern struct roadblock judge_roadblock;
 struct ramp // 坡道
 {
     bool flag;
@@ -69,7 +69,7 @@ struct ramp // 坡道
     uint8_t right_width;
     int16_t time_count;
 };
-extern ramp judge_ramp;
+extern struct ramp judge_ramp;
 extern uint8_t road_differ[120];
 struct island // 环岛
 {
@@ -89,7 +89,7 @@ struct island // 环岛
     float right_type4_k;
     float right_type4_b;
 };
-extern island judge_island;
+extern struct island judge_island;
 
 /****************************** image tracing ******************************/
 void search_edge_init(void); // 初始化搜索边界
