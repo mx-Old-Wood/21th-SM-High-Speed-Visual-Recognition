@@ -107,11 +107,38 @@ void UI_menu_init(void)
     }
     if(repository_fourth != NULL) // Element Parameter 目录
     {
+        // 初始化子菜单 Element Parameter
         UI_menu *zebra_line = creat_UI_menu_folder(repository_fourth, "Zebra Line");
         UI_menu *cross_road = creat_UI_menu_folder(repository_fourth, "Cross Road");
         UI_menu *obstacle = creat_UI_menu_folder(repository_fourth, "Obstacle");
         UI_menu *ramp = creat_UI_menu_folder(repository_fourth, "Ramp");
         UI_menu *island = creat_UI_menu_folder(repository_fourth, "Island");
+        if(zebra_line != NULL) // Zebra Line 目录
+        {
+            creat_UI_menu_parameter(zebra_line, "Flag", &judge_zebra_line.flag, uint8_data);
+        }
+        if(cross_road != NULL) // Cross Road 目录
+        {
+            creat_UI_menu_parameter(cross_road, "Flag", &judge_crossroad.cross_flag, bool_data);
+            creat_UI_menu_parameter(cross_road, "Cross Left Flag", &judge_crossroad.cross_left_flag, bool_data);
+            creat_UI_menu_parameter(cross_road, "Cross Right Flag", &judge_crossroad.cross_right_flag, bool_data);
+        }
+        if(obstacle != NULL) // Obstacle 目录
+        {
+            creat_UI_menu_parameter(obstacle, "Left Roadblock Flag", &judge_roadblock.left_roadblock_flag, bool_data);
+            creat_UI_menu_parameter(obstacle, "Right Roadblock Flag", &judge_roadblock.right_roadblock_flag, bool_data);
+        }
+        if(ramp != NULL) // Ramp 目录
+        {
+            creat_UI_menu_parameter(ramp, "Flag", &judge_ramp.flag, bool_data);
+            creat_UI_menu_parameter(ramp, "Left Width", &judge_ramp.left_width, uint8_data);
+            creat_UI_menu_parameter(ramp, "Right Width", &judge_ramp.right_width, uint8_data);
+        }
+        if(island != NULL) // Island 目录
+        {
+            creat_UI_menu_parameter(island, "Left Island Type", &judge_island.left_island_type, uint8_data);
+            creat_UI_menu_parameter(island, "Right Island Type", &judge_island.right_island_type, uint8_data);
+        }
     }
     if(repository_fifth != NULL) // Model Parameter 目录
     {
