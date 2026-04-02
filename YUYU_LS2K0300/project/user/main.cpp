@@ -28,7 +28,7 @@ int main(int, char**)
                     // 识别红色色块
                     if(stop.misjudge_flag == false)
                     {
-                        detect_red_block(60, 80, 20, 140);
+                        detect_red_block(50, 90, 30, 130);
                     }
                     if(stop.detect_RGB_red == true) // 检测到红色色块
                     {
