@@ -59,7 +59,7 @@ void motor_init(void)
     moving_filter_init(&filter_left, 0);
     moving_filter_init(&filter_right, 0);
     #if 1 == USE_SPEED_DECISION // 速度决策初始化
-    decision.max_speed = (int16_t)(constant_speed * 1.05);
+    decision.max_speed = (int16_t)(constant_speed * 1.1);
     decision.min_speed = (int16_t)(constant_speed * 0.95);
     #endif
     printf("motor initial ok\r\n");
@@ -163,7 +163,7 @@ void speed_calculate_dir(void)
     else
     {
         #if 1 == USE_SPEED_DECISION
-        set_speed = speed_decision(); // 速度决策
+            set_speed = speed_decision(); // 速度决策
         #endif
         int16_t left_pulse = 0;
         int16_t right_pulse = 0;
