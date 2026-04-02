@@ -183,23 +183,17 @@ void speed_calculate_dir(void)
         {
             float decrease_speed = (float)(set_speed * MODEL_SPEED);
             float change_speed = (float)(set_speed * DIFFER_SPEED);
-            // 限制转向速度差，防止过度转向
-            float max_change_speed = set_speed * 0.4; // 最大速度差限制
-            if(change_speed > max_change_speed)
-            {
-                change_speed = max_change_speed;
-            }
             left_pulse = decrease_speed;
             right_pulse = decrease_speed;
             if(last_model_type == 1) // Left
             {
-                left_pulse = decrease_speed - change_speed;
+                left_pulse = decrease_speed;
                 right_pulse = decrease_speed + change_speed;
             }
             else if(last_model_type == 2) // Right
             {
                 left_pulse = decrease_speed + change_speed;
-                right_pulse = decrease_speed - change_speed;
+                right_pulse = decrease_speed;
             }
             else if(last_model_type == 3) // Str
             {
@@ -231,11 +225,11 @@ void speed_calculate_dir(void)
             if(last_model_type == 1) // 原先是左转，现在右转
             {
                 left_pulse = decrease_speed + change_speed;
-                right_pulse = decrease_speed - change_speed;
+                right_pulse = decrease_speed;
             }
             else if(last_model_type == 2) // 原先是右转，现在左转
             {
-                left_pulse = decrease_speed - change_speed;
+                left_pulse = decrease_speed;
                 right_pulse = decrease_speed + change_speed;
             }
             else if(last_model_type == 3) // 直线行驶，不需要反向转向
