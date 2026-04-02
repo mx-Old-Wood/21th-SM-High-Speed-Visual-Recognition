@@ -30,7 +30,7 @@ int main(int, char**)
                     {
                         detect_red_block(50, 90, 30, 130);
                     }
-                    if(stop.detect_RGB_red == true) // 检测到红色色块
+                    if(stop.detect_RGB_red == true || model_area > 2 * MIN_AREA)
                     {
                         /********模型识别调用********/
                         // if (!classifier.captureFrame())

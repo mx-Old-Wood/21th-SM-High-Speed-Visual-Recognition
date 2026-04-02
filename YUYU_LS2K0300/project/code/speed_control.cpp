@@ -168,83 +168,89 @@ void speed_calculate_dir(void)
         int16_t left_pulse = 0;
         int16_t right_pulse = 0;
         // 色块识别后的转向控制
-        static int16_t turn_count = 0;
         static bool model_turn_flag = false;
-        static bool reverse_turn_flag = false;
+        static bool model_return_flag = false;
         static uint8_t last_model_type = 0;
-        if(model_type != 0) // stop.detect_RGB_red == true
+        static uint8_t turn_count = 0;
+        static uint8_t return_count = 0;
+        if(stop.detect_RGB_red == true)
         {
-            model_turn_flag = true;
-            reverse_turn_flag = false;
-            turn_count = 0;
-            last_model_type = model_type;
+            if(model_area > MIN_AREA)
+            {
+                // 识别到红色色块，开始减速
+                float decrease_speed = (float)(set_speed * MODEL_SPEED);
+                left_pulse = decrease_speed;
+                right_pulse = decrease_speed;
+                if(model_area > 2 * MIN_AREA && model_type != 0)
+                {
+                    // 面积大于2倍MIN_AREA，开始模型检测
+                    if(model_type != last_model_type)
+                    {
+                        // model_type变化，开始转弯
+                        last_model_type = model_type;
+                        model_turn_flag = true;
+                        model_return_flag = false;
+                        turn_count = 0;
+                        return_count = 0;
+                    }
+                }
+            }
         }
-        if(model_turn_flag)
+        else if(model_turn_flag)
         {
-            float decrease_speed = (float)(set_speed * MODEL_SPEED);
+            // 执行转弯操作
+            float decrease_speed = set_speed;
             float change_speed = (float)(set_speed * DIFFER_SPEED);
-            left_pulse = decrease_speed;
-            right_pulse = decrease_speed;
-            if(last_model_type == 1) // Left
+            if(last_model_type == 1) // 左转
             {
                 left_pulse = decrease_speed - change_speed;
                 right_pulse = decrease_speed + change_speed;
             }
-            else if(last_model_type == 2) // Right
+            else if(last_model_type == 2) // 右转
             {
                 left_pulse = decrease_speed + change_speed;
                 right_pulse = decrease_speed - change_speed;
             }
-            else if(last_model_type == 3) // Str
+            else if(last_model_type == 3) // 直行
             {
                 left_pulse = decrease_speed;
                 right_pulse = decrease_speed;
             }
             turn_count++;
-            // 控制转向持续时间
-            if(turn_count >= 30 || last_model_type == 3) // 转向持续一定时间后停止
+            if(turn_count > 40)
             {
+                turn_count = 0;
                 model_turn_flag = false;
-                reverse_turn_flag = true;
-                turn_count = 0;
+                model_return_flag = true;
             }
         }
-        else if(reverse_turn_flag)
+        else if(model_return_flag)
         {
-            float decrease_speed = (float)(set_speed * MODEL_SPEED);
+            // 执行反向转弯，回到赛道
+            float decrease_speed = set_speed;
             float change_speed = (float)(set_speed * DIFFER_SPEED);
-            // 限制转向速度差，防止过度转向
-            float max_change_speed = set_speed * 0.4; // 最大速度差限制
-            if(change_speed > max_change_speed)
-            {
-                change_speed = max_change_speed;
-            }
-            left_pulse = decrease_speed;
-            right_pulse = decrease_speed;
-            // 反向转向
-            if(last_model_type == 1) // 原先是左转，现在右转
+            if(last_model_type == 1) // 原左转，现在右转
             {
                 left_pulse = decrease_speed + change_speed;
                 right_pulse = decrease_speed - change_speed;
             }
-            else if(last_model_type == 2) // 原先是右转，现在左转
+            else if(last_model_type == 2) // 原右转，现在左转
             {
                 left_pulse = decrease_speed - change_speed;
                 right_pulse = decrease_speed + change_speed;
             }
-            else if(last_model_type == 3) // 直线行驶，不需要反向转向
+            else if(last_model_type == 3) // 直行，不需要反向转弯
             {
                 left_pulse = decrease_speed;
                 right_pulse = decrease_speed;
-                reverse_turn_flag = false;
-                turn_count = 0;
             }
-            turn_count++;
-            // 控制反向转向持续时间
-            if(turn_count >= 30 || last_model_type == 3) // 反向转向持续一定时间后停止
+            return_count++;
+            if(return_count > 40)
             {
-                reverse_turn_flag = false;
-                turn_count = 0;
+                // 反向转弯完成，回到赛道
+                return_count = 0;
+                model_return_flag = false;
+                last_model_type = 0; // 重置last_model_type，允许下次检测到相同类型的色块时再次转弯
             }
         }
         else
