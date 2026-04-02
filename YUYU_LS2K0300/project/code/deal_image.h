@@ -95,7 +95,6 @@ extern struct island judge_island;
 void search_edge_init(void); // 初始化搜索边界
 void search_image_edge(void); // 搜索边界
 void search_line_error(void); // 搜索线错误
-void search_image_edge_again(uint8_t dir); // 0:Left, 1:Right
 /****************************** function ******************************/
 int16_t calculate_cross_product(point p1, point p2, point p3); // 计算叉积
 bool judge_on_segment(point p1, point p2, point p3); // 判断是否在线段

@@ -1,15 +1,13 @@
 #include "get_image.h"
 
-uint16_t* rgb_image;            // 定义RGB图像数据指针，用于存放摄像头采集到的RGB图像首地址
-uint8_t* gray_image;            // 灰度图像数据指针，指向摄像头采集到的灰度图像缓冲区首地址
-uint8_t image_buffer[ROW][COL]; // 图像缓冲区，用于存储处理后的图像数据
+uint16_t* rgb_image;                // 定义RGB图像数据指针，用于存放摄像头采集到的RGB图像首地址
+uint8_t* gray_image;                // 灰度图像数据指针，指向摄像头采集到的灰度图像缓冲区首地址
+uint8_t image_buffer[ROW][COL];     // 图像缓冲区，用于存储处理后的图像数据
 
 // 处理基本图像
 struct boundary verge;
 struct white_column longest_white_column;
 struct middle_line center;
-bool add_left_line = false; // 是否添加左边界线
-bool add_right_line = false; // 是否添加右边界线
 // 处理图像偏差
 struct image_differ angle_line = 
 {
@@ -623,49 +621,27 @@ int16_t add_line(int16_t x, float k, float b)
  */
 void linear_function_draw_line(uint8_t image_buffer[][COL], uint8_t start_row, uint8_t end_row, float k, float b, uint8_t type)
 {
-    if(type == 1) // Left
+    if(type == 1) // 直接更新左边界
     {
-        // 从 start_row 开始补左边界 <--
-        for(uint8_t i = start_row; i >= end_row; i--) 
+        for(uint8_t i = start_row; i >= end_row; i--)
         {
-            int16_t base_col = add_line(i, k, b);
-            for(int8_t offset = -1; offset >= -4; offset--) 
-            {
-                int16_t c = base_col + offset;
-                if(c < (int16_t)(LEFT_BOUNDARY_COLUMN - 2))
-                {
-                    c = LEFT_BOUNDARY_COLUMN - 2;
-                }
-                if(c > (int16_t)(RIGHT_BOUNDARY_COLUMN + 2))
-                {
-                    c = RIGHT_BOUNDARY_COLUMN + 2;
-                }
-                image_buffer[i][(uint8_t)c] = BLACK;
-            }
+            int16_t col = add_line(i, k, b);
+            col = limit_value(col, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+            verge.left[i].column = (uint8_t)col;
+            verge.left[i].flag = 1; // 设置有效标志
         }
-        add_left_line = true;
     }
-    if(type == 2) // Right
+    else if(type == 2) // 直接更新右边界
     {
-        // 从 start_row 开始补右边界 -->
-        for (uint8_t i = start_row; i >= end_row; i--)
+        for(uint8_t i = start_row; i >= end_row; i--)
         {
-            int16_t base_col = add_line(i, k, b);
-            for(int8_t offset = 1; offset <= 4; offset++)
-            {
-                int16_t c = base_col + offset;
-                if(c < (int16_t)(LEFT_BOUNDARY_COLUMN - 2))
-                {
-                    c = LEFT_BOUNDARY_COLUMN - 2;
-                }
-                if(c > (int16_t)(RIGHT_BOUNDARY_COLUMN + 2))
-                {
-                    c = RIGHT_BOUNDARY_COLUMN + 2;
-                }
-                image_buffer[i][(uint8_t)c] = BLACK;
-            }
+            int16_t col = add_line(i, k, b);
+            // 限制列坐标在有效范围内
+            col = limit_value(col, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+            // 直接更新边界信息
+            verge.right[i].column = (uint8_t)col;
+            verge.right[i].flag = 1; // 设置有效标志
         }
-        add_right_line = true;
     }
 }
 
