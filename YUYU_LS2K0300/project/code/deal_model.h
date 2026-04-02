@@ -4,10 +4,10 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** model ******************************/
-#define  MIN_AREA              (25.0) // 最小色块面积
+#define  MIN_AREA              (20.0) // 最小色块面积
 #define  CENTER_TOLERANCE      (0.2) // 中心色块位置容差
 #define  MODEL_SPEED           (0.8) // set_speed = MODEL_SPEED * constant_speed
-#define  DIFFER_SPEED          (0.3) // set_speed = DIFFER_SPEED * constant_speed + decrease_speed
+#define  DIFFER_SPEED          (0.4) // set_speed = DIFFER_SPEED * constant_speed + decrease_speed
 /****************************** filter ******************************/
 #define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小
 /****************************** tensorflow ******************************/
@@ -25,6 +25,8 @@
 
 // model
 extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3
+extern uint8_t last_model_type; // 上一次模型类型
+extern float model_area; // 红色色块面积
 struct MajorityVoteFilter // 多数投票滤波器结构体
 {
     int16_t window_size;    // 滑动窗口大小
