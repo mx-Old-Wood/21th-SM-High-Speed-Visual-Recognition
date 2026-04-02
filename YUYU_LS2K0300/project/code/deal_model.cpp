@@ -82,7 +82,7 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         // 中心位置判断
         bool box_centered = (cx >= (col_max - col_min) * CENTER_TOLERANCE) && (cx <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
         // 面积判定
-        bool box_enough = area > MIN_AREA && (area < MIN_AREA * 3); // 排除红色避障干扰
+        bool box_enough = area > MIN_AREA && (area < MIN_AREA * 8); // 排除红色避障干扰
         if(box_centered && box_enough)
         {
             find_block = true;

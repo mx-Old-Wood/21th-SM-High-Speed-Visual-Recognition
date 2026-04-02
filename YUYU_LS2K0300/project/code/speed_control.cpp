@@ -187,13 +187,13 @@ void speed_calculate_dir(void)
             right_pulse = decrease_speed;
             if(last_model_type == 1) // Left
             {
-                left_pulse = decrease_speed;
+                left_pulse = decrease_speed - change_speed;
                 right_pulse = decrease_speed + change_speed;
             }
             else if(last_model_type == 2) // Right
             {
                 left_pulse = decrease_speed + change_speed;
-                right_pulse = decrease_speed;
+                right_pulse = decrease_speed - change_speed;
             }
             else if(last_model_type == 3) // Str
             {
@@ -225,11 +225,11 @@ void speed_calculate_dir(void)
             if(last_model_type == 1) // 原先是左转，现在右转
             {
                 left_pulse = decrease_speed + change_speed;
-                right_pulse = decrease_speed;
+                right_pulse = decrease_speed - change_speed;
             }
             else if(last_model_type == 2) // 原先是右转，现在左转
             {
-                left_pulse = decrease_speed;
+                left_pulse = decrease_speed - change_speed;
                 right_pulse = decrease_speed + change_speed;
             }
             else if(last_model_type == 3) // 直线行驶，不需要反向转向
