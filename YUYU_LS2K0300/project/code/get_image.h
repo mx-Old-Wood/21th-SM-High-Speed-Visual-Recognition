@@ -69,8 +69,6 @@ extern uint8_t longest_white_column1;               // 左边最长白列
 extern uint8_t longest_white_row1;                  // 左边最长白行
 extern uint8_t longest_white_column2;               // 右边最长白列
 extern uint8_t longest_white_row2;                  // 右边最长白行
-extern bool add_left_line;                          // 添加左线
-extern bool add_right_line;                         // 添加右线
 /****************************** calculate image differ ******************************/
 struct middle_line // 中线
 {
