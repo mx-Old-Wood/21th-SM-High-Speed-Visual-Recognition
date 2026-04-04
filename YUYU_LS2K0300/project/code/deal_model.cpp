@@ -85,7 +85,7 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         // 中心位置判断
         bool box_centered = (cx >= (col_max - col_min) * CENTER_TOLERANCE) && (cx <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
         // 面积判定
-        bool box_enough = area > MIN_AREA && (area < MIN_AREA * 15); // 排除红色避障干扰
+        bool box_enough = area > MIN_AREA && (area < MIN_AREA * 12); // 排除红色避障干扰
         if(box_centered && box_enough)
         {
             find_block = true;
@@ -106,7 +106,7 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         bottom_left_y = best_rect.y + row_min + best_rect.height;
         red_block_w = best_rect.width;
         red_block_h = best_rect.height;
-        model_area = best_rect.width * best_rect.height;
+        model_area = red_block_w * red_block_h;
         // printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
         stop.detect_RGB_red = true;
     }
