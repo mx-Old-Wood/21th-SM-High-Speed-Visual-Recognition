@@ -30,12 +30,12 @@ int main(int, char**)
                     {
                         detect_red_block(50, 90, 30, 130);
                     }
-                    if(stop.detect_RGB_red == true || model_area > 2 * MIN_AREA)
+                    if(stop.detect_RGB_red == true)
                     {
                         /********模型识别调用********/
-                        // if (!classifier.captureFrame())
-                        //     continue;
-                        // classifier.runInference();
+                        if (model_area < DEAL_MODEL_AREA || !classifier.captureFrame())
+                            continue;
+                        classifier.runInference();
                         /********模型识别调用********/
                         // 识别模型
                         detect_model();

@@ -205,6 +205,10 @@ int8_t device_self_detect(void)
         printf("UVC camera initial error.\r\n");
         return -1;
     }
+    if (!classifier.init(&uvc_dev))
+    {
+        return -1;
+    }
     // 初始化陀螺仪，自动检测挂载的IMU型号并完成底层配置
     imu_dev.init();
     gyroscope_init();

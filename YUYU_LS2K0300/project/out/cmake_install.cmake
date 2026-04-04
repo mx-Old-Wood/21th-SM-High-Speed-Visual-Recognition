@@ -1,4 +1,4 @@
-# Install script for directory: /home/yuyu/LS2K0300_Library-master/LS2K300_Library/YUYU_LS2K0300/project/user
+# Install script for directory: /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user
 
 # Set the install prefix
 if(NOT DEFINED CMAKE_INSTALL_PREFIX)
@@ -50,5 +50,5 @@ endif()
 
 string(REPLACE ";" "\n" CMAKE_INSTALL_MANIFEST_CONTENT
        "${CMAKE_INSTALL_MANIFEST_FILES}")
-file(WRITE "/home/yuyu/LS2K0300_Library-master/LS2K300_Library/YUYU_LS2K0300/project/out/${CMAKE_INSTALL_MANIFEST}"
+file(WRITE "/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/out/${CMAKE_INSTALL_MANIFEST}"
      "${CMAKE_INSTALL_MANIFEST_CONTENT}")
