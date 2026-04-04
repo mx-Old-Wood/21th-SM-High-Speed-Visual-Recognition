@@ -23,7 +23,7 @@
 #define IMAGE_DIFFER_MAX           (180.0)          // 180.0 远端放大偏差最大
 #define BLDC_DIFFER_MAX            (20.0)           // 20.0 BLDC偏差最大
 #define PID_DIFFER_MAX             (500.0)          // 500.0 PID图像偏差最大
-#define ROADBLOCK_MAX_DIFFER       (12.0)           // 12.0 避障偏差最大值
+#define ROADBLOCK_MAX_DIFFER       (18.0)           // 18.0 避障偏差最大值
 
 /****************************** basic image ******************************/
 extern uint16_t* rgb_image;                         // RGB图像指针

@@ -933,34 +933,38 @@ void search_roadblock(void)
     judge_roadblock.right_line = verge.right_lose_line.row;
     // 判断避障
     if(verge.left[verge.left_first_point.row].flag == 1 && verge.right[verge.right_first_point.row].flag == 1
+            && verge.left_first_point.row > 100 && verge.right_first_point.row > 100
             && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false
+            && judge_roadblock.left_line - judge_roadblock.right_line > 28
             && image_buffer[judge_roadblock.left_line - 9][(verge.left[judge_roadblock.left_line].column + 10) > RIGHT_BOUNDARY_COLUMN ? RIGHT_BOUNDARY_COLUMN : (verge.left[judge_roadblock.left_line].column + 10)] == BLACK
             && image_buffer[judge_roadblock.left_line - 6][(verge.left[judge_roadblock.left_line].column + 5) > RIGHT_BOUNDARY_COLUMN ? RIGHT_BOUNDARY_COLUMN : (verge.left[judge_roadblock.left_line].column + 5)] == BLACK
             && image_buffer[judge_roadblock.left_line - 3][(verge.left[judge_roadblock.left_line].column + 2) > RIGHT_BOUNDARY_COLUMN ? RIGHT_BOUNDARY_COLUMN : (verge.left[judge_roadblock.left_line].column + 2)] == BLACK
             && image_buffer[judge_roadblock.left_line + 3][(verge.left[judge_roadblock.left_line].column + 2) > RIGHT_BOUNDARY_COLUMN ? RIGHT_BOUNDARY_COLUMN : (verge.left[judge_roadblock.left_line].column + 2)] == WHITE
             && image_buffer[judge_roadblock.left_line + 6][(verge.left[judge_roadblock.left_line].column + 5) > RIGHT_BOUNDARY_COLUMN ? RIGHT_BOUNDARY_COLUMN : (verge.left[judge_roadblock.left_line].column + 5)] == WHITE
             && image_buffer[judge_roadblock.left_line][START_MIDDLE_COLUMN] == WHITE && judge_roadblock.left_line > OBSTACLE_JUDGE_ROW
-            // && image_buffer[judge_roadblock.left_line][(verge.left[judge_roadblock.left_line].column - 2) < LEFT_BOUNDARY_COLUMN ? LEFT_BOUNDARY_COLUMN : (verge.left[judge_roadblock.left_line].column - 2)] == BLACK
-            // && image_buffer[judge_roadblock.left_line - 2][(verge.left[judge_roadblock.left_line].column - 2) < LEFT_BOUNDARY_COLUMN ? LEFT_BOUNDARY_COLUMN : (verge.left[judge_roadblock.left_line].column - 2)] == BLACK
-            && abs(verge.left[verge.left_inflection.row].column - verge.left[judge_roadblock.left_line].column) <= 2
-            && verge.left[verge.left_last_point.row].column <= START_MIDDLE_COLUMN // 弯道
+            && abs(verge.left_inflection.row - judge_roadblock.left_line) <= 2
+            && abs(verge.left[verge.left_inflection.row].column - verge.left[judge_roadblock.left_line].column) <= 5
+            && verge.left[verge.left_last_point.row].column < (START_MIDDLE_COLUMN - 25) // 弯道
+            && verge.right[verge.right_last_point.row].column > START_MIDDLE_COLUMN // 弯道
         ) // 左避障
     {
         judge_roadblock.left_roadblock_flag = true;
         judge_roadblock.right_roadblock_flag = false;
     }
     else if(verge.left[verge.left_first_point.row].flag == 1 && verge.right[verge.right_first_point.row].flag == 1
+            && verge.left_first_point.row > 100 && verge.right_first_point.row > 100
             && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false
+            && judge_roadblock.right_line - judge_roadblock.left_line > 28
             && image_buffer[judge_roadblock.right_line - 9][(verge.right[judge_roadblock.right_line].column - 10) < LEFT_BOUNDARY_COLUMN ? LEFT_BOUNDARY_COLUMN : (verge.right[judge_roadblock.right_line].column - 10)] == BLACK
             && image_buffer[judge_roadblock.right_line - 6][(verge.right[judge_roadblock.right_line].column - 5) < LEFT_BOUNDARY_COLUMN ? LEFT_BOUNDARY_COLUMN : (verge.right[judge_roadblock.right_line].column - 5)] == BLACK
             && image_buffer[judge_roadblock.right_line - 3][(verge.right[judge_roadblock.right_line].column - 2) < LEFT_BOUNDARY_COLUMN ? LEFT_BOUNDARY_COLUMN : (verge.right[judge_roadblock.right_line].column - 2)] == BLACK
             && image_buffer[judge_roadblock.right_line + 3][(verge.right[judge_roadblock.right_line].column - 2) < LEFT_BOUNDARY_COLUMN ? LEFT_BOUNDARY_COLUMN : (verge.right[judge_roadblock.right_line].column - 2)] == WHITE
             && image_buffer[judge_roadblock.right_line + 6][(verge.right[judge_roadblock.right_line].column - 5) < LEFT_BOUNDARY_COLUMN ? LEFT_BOUNDARY_COLUMN : (verge.right[judge_roadblock.right_line].column - 5)] == WHITE
             && image_buffer[judge_roadblock.right_line][START_MIDDLE_COLUMN] == WHITE && judge_roadblock.right_line > OBSTACLE_JUDGE_ROW
-            // && image_buffer[judge_roadblock.right_line][(verge.right[judge_roadblock.right_line].column + 2) > RIGHT_BOUNDARY_COLUMN ? RIGHT_BOUNDARY_COLUMN : (verge.right[judge_roadblock.right_line].column + 2)] == BLACK
-            // && image_buffer[judge_roadblock.right_line - 2][(verge.right[judge_roadblock.right_line].column + 2) > RIGHT_BOUNDARY_COLUMN ? RIGHT_BOUNDARY_COLUMN : (verge.right[judge_roadblock.right_line].column + 2)] == BLACK
-            && abs(verge.right[verge.right_inflection.row].column - verge.right[judge_roadblock.right_line].column) <= 2
-            && verge.right[verge.right_last_point.row].column >= START_MIDDLE_COLUMN // 弯道
+            && abs(verge.right_inflection.row - judge_roadblock.right_line) <= 2
+            && abs(verge.right[verge.right_inflection.row].column - verge.right[judge_roadblock.right_line].column) <= 5
+            && verge.left[verge.left_last_point.row].column < START_MIDDLE_COLUMN // 弯道
+            && verge.right[verge.right_last_point.row].column > (START_MIDDLE_COLUMN + 25) // 弯道
         ) // 右避障
     {
         judge_roadblock.left_roadblock_flag = false;
@@ -1006,7 +1010,7 @@ void search_ramp(void)
         }
         if(judge_ramp.flag == false && judge_times >= RAMP_JUDGE_TIMES
             && verge.left_last_point.row < 40 && verge.right_last_point.row < 40
-            && verge.left[verge.left_last_point.row].column < (START_MIDDLE_COLUMN - 15) && verge.right[verge.right_last_point.row].column > (START_MIDDLE_COLUMN + 15)
+            && verge.left[verge.left_last_point.row].column < (START_MIDDLE_COLUMN - 10) && verge.right[verge.right_last_point.row].column > (START_MIDDLE_COLUMN + 10)
             && verge.left_first_point.row >= 100 && verge.right_first_point.row >= 100
             && judge_ramp.left_width < RAMP_STANDER_WIDTH && judge_ramp.right_width < RAMP_STANDER_WIDTH)
         {
@@ -1683,7 +1687,7 @@ void judge_element(void)
             && model_type == 0 && stop.misjudge_flag == false
             )
         {
-            // search_roadblock(); // 搜索避障
+            search_roadblock(); // 搜索避障
         }
         if(judge_zebra_line.flag != 2
             && judge_crossroad.cross_flag == false && judge_crossroad.cross_left_flag == false && judge_crossroad.cross_right_flag == false
@@ -1757,12 +1761,12 @@ void element_reminder(void)
     else if(judge_roadblock.right_roadblock_flag)
     {
         printf("RIGHT_ROADBLOCK.\r\n");
-        // beep_enable(1);
+        beep_enable(1);
     }
     else if(judge_ramp.flag)
     {
         printf("RAMP.\r\n");
-        // beep_enable(1);
+        beep_enable(1);
     }
     else
     {
