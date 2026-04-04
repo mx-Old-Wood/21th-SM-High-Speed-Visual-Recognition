@@ -5,8 +5,8 @@
 
 /****************************** model ******************************/
 #define  MIN_AREA              (20.0) // 最小色块面积
-#define  DEAL_MODEL_AREA       (100)
-#define  CENTER_TOLERANCE      (0.2) // 中心色块位置容差
+#define  DEAL_MODEL_AREA       (90.0) // 模型识别最小面积阈值
+#define  CENTER_TOLERANCE      (0.25) // 中心色块位置容差
 #define  MODEL_SPEED           (0.6) // set_speed = MODEL_SPEED * constant_speed
 #define  DIFFER_SPEED          (0.4) // set_speed = DIFFER_SPEED * constant_speed + decrease_speed
 enum image_category
