@@ -14,8 +14,8 @@ float island_angle_Kp = 1.4;
 float island_angle_Ki = 0.0;
 float island_angle_Kd = 16.0;
 // 偏差环 set_speed = 80时differ_Kp1 = 0.0，differ_Kp2 = 1.0，differ_Kd = 0.0
-float differ_Kp1[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0}; 
-float differ_Kp2[10] = {1.0, 1.1, 1.2, 1.3, 1.5, 1.6, 1.7, 1.9, 0.0, 0.0};
+float differ_Kp1[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.1, 0.2, 0.0, 0.0}; 
+float differ_Kp2[10] = {1.0, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 1.9, 0.0, 0.0};
 float differ_Kd[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 // gyroscope
 gyroscope gyro;
