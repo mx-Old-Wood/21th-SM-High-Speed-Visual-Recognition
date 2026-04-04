@@ -84,18 +84,17 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         // 中心位置判断
         bool box_centered = (cx >= (col_max - col_min) * CENTER_TOLERANCE) && (cx <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
         // 面积判定
-        bool box_enough = area > MIN_AREA && (area < MIN_AREA * 15); // 排除红色避障干扰
+        bool box_enough = area > MIN_AREA && (area < MIN_AREA * 12); // 排除红色避障干扰
         if(box_centered && box_enough)
         {
             find_block = true;
             if(area > max_area)
             {
                 max_area = area;
-                model_area = area;
                 best_rect = cv::boundingRect(contours[i]);
             }
-            printf("[SUCCESS] Red Block Found!\r\n");
-            // printf("[SUCCESS] Red Block Found! Center:(%.1f), Area: %.2f\n", cx, area);
+            // printf("[SUCCESS] Red Block Found!\r\n");
+            printf("[SUCCESS] Red Block Found! Center:(%.1f), Area: %.2f\n", cx, area);
         }
     }
     // 更新状态
@@ -106,6 +105,7 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         bottom_left_y = best_rect.y + row_min + best_rect.height;
         red_block_w = best_rect.width;
         red_block_h = best_rect.height;
+        model_area = red_block_w * red_block_h;
         // printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
         stop.detect_RGB_red = true;
     }
@@ -123,7 +123,7 @@ void detect_model(void)
     // 模型识别
     static int16_t i = 0;
     i++;
-    model_type = 2;
+    model_type = 3;
     // 识别到模型时改变偏差实现转弯
     // if(model_type != 0)
     // {
@@ -147,7 +147,6 @@ void detect_model(void)
         stop.detect_RGB_red = false;
         stop.misjudge_flag = true;
         model_type = 0;
-        model_area = 0.0; // 重置色块面积，避免一直执行模型识别
         classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
         i = 0;
     }
