@@ -71,6 +71,8 @@ int main(int, char**)
                 // }
                 // display_image();
                 // ips200.displayimage_gray(image_buffer[0], COL, ROW);
+
+                // crossroad & island 
                 // ips200.show_string(0, 120, "lose line:");
                 // ips200.show_string(110, 120, "flag:");ips200.show_int(160, 120, verge.left_lose_line.flag, 1);ips200.show_int(180, 120, verge.right_lose_line.flag, 1);
                 // ips200.show_string(0, 140, "row:");ips200.show_int(60, 140, verge.left_lose_line.row, 3);ips200.show_int(100, 140, verge.right_lose_line.row, 3);
@@ -85,6 +87,36 @@ int main(int, char**)
                 // ips200.show_int(0, 260, verge.left_last_point.row, 3);ips200.show_int(40, 260, verge.left[verge.left_last_point.row].column, 3);
                 // ips200.show_int(90, 260, verge.right_last_point.row, 3);ips200.show_int(130, 260, verge.right[verge.right_last_point.row].column, 3);
                 // ips200.show_float(0, 280, gyro_element.island, 5,2);
+
+                // ramp
+                // ips200.show_int(0, 120, verge.left[verge.left_last_point.row + 10].column - verge.left[verge.left_first_point.row - 10].column, 3);
+                // ips200.show_int(90, 120, verge.right[verge.right_first_point.row - 10].column - verge.right[verge.right_last_point.row + 10].column, 3);
+                // ips200.show_int(0, 160, verge.left_last_point.row, 3);ips200.show_int(40, 260, verge.left[verge.left_last_point.row].column, 3);
+                // ips200.show_int(90, 160, verge.right_last_point.row, 3);ips200.show_int(130, 260, verge.right[verge.right_last_point.row].column, 3);
+                // ips200.show_int(0, 200, verge.left_lose_line.flag, 3);
+                // ips200.show_int(90, 200, verge.right_lose_line.flag, 3);
+                // ips200.show_int(0, 240, verge.left_first_point.row, 3);
+                // ips200.show_int(90, 240, verge.right_first_point.row, 3);
+                // roadblock
+                ips200.show_int(0, 120, verge.left[verge.left_first_point.row].flag, 3);
+                ips200.show_int(60, 120, verge.right[verge.right_first_point.row].flag, 3);
+                ips200.show_int(120, 120, verge.left_first_point.row, 3);
+                ips200.show_int(180, 120, verge.right_first_point.row, 3);
+
+                ips200.show_int(0, 160, judge_roadblock.left_roadblock_flag, 3);
+                ips200.show_int(90, 160, judge_roadblock.right_roadblock_flag, 3);
+
+                ips200.show_int(0, 200, judge_roadblock.left_line, 3);
+                ips200.show_int(60, 200, judge_roadblock.right_line, 3);
+                ips200.show_int(120, 200, verge.left[judge_roadblock.left_line].column, 3);
+                ips200.show_int(180, 200, verge.right[judge_roadblock.right_line].column, 3);
+
+                ips200.show_int(0, 240, verge.left[verge.left_inflection.row].column - verge.left[judge_roadblock.left_line].column, 3);
+                ips200.show_int(90, 240, verge.right[verge.right_inflection.row].column - verge.right[judge_roadblock.right_line].column, 3);
+
+                ips200.show_int(0, 260, verge.left[verge.left_last_point.row].column, 3);
+                ips200.show_int(90, 260, verge.right[verge.right_last_point.row].column, 3);
+
 
                 // if(judge_zebra_line.flag == 2 || stop.stop_flag == 2) // 识别到线或停止标志进入菜单界面
                 // {
