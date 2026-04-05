@@ -59,7 +59,6 @@ int main(int, char**)
                 #endif
                 // display_image();
                 // ips200.displayimage_gray(image_buffer[0], COL, ROW);
-
                 // crossroad & island 
                 // ips200.show_string(0, 120, "lose line:");
                 // ips200.show_string(110, 120, "flag:");ips200.show_int(160, 120, verge.left_lose_line.flag, 1);ips200.show_int(180, 120, verge.right_lose_line.flag, 1);
@@ -100,8 +99,7 @@ int main(int, char**)
                 // ips200.show_int(90, 240, verge.right[verge.right_inflection.row].column - verge.right[judge_roadblock.right_line].column, 3);
                 // ips200.show_int(0, 260, verge.left[verge.left_last_point.row].column, 3);
                 // ips200.show_int(90, 260, verge.right[verge.right_last_point.row].column, 3);
-
-
+                // ips200.show_float(0, 280, gyro_element.island, 5,2);
                 // if(judge_zebra_line.flag == 2 || stop.stop_flag == 2) // 识别到线或停止标志进入菜单界面
                 // {
                 //     system_self_lock = false;
