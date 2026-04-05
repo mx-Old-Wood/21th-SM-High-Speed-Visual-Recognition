@@ -71,6 +71,16 @@ struct island judge_island =
     .right_type4_k = 0.0,
     .right_type4_b = 0.0
 };
+// 元素状态变量，用于跟踪上一次的状态
+static bool last_cross_flag = false;
+static bool last_cross_left_flag = false;
+static bool last_cross_right_flag = false;
+static uint8_t last_left_island_type = 0;
+static uint8_t last_right_island_type = 0;
+static uint8_t last_zebra_line_flag = 0;
+static bool last_left_roadblock_flag = false;
+static bool last_right_roadblock_flag = false;
+static bool last_ramp_flag = false;
 
 /****************************** image tracing ******************************/
 /**
@@ -1723,52 +1733,82 @@ void judge_element(void)
 void element_reminder(void)
 {
     // 识别元素
-    if(judge_crossroad.cross_flag)
+    if(judge_crossroad.cross_flag && !last_cross_flag)
     {
-        printf("CROSS_ROAD.\r\n");
+        printf("[SUCCESS]CROSS_ROAD.\r\n");
         beep_enable(1);
+        last_cross_flag = true;
     }
-    else if(judge_crossroad.cross_left_flag)
+    else if(judge_crossroad.cross_left_flag && !last_cross_left_flag)
     {
-        printf("LEFT_CROSS_ROAD.\r\n");
+        printf("[SUCCESS]LEFT_CROSS_ROAD.\r\n");
         beep_enable(1);
+        last_cross_left_flag = true;
     }
-    else if(judge_crossroad.cross_right_flag)
+    else if(judge_crossroad.cross_right_flag && !last_cross_right_flag)
     {
-        printf("RIGHT_CROSS_ROAD.\r\n");
+        printf("[SUCCESS]RIGHT_CROSS_ROAD.\r\n");
         beep_enable(1);        
+        last_cross_right_flag = true;
     }
-    else if(judge_island.left_island_type != 0)
+    else if(judge_island.left_island_type != 0 && judge_island.left_island_type != last_left_island_type)
     {
-        printf("LEFT_ISLAND_TYPE = %d\r\n", judge_island.left_island_type);
+        printf("[SUCCESS]LEFT_ISLAND_TYPE = %d\r\n", judge_island.left_island_type);
         // beep_enable(1);
+        last_left_island_type = judge_island.left_island_type;
     }
-    else if(judge_island.right_island_type != 0)
+    else if(judge_island.right_island_type != 0 && judge_island.right_island_type != last_right_island_type)
     {
-        printf("RIGHT_ISLAND_TYPE = %d\r\n", judge_island.right_island_type);
+        printf("[SUCCESS]RIGHT_ISLAND_TYPE = %d\r\n", judge_island.right_island_type);
         // beep_enable(1);        
+        last_right_island_type = judge_island.right_island_type;
     }   
-    else if(judge_zebra_line.flag == 2)
+    else if(judge_zebra_line.flag == 2 && judge_zebra_line.flag != last_zebra_line_flag)
     {
-        printf("ZEBRA_LINE.\r\n");
-        // beep_enable(1);
-    }
-    else if(judge_roadblock.left_roadblock_flag)
-    {
-        printf("LEFT_ROADBLOCK.\r\n");
+        printf("[SUCCESS]ZEBRA_LINE.\r\n");
+        printf("[SUCCESS]MANBA OUT!\r\n");
         beep_enable(1);
+        last_zebra_line_flag = judge_zebra_line.flag;
     }
-    else if(judge_roadblock.right_roadblock_flag)
+    else if(judge_roadblock.left_roadblock_flag && !last_left_roadblock_flag)
     {
-        printf("RIGHT_ROADBLOCK.\r\n");
+        printf("[SUCCESS]LEFT_ROADBLOCK.\r\n");
         beep_enable(1);
+        last_left_roadblock_flag = true;
     }
-    else if(judge_ramp.flag)
+    else if(judge_roadblock.right_roadblock_flag && !last_right_roadblock_flag)
     {
-        printf("RAMP.\r\n");
+        printf("[SUCCESS]RIGHT_ROADBLOCK.\r\n");
         beep_enable(1);
+        last_right_roadblock_flag = true;
     }
-    else
+    else if(judge_ramp.flag && !last_ramp_flag)
+    {
+        printf("[SUCCESS]RAMP.\r\n");
+        beep_enable(1);
+        last_ramp_flag = true;
+    }
+    // 状态重置
+    if(!judge_crossroad.cross_flag && !judge_crossroad.cross_left_flag && !judge_crossroad.cross_right_flag 
+        && judge_island.left_island_type == 0 && judge_island.right_island_type == 0
+        && judge_zebra_line.flag != 2 && !judge_roadblock.left_roadblock_flag 
+        && !judge_roadblock.right_roadblock_flag && !judge_ramp.flag)
+    {
+        last_cross_flag = false;
+        last_cross_left_flag = false;
+        last_cross_right_flag = false;
+        last_left_island_type = 0;
+        last_right_island_type = 0;
+        last_zebra_line_flag = 0;
+        last_left_roadblock_flag = false;
+        last_right_roadblock_flag = false;
+        last_ramp_flag = false;
+    }
+    // 如果没有任何元素，关闭蜂鸣器
+    if(!judge_crossroad.cross_flag && !judge_crossroad.cross_left_flag && !judge_crossroad.cross_right_flag 
+        && judge_island.left_island_type == 0 && judge_island.right_island_type == 0
+        && judge_zebra_line.flag != 2 && !judge_roadblock.left_roadblock_flag 
+        && !judge_roadblock.right_roadblock_flag && !judge_ramp.flag)
     {
         beep_enable(0);
     }
