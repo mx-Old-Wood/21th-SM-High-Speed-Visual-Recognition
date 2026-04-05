@@ -1,7 +1,7 @@
 #include "get_image.h"
 
 uint16_t* rgb_image;                // 定义RGB图像数据指针，用于存放摄像头采集到的RGB图像首地址
-uint8_t* gray_image;                // 灰度图像数据指针，指向摄像头采集到的灰度图像缓冲区首地址
+uint8_t* gray_image;               // 灰度图像数据指针，指向摄像头采集到的灰度图像缓冲区首地址
 uint8_t image_buffer[ROW][COL];     // 图像缓冲区，用于存储处理后的图像数据
 
 // 处理基本图像
