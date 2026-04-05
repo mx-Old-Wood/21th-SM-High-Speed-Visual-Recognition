@@ -215,24 +215,6 @@ void detect_model(void)
     static uint8_t i = 0;
     model_output[i] = classifier.getPredictionIndex();
     i = (i + 1) % 5;
-    // 识别到模型时改变偏差实现转弯
-    // if(model_type != 0)
-    // {
-    //     float model_differ = 0.0;
-    //     if(model_type == 1) // Left
-    //     {
-    //         model_differ = angle_line.differ_far + 40;
-    //     }
-    //     else if(model_type == 2) // Right
-    //     {
-    //         model_differ = angle_line.differ_far - 40;
-    //     }
-    //     else if(model_type == 3) // Str
-    //     {
-    //         model_differ = angle_line.differ_far;
-    //     }
-    //     angle_line.differ_far = model_differ;
-    // }
     if(model_output[0] == model_output[1] && model_output[0] != -1)
     {
         model_type = model_index_categorize();
