@@ -28,7 +28,7 @@ int main(int, char**)
                     // 识别红色色块
                     if(stop.misjudge_flag == false)
                     {
-                        // detect_red_block(50, 90, 30, 130);
+                        detect_red_block(50, 90, 40, 120);
                     }
                     if(stop.detect_RGB_red == true)
                     {
@@ -43,11 +43,9 @@ int main(int, char**)
                     else
                     {
                         // 压缩灰度图像存储到image_buffer中
-                        cv::Mat gray_original(UVC_HEIGHT, UVC_WIDTH, CV_8UC1, gray_image); // 包装原始灰度图
-                        cv::Mat binary_mat(ROW, COL, CV_8UC1, &image_buffer[0][0]); // 包装目标缓冲区
-                        cv::resize(gray_original, binary_mat, cv::Size(COL, ROW), 0, 0, cv::INTER_AREA); // 缩放
-                        cv::threshold(binary_mat, binary_mat, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU); // OTSU + 二值化
-                        memcpy(image_buffer[0], binary_mat.data, COL * ROW * sizeof(uint8_t)); // 拷贝到image_buffer中
+                        cv::Mat gray_original(ROW, COL, CV_8UC1, gray_image); // 包装灰度图像（使用ROW和COL宏）
+                        cv::threshold(gray_original, gray_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU); // 大津法二值化
+                        memcpy(image_buffer[0], gray_original.data, COL * ROW * sizeof(uint8_t)); // 复制到image_buffer
                         if(stop.misjudge_flag == false)
                         {
                             motor_control_stop();
@@ -59,16 +57,6 @@ int main(int, char**)
                 #if USE_TCP_SERVER != 0
                 TCP_send_data();
                 #endif
-                // if(stop.detect_RGB_red == true)
-                // {
-                //     printf("model_type: %d\r\n", model_type);
-                //     printf("[detect red block]\r\n");
-                //     beep_enable(1);
-                // }
-                // else
-                // {
-                //     beep_enable(0);
-                // }
                 // display_image();
                 // ips200.displayimage_gray(image_buffer[0], COL, ROW);
 

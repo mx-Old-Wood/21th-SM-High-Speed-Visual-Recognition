@@ -4,8 +4,8 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** image size ******************************/
-#define ROW                         UVC_HEIGHT      // 图像行数
-#define COL                         UVC_WIDTH       // 图像列数
+#define ROW                        UVC_HEIGHT       // 图像行数
+#define COL                        UVC_WIDTH        // 图像列数
 #define WHITE                      (255)            // 白色
 #define GRAY                       (100)            // 灰色
 #define BLACK                      (0)              // 黑色
@@ -27,7 +27,7 @@
 
 /****************************** basic image ******************************/
 extern uint16_t* rgb_image;                         // RGB图像指针
-extern uint8_t* gray_image;                         // 灰度图像指针
+extern uint8_t* gray_image;                        // 灰度图像指针
 extern uint8_t image_buffer[ROW][COL];              // 图像缓冲区
 /****************************** TCP ******************************/
 extern uint16_t rgb_image_tcp[UVC_HEIGHT][UVC_WIDTH];
