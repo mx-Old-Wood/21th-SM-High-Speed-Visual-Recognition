@@ -113,7 +113,6 @@ uint8_t* zf_device_uvc::get_gray_image_ptr()
 {
     cv::cvtColor(frame_mjpg, frame_gray, cv::COLOR_BGR2GRAY);
     gray_image = reinterpret_cast<uint8_t*>(frame_gray.ptr(0));
-
     return gray_image;
 }
 
@@ -128,7 +127,6 @@ uint16_t* zf_device_uvc::get_rgb_image_ptr()
 {
     cv::cvtColor(frame_mjpg, frame_rgb, cv::COLOR_BGR2BGR565);
     rgb_image = reinterpret_cast<uint16_t*>(frame_rgb.ptr(0));
-
     return rgb_image;
 }
 

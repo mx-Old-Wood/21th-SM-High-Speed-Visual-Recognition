@@ -17,7 +17,7 @@
 #define  ZEBRA_MAX_TIMES        (9)         // 判断斑马线最大个数
 #define  ZEBRA_MIN_TIMES        (4)         // 判断斑马线最小个数
 /****************************** obstacle ******************************/
-#define  OBSTACLE_JUDGE_ROW     (60)        // 判断避障的丢线行
+#define  OBSTACLE_JUDGE_ROW     (58)        // 判断避障的丢线行
 #define  OBSTACLE_LOSE_LINE     (48)        // 退出避障的丢线行
 #define  OBSTACLE_END_ROW       (48)        // 退出避障的结束行
 /****************************** ramp ******************************/
