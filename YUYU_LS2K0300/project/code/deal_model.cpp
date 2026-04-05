@@ -77,24 +77,41 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         double area = cv::contourArea(contours[i]);
         // printf("area: %.2f\n", area);
         if(area < MIN_AREA) continue;
-        // 计算矩
+        // 计算中心坐标
         cv::Moments m = cv::moments(contours[i]);
         if(m.m00 == 0) continue;
         double cx = m.m10 / m.m00; // 相对于 ROI 左上角的 x 坐标
         // 中心位置判断
-        bool box_centered = (cx >= (col_max - col_min) * CENTER_TOLERANCE) && (cx <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
+        bool box_center = (cx >= (col_max - col_min) * CENTER_TOLERANCE) && (cx <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
         // 面积判定
         bool box_enough = area > MIN_AREA && (area < MIN_AREA * 12); // 排除红色避障干扰
-        if(box_centered && box_enough)
+        // 计算绝对中心坐标（相对于整个图像）
+        double absolute_cx = cx + col_min;
+        // 计算色块的垂直位置（相对于整个图像）
+        cv::Rect current_rect = cv::boundingRect(contours[i]);
+        double absolute_y = current_rect.y + row_min + current_rect.height / 2;
+        // 距离判断
+        bool near_object = (absolute_y > 60); // 距离较近的物体
+        // 位置判断：根据距离调整位置限制
+        bool center_region;
+        if(near_object)
+        {
+            center_region = (absolute_cx >= 50) && (absolute_cx <= 110); // 中间60列
+        }
+        else
+        {
+            center_region = (absolute_cx >= 70) && (absolute_cx <= 90); // 更中心的40列
+        }
+        if(box_center && box_enough && center_region)
         {
             find_block = true;
             if(area > max_area)
             {
                 max_area = area;
-                best_rect = cv::boundingRect(contours[i]);
+                best_rect = current_rect;
             }
             // printf("[SUCCESS] Red Block Found!\r\n");
-            printf("[SUCCESS] Red Block Found! Center:(%.1f), Area: %.2f\n", cx, area);
+            // printf("[SUCCESS] Red Block Found! Center:(%.1f, %.1f), Y:%.1f, Area: %.2f, Near:%d\n", absolute_cx, cx, absolute_y, area, near_object);
         }
     }
     // 更新状态
