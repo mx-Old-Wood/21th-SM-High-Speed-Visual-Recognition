@@ -5,6 +5,7 @@ uint8_t model_type = 0; // Weapon(left):1;Supplies(right):2;Vehicle:3
 uint8_t last_model_type = 0;
 float model_area = 0.0f; // 红色色块面积
 int16_t bottom_left_x = 0, bottom_left_y = 0, red_block_w = 0, red_block_h = 0;
+int8_t model_output[5] = {-1, -1, -1, -1, -1}; // 模型输出缓冲区（根据实际模型输出调整）
 const char* class_labels[] = {"fire_engine", "flashlight", "motorcycle"}; // 需要与train.py提示顺序一致
 
 /****************************** model ******************************/
@@ -84,17 +85,16 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         // 中心位置判断
         bool box_centered = (cx >= (col_max - col_min) * CENTER_TOLERANCE) && (cx <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
         // 面积判定
-        bool box_enough = area > MIN_AREA && (area < MIN_AREA * 15); // 排除红色避障干扰
+        bool box_enough = area > MIN_AREA && (area < MIN_AREA * 12); // 排除红色避障干扰
         if(box_centered && box_enough)
         {
             find_block = true;
             if(area > max_area)
             {
                 max_area = area;
-                model_area = area;
                 best_rect = cv::boundingRect(contours[i]);
             }
-            printf("[SUCCESS] Red Block Found!\r\n");
+            // printf("[SUCCESS] Red Block Found!\r\n");
             // printf("[SUCCESS] Red Block Found! Center:(%.1f), Area: %.2f\n", cx, area);
         }
     }
@@ -106,9 +106,66 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         bottom_left_y = best_rect.y + row_min + best_rect.height;
         red_block_w = best_rect.width;
         red_block_h = best_rect.height;
+        model_area = red_block_w * red_block_h;
         // printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
         stop.detect_RGB_red = true;
     }
+}
+
+uint8_t model_index_categorize(void)
+{
+    uint8_t type = 0;
+    switch (classifier.getPredictionIndex())
+    {
+        case gun:               //A-枪
+            type = 1;           // Weapon(left)
+            break;
+        case explosives:        //B-爆炸物
+            type = 2;           // Weapon(left)
+            break;
+        case dagger:            //C-匕首
+            type = 3;           // Weapon(left)
+            break;
+        case baton:             //D-警棍
+            type = 1;           // Weapon(left)
+            break;
+        case fire_axe:          //E-消防斧
+            type = 1;           // Weapon(left)
+            break;
+        case first_aid_kit:     //F-急救包
+            type = 2;           // Supplies(right)
+            break;
+        case flashlight:        //G-手电筒
+            type = 2;           // Supplies(right)
+            break;
+        case walkie_talkie:     //H-对讲机
+            type = 2;           // Supplies(right)
+            break;
+        case bulletproof_vest:  //I-防弹衣
+            type = 2;           // Supplies(right)
+            break;
+        case telescope:         //J-望远镜
+            type = 2;           // Supplies(right)
+            break;
+        case helmet:            //K-头盔
+            type = 2;           // Supplies(right)
+            break;
+        case fire_engine:       //L-消防车
+            type = 3;           // Vehicle(straight)
+            break;
+        case ambulance:         //M-救护车
+            type = 3;           // Vehicle(straight)
+            break;
+        case armored_vehicle:   //N-装甲车
+            type = 3;           // Vehicle(straight)
+            break;
+        case motorcycle:        //O-摩托车
+            type = 3;           // Vehicle(straight)
+            break;
+        default:
+            break;
+    }
+    return type;
 }
 
 /**
@@ -118,38 +175,59 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
  * @note 搜索模型，返回其类型
  * @author YuYu
  */
+// void detect_model(void)
+// {
+//     // 模型识别
+//     static int16_t i = 0;
+//     i++;
+//     model_type = 2;
+//     // 识别到模型时改变偏差实现转弯
+//     // if(model_type != 0)
+//     // {
+//     //     float model_differ = 0.0;
+//     //     if(model_type == 1) // Left
+//     //     {
+//     //         model_differ = angle_line.differ_far + 40;
+//     //     }
+//     //     else if(model_type == 2) // Right
+//     //     {
+//     //         model_differ = angle_line.differ_far - 40;
+//     //     }
+//     //     else if(model_type == 3) // Str
+//     //     {
+//     //         model_differ = angle_line.differ_far;
+//     //     }
+//     //     angle_line.differ_far = model_differ;
+//     // }
+//     if(i >= 5) // 假设0.03s识别完模型
+//     {
+//         stop.detect_RGB_red = false;
+//         stop.misjudge_flag = true;
+//         model_type = 0;
+//         classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
+//         i = 0;
+//     }
+// }
+
 void detect_model(void)
 {
     // 模型识别
-    static int16_t i = 0;
-    i++;
-    model_type = 2;
-    // 识别到模型时改变偏差实现转弯
-    // if(model_type != 0)
-    // {
-    //     float model_differ = 0.0;
-    //     if(model_type == 1) // Left
-    //     {
-    //         model_differ = angle_line.differ_far + 40;
-    //     }
-    //     else if(model_type == 2) // Right
-    //     {
-    //         model_differ = angle_line.differ_far - 40;
-    //     }
-    //     else if(model_type == 3) // Str
-    //     {
-    //         model_differ = angle_line.differ_far;
-    //     }
-    //     angle_line.differ_far = model_differ;
-    // }
-    if(i >= 15) // 假设0.03s识别完模型
+    static uint8_t i = 0;
+    model_output[i] = classifier.getPredictionIndex();
+    i = (i + 1) % 5;
+    if(model_output[0] == model_output[1] && model_output[0] != -1)
+    {
+        model_type = model_index_categorize();
+        printf("model output: %s; model type: %d\n", classifier.getPredictionLabel(), model_type);
+    }
+    if(classifier.getFrameCount() % 10 == 0 || classifier.getFrameCount() % 10 == 5)
     {
         stop.detect_RGB_red = false;
         stop.misjudge_flag = true;
         model_type = 0;
-        model_area = 0.0; // 重置色块面积，避免一直执行模型识别
         classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
-        i = 0;
+        memset(model_output, -1, sizeof(model_output));
+
     }
 }
 /****************************** model ******************************/
@@ -411,7 +489,7 @@ bool TFLiteCameraClassifier::captureFrame()
         printf("第%d帧:图像为空\n", frame_count_ + 1);
         return false;
     }
-    roi_rect_ = cv::Rect(bottom_left_x - 6, bottom_left_y - red_block_h * 3 + 3, red_block_w + 12, red_block_h * 3 + 6);  // 定义感兴趣区域（ROI），根据实际情况调整位置和大小
+    roi_rect_ = cv::Rect(bottom_left_x - 6, bottom_left_y - red_block_h * 3 - 4, red_block_w + 12, red_block_h * 3 + 8);  // 定义感兴趣区域（ROI），根据实际情况调整位置和大小
     roi_rect_ &= cv::Rect(0, 0, src_img_.cols, src_img_.rows);
     if(roi_rect_.area() <= 0)
     {
