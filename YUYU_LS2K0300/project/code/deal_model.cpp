@@ -65,7 +65,7 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     // 形态学操作去噪
     cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
     cv::morphologyEx(mask, mask, cv::MORPH_OPEN, kernel, cv::Point(-1, -1), 1); // 去除噪点
-    cv::morphologyEx(mask, mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1); // 运算连接断裂的色块
+    // cv::morphologyEx(mask, mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1); // 运算连接断裂的色块 
     // 连通域分析
     std::vector<std::vector<cv::Point>> contours;
     std::vector<cv::Vec4i> hierarchy;
@@ -226,15 +226,24 @@ uint8_t model_index_categorize(void)
 //     }
 // }
 
+static bool model_finish_flag = false;
+
 void detect_model(void)
 {
     // 模型识别
     static uint8_t i = 0;
     model_output[i] = classifier.getPredictionIndex();
     i = (i + 1) % 5;
-    if(model_output[0] == model_output[1] && model_output[0] != -1)
+    if(model_output[0] == model_output[1] && model_output[0] != -1 && model_finish_flag == false)
     {
         model_type = model_index_categorize();
+        model_finish_flag = true;
+        printf("model output: %s; model type: %d\n", classifier.getPredictionLabel(), model_type);
+    }
+    else if (model_output[1] == model_output[2] && model_output[1] != -1 && model_finish_flag == false)
+    {
+        model_type = model_index_categorize();
+        model_finish_flag = true;
         printf("model output: %s; model type: %d\n", classifier.getPredictionLabel(), model_type);
     }
     if(classifier.getFrameCount() % 10 == 0 || classifier.getFrameCount() % 10 == 5)
@@ -244,7 +253,7 @@ void detect_model(void)
         model_type = 0;
         classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
         memset(model_output, -1, sizeof(model_output));
-
+        model_finish_flag = false;
     }
 }
 /****************************** model ******************************/
