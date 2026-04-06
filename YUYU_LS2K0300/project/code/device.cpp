@@ -21,6 +21,44 @@ zf_driver_gpio  beep(BEEP_PATH, O_RDWR);
 // TFLite模型处理类对象
 TFLiteCameraClassifier classifier;
 
+static inline uint16_t swap_u16(uint16_t v)
+{
+    return (uint16_t)((v << 8) | (v >> 8));
+}
+
+static void draw_rect_rgb565(uint16_t* buf, int width, int height, int x, int y, int w, int h, uint16_t color)
+{
+    if(buf == nullptr || width <= 0 || height <= 0 || w <= 0 || h <= 0)
+    {
+        return;
+    }
+
+    int x0 = x;
+    int y0 = y;
+    int x1 = x + w - 1;
+    int y1 = y + h - 1;
+
+    if(x0 < 0) x0 = 0;
+    if(y0 < 0) y0 = 0;
+    if(x1 >= width) x1 = width - 1;
+    if(y1 >= height) y1 = height - 1;
+    if(x0 > x1 || y0 > y1)
+    {
+        return;
+    }
+
+    for(int xx = x0; xx <= x1; xx++)
+    {
+        buf[y0 * width + xx] = color;
+        buf[y1 * width + xx] = color;
+    }
+    for(int yy = y0; yy <= y1; yy++)
+    {
+        buf[yy * width + x0] = color;
+        buf[yy * width + x1] = color;
+    }
+}
+
 /****************************** TCP ******************************/
 /**
  * @brief TCP发送数据
@@ -131,6 +169,11 @@ void TCP_send_data(void)
         for(uint32_t i = 0; i < UVC_WIDTH * UVC_HEIGHT; i++)
         {
             ((uint16_t *)rgb_image_tcp[0])[i] = (((uint16_t *)rgb_image)[i] & 0xFF) <<8 | (((uint16_t *)rgb_image)[i] & 0xFF00) >>8;
+        }
+        if(SHOW_MODEL_ROI && (stop.detect_RGB_red || stop.misjudge_flag) && classifier.hasRoiRect())
+        {
+            const cv::Rect r = classifier.getRoiRect();
+            draw_rect_rgb565((uint16_t*)rgb_image_tcp[0], UVC_WIDTH, UVC_HEIGHT, r.x, r.y, r.width, r.height, swap_u16(0xF800));
         }
         seekfree_assistant_camera_send();
     }
