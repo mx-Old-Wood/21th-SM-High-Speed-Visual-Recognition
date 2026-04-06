@@ -127,6 +127,15 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         // printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
         stop.detect_RGB_red = true;
     }
+    else
+    {
+        stop.detect_RGB_red = false;
+        model_area = 0.0f;
+        bottom_left_x = 0;
+        bottom_left_y = 0;
+        red_block_w = 0;
+        red_block_h = 0;
+    }
 }
 
 uint8_t model_index_categorize(void)
