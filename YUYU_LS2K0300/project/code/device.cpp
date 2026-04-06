@@ -170,7 +170,7 @@ void TCP_send_data(void)
         {
             ((uint16_t *)rgb_image_tcp[0])[i] = (((uint16_t *)rgb_image)[i] & 0xFF) <<8 | (((uint16_t *)rgb_image)[i] & 0xFF00) >>8;
         }
-        if(SHOW_MODEL_ROI && (stop.detect_RGB_red || stop.misjudge_flag) && classifier.hasRoiRect())
+        if(SHOW_MODEL_ROI && stop.detect_RGB_red && classifier.hasRoiRect())
         {
             const cv::Rect r = classifier.getRoiRect();
             draw_rect_rgb565((uint16_t*)rgb_image_tcp[0], UVC_WIDTH, UVC_HEIGHT, r.x, r.y, r.width, r.height, swap_u16(0xF800));
