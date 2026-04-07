@@ -1,4 +1,6 @@
 #include "deal_model.h"
+#include <algorithm>
+#include <cmath>
 
 // model
 uint8_t model_type = 0; // Weapon(left):1;Supplies(right):2;Vehicle:3
@@ -524,7 +526,16 @@ bool TFLiteCameraClassifier::captureFrame()
         printf("第%d帧:图像为空\n", frame_count_ + 1);
         return false;
     }
-    roi_rect_ = cv::Rect(bottom_left_x - 6, bottom_left_y - red_block_h * 3 - 4, red_block_w + 12, red_block_h * 3 + 8);  // 定义感兴趣区域（ROI），根据实际情况调整位置和大小
+    const int block_x = bottom_left_x;
+    const int block_y = bottom_left_y - red_block_h;
+    const int block_w = red_block_w;
+    const int block_h = red_block_h;
+
+    const int pad_x = (int)std::lround(std::clamp(block_w * 0.25f, 4.0f, 18.0f));
+    const int pad_y_top = (int)std::lround(std::clamp(block_h * 2.5f, 12.0f, 96.0f));
+    const int pad_y_bottom = (int)std::lround(std::clamp(block_h * 0.6f, 6.0f, 32.0f));
+
+    roi_rect_ = cv::Rect(block_x - pad_x, block_y - pad_y_top, block_w + 2 * pad_x, block_h + pad_y_top + pad_y_bottom);
     roi_rect_ &= cv::Rect(0, 0, src_img_.cols, src_img_.rows);
     if(roi_rect_.area() <= 0)
     {
