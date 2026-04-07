@@ -1,6 +1,4 @@
 #include "deal_model.h"
-#include <algorithm>
-#include <cmath>
 
 // model
 uint8_t model_type = 0; // Weapon(left):1;Supplies(right):2;Vehicle:3
@@ -252,6 +250,12 @@ void detect_model(void)
         printf("model output: %s; model type: %d\n", classifier.getPredictionLabel(), model_type);
     }
     else if (model_output[1] == model_output[2] && model_output[1] != -1 && model_finish_flag == false)
+    {
+        model_type = model_index_categorize();
+        model_finish_flag = true;
+        printf("model output: %s; model type: %d\n", classifier.getPredictionLabel(), model_type);
+    }
+    else if (model_output[2] == model_output[3] && model_output[2] != -1 && model_finish_flag == false)
     {
         model_type = model_index_categorize();
         model_finish_flag = true;
