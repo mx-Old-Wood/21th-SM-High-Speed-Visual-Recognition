@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 100;
+int16_t set_speed = 120;
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -555,8 +555,8 @@ float lowpass_filter(low_pass_filter* flt, float input, float alpha)
  */
 int16_t speed_decision(void)
 {
-    float radio = fabs(angle_line.differ_far/IMAGE_DIFFER_MAX);
-    if(radio > 1.0f)
+    float radio = fabs(angle_line.differ_far/(0.8 * IMAGE_DIFFER_MAX));
+    if(radio > 1.0f || judge_ramp.flag == true)
     {
         radio = 1.0f; // 限制最大比例，防止速度过低或负值
     }
