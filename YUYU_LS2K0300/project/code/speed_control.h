@@ -10,7 +10,7 @@
 /****************************** PID ******************************/
 #define  ERROR_INTEGRAL             (40)
 /****************************** speed decision ******************************/
-#define  USE_SPEED_DECISION         (0)
+#define  USE_SPEED_DECISION         (1)
 
 // encoder
 struct encoder_struct // 编码器结构体

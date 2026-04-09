@@ -59,7 +59,7 @@ int main(int, char**)
                 #endif
                 // display_image();
                 // ips200.displayimage_gray(image_buffer[0], COL, ROW);
-                // crossroad & island 
+                // // crossroad & island
                 // ips200.show_string(0, 120, "lose line:");
                 // ips200.show_string(110, 120, "flag:");ips200.show_int(160, 120, verge.left_lose_line.flag, 1);ips200.show_int(180, 120, verge.right_lose_line.flag, 1);
                 // ips200.show_string(0, 140, "row:");ips200.show_int(60, 140, verge.left_lose_line.row, 3);ips200.show_int(100, 140, verge.right_lose_line.row, 3);
@@ -73,7 +73,7 @@ int main(int, char**)
                 // ips200.show_string(0, 240, "last point:");
                 // ips200.show_int(0, 260, verge.left_last_point.row, 3);ips200.show_int(40, 260, verge.left[verge.left_last_point.row].column, 3);
                 // ips200.show_int(90, 260, verge.right_last_point.row, 3);ips200.show_int(130, 260, verge.right[verge.right_last_point.row].column, 3);
-                // ips200.show_float(0, 280, gyro_element.island, 5,2);
+                // ips200.show_float(0, 300, gyro_element.island, 5,2);
 
                 // ramp
                 // ips200.show_int(0, 120, verge.left[verge.left_last_point.row + 10].column - verge.left[verge.left_first_point.row - 10].column, 3);
