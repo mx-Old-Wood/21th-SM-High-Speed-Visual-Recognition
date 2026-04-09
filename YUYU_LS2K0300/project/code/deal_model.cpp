@@ -524,7 +524,14 @@ bool TFLiteCameraClassifier::captureFrame()
     {
         return false;
     }
-    src_img_ = uvc_ptr_->get_frame_mjpg();
+
+    if(rgb_image == nullptr)
+    {
+        return false;
+    }
+
+    cv::Mat rgb565_img(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, rgb_image);
+    cv::cvtColor(rgb565_img, src_img_, cv::COLOR_BGR5652BGR);
     if(src_img_.empty())
     {
         printf("第%d帧:图像为空\n", frame_count_ + 1);
@@ -535,11 +542,13 @@ bool TFLiteCameraClassifier::captureFrame()
     const int block_w = red_block_w;
     const int block_h = red_block_h;
 
-    const int pad_x = (int)std::lround(std::clamp(block_w * 0.25f, 4.0f, 18.0f));
-    const int pad_y_top = (int)std::lround(std::clamp(block_h * 2.5f, 12.0f, 96.0f));
-    const int pad_y_bottom = (int)std::lround(std::clamp(block_h * 0.6f, 6.0f, 32.0f));
-
-    roi_rect_ = cv::Rect(block_x - pad_x, block_y - pad_y_top, block_w + 2 * pad_x, block_h + pad_y_top + pad_y_bottom);
+    const int cx = block_x + block_w / 2;
+    const int cy = block_y + block_h / 2;
+    const int base = std::max(block_w, block_h);
+    const int size = (int)std::lround(std::clamp(base * 1.4f, 25.0f, 37.0f));
+    const int x0 = cx - size / 2;
+    const int y0 = cy - (int)std::lround(size * 0.65f);
+    roi_rect_ = cv::Rect(x0, y0, size, size);
     roi_rect_ &= cv::Rect(0, 0, src_img_.cols, src_img_.rows);
     if(roi_rect_.area() <= 0)
     {
