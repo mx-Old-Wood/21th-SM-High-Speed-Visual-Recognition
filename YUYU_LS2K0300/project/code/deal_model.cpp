@@ -45,6 +45,12 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     row_max = std::min(static_cast<int16_t>(bgr_img.rows), row_max);
     col_min = std::max(static_cast<int16_t>(0), col_min);
     col_max = std::min(static_cast<int16_t>(bgr_img.cols), col_max);
+    const int16_t expand_row = 6;
+    const int16_t expand_col = 12;
+    row_min = std::max(static_cast<int16_t>(0), (int16_t)(row_min - expand_row));
+    row_max = std::min(static_cast<int16_t>(bgr_img.rows), (int16_t)(row_max + expand_row));
+    col_min = std::max(static_cast<int16_t>(0), (int16_t)(col_min - expand_col));
+    col_max = std::min(static_cast<int16_t>(bgr_img.cols), (int16_t)(col_max + expand_col));
     // 检查 ROI 是否有效
     if(row_max <= row_min || col_max <= col_min)
     {
@@ -545,10 +551,40 @@ bool TFLiteCameraClassifier::captureFrame()
     const int cx = block_x + block_w / 2;
     const int cy = block_y + block_h / 2;
     const int base = std::max(block_w, block_h);
-    const int size = (int)std::lround(std::clamp(base * 1.4f, 25.0f, 37.0f));
-    const int x0 = cx - size / 2;
+    const float turn = std::fabs(gyro_dir_inner.actual_out);
+    printf("gyro_dir_inner.actual_out: %.2f\n", gyro_dir_inner.actual_out);
+    int size_max = 37;
+    float gain = 1.4f;
+    if(turn > 7.0f)
+    {
+        size_max = 45;
+        gain = 1.5f;
+    }
+    if(turn > 10.0f)
+    {
+        size_max = 45;
+        gain = 1.6f;
+    }
+    const int size = (int)std::lround(std::clamp(base * gain, 25.0f, (float)size_max));
+    const int extra_w = (int)std::lround(std::clamp(size * std::max(0.0f, (gain - 1.4f)), 0.0f, (float)(size / 2)));
     const int y0 = cy - (int)std::lround(size * 0.65f);
-    roi_rect_ = cv::Rect(x0, y0, size, size);
+    int x0 = cx - size / 2;
+    int w = size;
+    if(extra_w > 0)
+    {
+        const float signed_turn = gyro_dir_inner.actual_out;
+        if(signed_turn < 0.0f)
+        {
+            x0 = x0 + extra_w - 3;
+            // w = size + extra_w;
+        }
+        else if(signed_turn > 0.0f)
+        {
+            x0 = x0 - extra_w + 2;
+            // w = size + extra_w;
+        }
+    }
+    roi_rect_ = cv::Rect(x0, y0, w, size);
     roi_rect_ &= cv::Rect(0, 0, src_img_.cols, src_img_.rows);
     if(roi_rect_.area() <= 0)
     {
