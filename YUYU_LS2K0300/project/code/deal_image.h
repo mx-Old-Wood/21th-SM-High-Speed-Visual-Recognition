@@ -28,7 +28,10 @@
 #define  RAMP_STANDER_WIDTH     (35)                                    // 单边边线的标准阈值
 #define  RAMP_COUNT             (6000)                                  // 计算退出坡道的时间
 /****************************** island ******************************/
-#define  JUDGE_ISLAND_ROW       (95)                                    //  判断环岛起点行
+// #define  JUDGE_ISLAND_ROW       (95)        //  判断环岛起点行
+/****************************** straight ******************************/
+#define  JUDGE_STRAIGHT_ROW     (70)       // 判断直道的行
+#define  JUDGE_STRAIGHT_SLOPE   (0.72)     // 边界斜率
 
 /****************************** image tracing ******************************/
 extern uint8_t want_start_row;
@@ -90,6 +93,11 @@ struct island // 环岛
     float right_type4_b;
 };
 extern struct island judge_island;
+struct straight // 直道
+{
+    uint8_t long_straight_flag;
+};
+extern struct straight judge_straight;
 
 /****************************** image tracing ******************************/
 void search_edge_init(void); // 初始化搜索边界
@@ -106,6 +114,7 @@ void search_roadblock(void); // 搜索避障
 void search_ramp(void); // 搜索坡道
 void search_left_island(void); // 搜索左环岛
 void search_right_island(void); // 搜索右环岛
+void search_long_straight(void); // 搜索直道
 void judge_element(void); // 判断元素
 void element_reminder(void); // 元素提醒
 
