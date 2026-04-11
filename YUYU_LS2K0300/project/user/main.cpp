@@ -55,7 +55,13 @@ int main(int, char**)
                     }
                 }
                 #if USE_TCP_SERVER != 0
-                TCP_send_data();
+                static uint8_t TCP_count = 0;
+                TCP_count++;
+                if(TCP_count > 4)
+                {
+                    TCP_send_data();
+                    TCP_count = 0;
+                }
                 #endif
                 // display_image();
                 // ips200.displayimage_gray(image_buffer[0], COL, ROW);

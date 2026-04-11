@@ -498,14 +498,22 @@ void deal_image_differ(void)
         roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
         angle_line.differ_far = roadblock_max_differ;
     }
-    // if(judge_island.left_island_type == 2 || judge_island.left_island_type == 4)
+    // if(judge_island.left_island_type != 0 && judge_island.left_island_type != 1)
     // {
     //     angle_line.differ_far = angle_line.differ_far > 25 ? angle_line.differ_far : 25;
     // }
-    // else if(judge_island.right_island_type == 2 || judge_island.right_island_type == 4)
+    // else if(judge_island.right_island_type != 0 && judge_island.right_island_type != 1)
     // {
     //     angle_line.differ_far = angle_line.differ_far < -25 ? angle_line.differ_far : -25;
     // }
+    if(judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
+    {
+        angle_line.differ_far = angle_line.differ_far > 25 ? angle_line.differ_far : 25;
+    }
+    else if(judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4)
+    {
+        angle_line.differ_far = angle_line.differ_far < -25 ? angle_line.differ_far : -25;
+    }
     // image differ PID
     float image_differ_err = differ_Kp1[SET_DIFFER_TYPE] * (angle_line.differ_far * fabs(angle_line.differ_far))/25.0 
                            + differ_Kp2[SET_DIFFER_TYPE] * angle_line.differ_far
