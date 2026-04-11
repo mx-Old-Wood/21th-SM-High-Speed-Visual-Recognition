@@ -11,6 +11,11 @@
 #define  ERROR_INTEGRAL             (40)
 /****************************** speed decision ******************************/
 #define  USE_SPEED_DECISION         (1)
+#define  SPEED_DEAD_ZONE            (6.0)
+#define  MAX_SPEED_COEFFICIENT      (1.3) // 最大速度系数
+#define  MIN_SPEED_COEFFICIENT      (0.8) // 最小速度系数
+#define  INCREASE_MAX_SPEED         (8) // 最大增加速度 6
+#define  DECREASE_MAX_SPEED         (12) // 最大减少速度 12
 
 // encoder
 struct encoder_struct // 编码器结构体
@@ -85,6 +90,7 @@ extern low_pass_filter gyro_yaw_filter;
 struct speed_decision_struct // 速度决策结构体
 {
     int16_t target_speed;
+    int16_t last_speed;
     int16_t max_speed;
     int16_t min_speed;
     float turn_angle;
