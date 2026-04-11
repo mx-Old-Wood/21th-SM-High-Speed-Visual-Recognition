@@ -59,8 +59,9 @@ void motor_init(void)
     moving_filter_init(&filter_left, 0);
     moving_filter_init(&filter_right, 0);
     #if 1 == USE_SPEED_DECISION // 速度决策初始化
-    decision.max_speed = (int16_t)(constant_speed * 1.2);
-    decision.min_speed = (int16_t)(constant_speed * 0.9);
+    decision.last_speed = 0;
+    decision.max_speed = (int16_t)(constant_speed * MAX_SPEED_COEFFICIENT);
+    decision.min_speed = (int16_t)(constant_speed * MIN_SPEED_COEFFICIENT);
     #endif
     printf("motor initial ok\r\n");
 }
@@ -555,12 +556,42 @@ float lowpass_filter(low_pass_filter* flt, float input, float alpha)
  */
 int16_t speed_decision(void)
 {
-    float radio = fabs(angle_line.differ_far/(0.8 * IMAGE_DIFFER_MAX));
-    if(radio > 1.0f || judge_ramp.flag == true)
+    // float radio = fabs(angle_line.differ_far/(0.8 * IMAGE_DIFFER_MAX));
+    // if(radio > 1.0f || judge_ramp.flag == true)
+    // {
+    //     radio = 1.0f; // 限制最大比例，防止速度过低或负值
+    // }
+    // decision.target_speed = (int16_t)(decision.max_speed - (decision.max_speed - decision.min_speed) * radio);
+    // return decision.target_speed;
+    float desire_speed;
+    if(fabs(angle_line.differ_far) < SPEED_DEAD_ZONE)
     {
-        radio = 1.0f; // 限制最大比例，防止速度过低或负值
+        desire_speed = (float)decision.max_speed;
     }
-    decision.target_speed = (int16_t)(decision.max_speed - (decision.max_speed - decision.min_speed) * radio);
+    else if(judge_island.left_island_type || judge_island.right_island_type)
+    {
+        float radio = fabs((angle_line.differ_far - SPEED_DEAD_ZONE)/(1.0 * (IMAGE_DIFFER_MAX - SPEED_DEAD_ZONE)));
+        radio = limit_value(radio, 1.0f, 0.0f); // 限制最大比例，防止速度过低或负值
+        desire_speed = (float)(decision.max_speed - (decision.max_speed - (1.2 * decision.min_speed)) * (radio * radio));
+    }
+    else
+    {
+        float radio = fabs((angle_line.differ_far - SPEED_DEAD_ZONE)/(0.9 * (IMAGE_DIFFER_MAX - SPEED_DEAD_ZONE)));
+        radio = limit_value(radio, 1.0f, 0.0f); // 限制最大比例，防止速度过低或负值
+        desire_speed = (float)(decision.max_speed - (decision.max_speed - decision.min_speed) * radio);
+    }
+    // 平滑速度变化
+    int16_t differ_speed = (int16_t)(desire_speed - decision.last_speed);
+    if(differ_speed > INCREASE_MAX_SPEED)
+    {
+        differ_speed = INCREASE_MAX_SPEED;
+    }
+    else if(differ_speed < -DECREASE_MAX_SPEED)
+    {
+        differ_speed = -DECREASE_MAX_SPEED;
+    }
+    decision.target_speed = decision.last_speed + differ_speed;
+    decision.last_speed = decision.target_speed;
     return decision.target_speed;
 }
 /****************************** speed decision ******************************/

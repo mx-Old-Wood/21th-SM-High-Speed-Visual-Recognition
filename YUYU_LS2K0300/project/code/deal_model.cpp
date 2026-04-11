@@ -140,7 +140,7 @@ void detect_model(void)
     // 模型识别
     static int16_t i = 0;
     i++;
-    model_type = 3;
+    model_type = 1;
     // 识别到模型时改变偏差实现转弯
     // if(model_type != 0)
     // {

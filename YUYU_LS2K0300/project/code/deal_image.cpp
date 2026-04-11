@@ -1054,7 +1054,7 @@ void search_ramp(void)
  * @author YuYu
  */
 void search_left_island(void)
-{
+{  
     float k, b;
     uint8_t row, column;
     // 判断左环岛
@@ -1895,7 +1895,7 @@ void element_reminder(void)
     else if(judge_island.left_island_type != 0 && judge_island.left_island_type != last_left_island_type)
     {
         printf("[SUCCESS]LEFT_ISLAND_TYPE = %d\r\n", judge_island.left_island_type);
-        if(judge_island.left_island_type == 5)
+        if(judge_island.left_island_type != 0)
         {
             beep_enable(1);
         }
@@ -1904,7 +1904,7 @@ void element_reminder(void)
     else if(judge_island.right_island_type != 0 && judge_island.right_island_type != last_right_island_type)
     {
         printf("[SUCCESS]RIGHT_ISLAND_TYPE = %d\r\n", judge_island.right_island_type);
-        if(judge_island.right_island_type == 5)
+        if(judge_island.right_island_type != 0)
         {
             beep_enable(1);
         }  
