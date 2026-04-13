@@ -212,7 +212,7 @@ void search_image_edge(void)
     search_left_edge(WANT_START_ROW, verge.left_first_point.column, LEFT_BOUNDARY_COLUMN);
     search_right_edge(WANT_START_ROW, verge.right_first_point.column, RIGHT_BOUNDARY_COLUMN);
     // 限制寻找最长白列的范围
-    if(verge.left[WANT_START_ROW].column < 10) // MT9V03X_W*5% ( 160 * 5% = 8 )
+    if(verge.left[WANT_START_ROW].column < (LEFT_BOUNDARY_COLUMN + 8)) // MT9V03X_W*5% ( 160 * 5% = 8 )
     {
         longest_right_column = LEFT_BOUNDARY_COLUMN;
     }
@@ -220,7 +220,7 @@ void search_image_edge(void)
     {
         longest_right_column = ((verge.right[WANT_START_ROW].column + verge.left[WANT_START_ROW].column) / 4 * 1);
     }
-    if(verge.right[WANT_START_ROW].column > 150) // MT9V03X_W*5% ( 160 * 5% = 8 )
+    if(verge.right[WANT_START_ROW].column > (RIGHT_BOUNDARY_COLUMN - 8)) // MT9V03X_W*5% ( 160 * 5% = 8 )
     {
         longest_left_column = RIGHT_BOUNDARY_COLUMN;
     }
@@ -250,7 +250,8 @@ void search_image_edge(void)
     longest_white_column.column = (uint8_t)(((longest_white_column1 + longest_white_column2)/2.0) + 0.5f); // 保证四舍五入之后为正确的最长白列
     longest_white_column.row = (uint8_t)find_min(longest_white_row1, longest_white_row2);
     // 只在找到有效白列时才更新起始行
-    if(longest_white_column.column >= LEFT_BOUNDARY_COLUMN && longest_white_column.column <= RIGHT_BOUNDARY_COLUMN && longest_white_column.row <= WANT_START_ROW && longest_white_column.row >= WANT_END_ROW)
+    if(longest_white_column.column >= LEFT_BOUNDARY_COLUMN && longest_white_column.column <= RIGHT_BOUNDARY_COLUMN 
+        && longest_white_column.row <= WANT_START_ROW && longest_white_column.row >= WANT_END_ROW)
     {
         want_end_row = longest_white_column.row;
         verge.left_first_point.column = longest_white_column.column;
@@ -307,29 +308,29 @@ void search_image_edge(void)
             {
                 left_lose_count = 0;
             }
-            if(left_lose_count >= 5 && lrow > FAR_SEARCH_ROW)
+            if(left_lose_count >= 4 && lrow > FAR_SEARCH_ROW)
             {
                 verge.left[lrow].flag = 0;
                 verge.left[lrow + 1].flag = 0;
                 verge.left[lrow + 2].flag = 0;
                 verge.left[lrow + 3].flag = 0;
-                verge.left[lrow + 4].flag = 0;
                 verge.left[lrow].column = LEFT_BOUNDARY_COLUMN;
                 verge.left[lrow + 1].column = LEFT_BOUNDARY_COLUMN;
                 verge.left[lrow + 2].column = LEFT_BOUNDARY_COLUMN;
                 verge.left[lrow + 3].column = LEFT_BOUNDARY_COLUMN;
-                verge.left[lrow + 4].column = LEFT_BOUNDARY_COLUMN;
-                verge.left_lose_line.row = lrow + 5;
-                verge.left_last_point.row = lrow + 5;
+                verge.left_lose_line.row = lrow + 4;
+                verge.left_last_point.row = lrow + 4;
                 verge.left_lose_line.flag = 1;
                 break;
             }
-            else if(left_lose_count >= 1 && lrow <= NEAR_SEARCH_ROW)
+            else if(left_lose_count >= 2 && lrow <= NEAR_SEARCH_ROW)
             {
                 verge.left[lrow].flag = 0;
+                verge.left[lrow + 1].flag = 0;
                 verge.left[lrow].column = LEFT_BOUNDARY_COLUMN;
-                verge.left_lose_line.row = lrow + 1;
-                verge.left_last_point.row = lrow + 1;
+                verge.left[lrow + 1].column = LEFT_BOUNDARY_COLUMN;
+                verge.left_lose_line.row = lrow + 2;
+                verge.left_last_point.row = lrow + 2;
                 verge.left_lose_line.flag = 1;
                 break;
             }
@@ -417,29 +418,29 @@ void search_image_edge(void)
             {
                 right_lose_count = 0;
             }
-            if(right_lose_count >= 5 && rrow > FAR_SEARCH_ROW)
+            if(right_lose_count >= 4 && rrow > FAR_SEARCH_ROW)
             {
                 verge.right[rrow].flag = 0;
                 verge.right[rrow + 1].flag = 0;
                 verge.right[rrow + 2].flag = 0;
                 verge.right[rrow + 3].flag = 0;
-                verge.right[rrow + 4].flag = 0;
                 verge.right[rrow].column = RIGHT_BOUNDARY_COLUMN;
                 verge.right[rrow + 1].column = RIGHT_BOUNDARY_COLUMN;
                 verge.right[rrow + 2].column = RIGHT_BOUNDARY_COLUMN;
                 verge.right[rrow + 3].column = RIGHT_BOUNDARY_COLUMN;
-                verge.right[rrow + 4].column = RIGHT_BOUNDARY_COLUMN;
-                verge.right_lose_line.row = rrow + 5;
-                verge.right_last_point.row = rrow + 5;
+                verge.right_lose_line.row = rrow + 4;
+                verge.right_last_point.row = rrow + 4;
                 verge.right_lose_line.flag = 1;
                 break;
             }
-            else if(right_lose_count >= 1 && rrow <= NEAR_SEARCH_ROW)
+            else if(right_lose_count >= 2 && rrow <= NEAR_SEARCH_ROW)
             {
                 verge.right[rrow].flag = 0;
+                verge.right[rrow + 1].flag = 0;
                 verge.right[rrow].column = RIGHT_BOUNDARY_COLUMN;
-                verge.right_lose_line.row = rrow + 1;
-                verge.right_last_point.row = rrow + 1;
+                verge.right[rrow + 1].column = RIGHT_BOUNDARY_COLUMN;
+                verge.right_lose_line.row = rrow + 2;
+                verge.right_last_point.row = rrow + 2;
                 verge.right_lose_line.flag = 1;
                 break;
             }
@@ -485,7 +486,7 @@ void search_image_edge(void)
         verge.right_last_point.row = want_start_row;
     }
     /**************************************** search line error ****************************************/
-    // search_line_error();
+    search_line_error();
     /**************************************** find inflection ****************************************/
     search_left_inflection(verge.left_first_point.row, verge.left_last_point.row);
     search_right_inflection(verge.right_first_point.row, verge.right_last_point.row);
@@ -502,30 +503,46 @@ void search_image_edge(void)
  */
 void search_line_error(void)
 {
-    point left_start_point = {verge.left[verge.left_first_point.row].column, verge.left_first_point.row}; // 左边界起点
-    point left_end_point = {verge.left[verge.left_last_point.row].column, verge.left_last_point.row}; // 左边界终点
-    point right_start_point = {verge.right[verge.right_first_point.row].column, verge.right_first_point.row}; // 右边界起点
-    point right_end_point = {verge.right[verge.right_last_point.row].column, verge.right_last_point.row}; // 右边界终点
-    // 搜索左边界线错误
-    if(angle_line.differ_far < 0 && judge_intersect(left_start_point, left_end_point, right_start_point, right_end_point))
+    for(uint8_t lrow = verge.left_first_point.row; lrow >= want_end_row; lrow--)
     {
-        verge.right_last_point.row = WANT_START_ROW;
-        for(uint8_t row = WANT_START_ROW; row >= WANT_END_ROW; row--)
+        if(verge.left[lrow].column > (longest_white_column.column + 20))
         {
-            verge.right[row].column = RIGHT_BOUNDARY_COLUMN;
-            verge.right[row].flag = 0;
+            verge.left[lrow].column = LEFT_BOUNDARY_COLUMN;
+            verge.left[lrow].flag = 0;
         }
     }
-    // 搜索右边界线错误
-    if(angle_line.differ_far > 0 && judge_intersect(left_start_point, left_end_point, right_start_point, right_end_point))
+    for(uint8_t rrow = verge.right_first_point.row; rrow >= want_end_row; rrow--)
     {
-        verge.left_last_point.row = WANT_START_ROW;
-        for(uint8_t row = WANT_START_ROW; row >= WANT_END_ROW; row--)
+        if(verge.right[rrow].column < (longest_white_column.column - 20))
         {
-            verge.left[row].column = LEFT_BOUNDARY_COLUMN;
-            verge.left[row].flag = 0;
+            verge.right[rrow].column = RIGHT_BOUNDARY_COLUMN;
+            verge.right[rrow].flag = 0;
         }
     }
+    // point left_start_point = {verge.left[verge.left_first_point.row].column, verge.left_first_point.row}; // 左边界起点
+    // point left_end_point = {verge.left[verge.left_last_point.row].column, verge.left_last_point.row}; // 左边界终点
+    // point right_start_point = {verge.right[verge.right_first_point.row].column, verge.right_first_point.row}; // 右边界起点
+    // point right_end_point = {verge.right[verge.right_last_point.row].column, verge.right_last_point.row}; // 右边界终点
+    // // 搜索左边界线错误
+    // if(angle_line.differ_far < 0 && judge_intersect(left_start_point, left_end_point, right_start_point, right_end_point))
+    // {
+    //     verge.right_last_point.row = WANT_START_ROW;
+    //     for(uint8_t row = WANT_START_ROW; row >= WANT_END_ROW; row--)
+    //     {
+    //         verge.right[row].column = RIGHT_BOUNDARY_COLUMN;
+    //         verge.right[row].flag = 0;
+    //     }
+    // }
+    // // 搜索右边界线错误
+    // if(angle_line.differ_far > 0 && judge_intersect(left_start_point, left_end_point, right_start_point, right_end_point))
+    // {
+    //     verge.left_last_point.row = WANT_START_ROW;
+    //     for(uint8_t row = WANT_START_ROW; row >= WANT_END_ROW; row--)
+    //     {
+    //         verge.left[row].column = LEFT_BOUNDARY_COLUMN;
+    //         verge.left[row].flag = 0;
+    //     }
+    // }
 }
 
 /****************************** image tracing ******************************/
@@ -1284,7 +1301,7 @@ void search_left_island(void)
         }
         if(verge.left_first_point.flag == 1 && verge.right_first_point.flag == 1
             && verge.left_first_point.row != WANT_START_ROW && verge.right_first_point.row > (WANT_START_ROW - 10)
-            && verge.right_inflection.column > (START_MIDDLE_COLUMN - 30)
+            && verge.right_inflection.column > (START_MIDDLE_COLUMN - 20)
             && verge.left_last_point.row != WANT_START_ROW
             && judge_island.out_island_flag
             )
@@ -1636,7 +1653,7 @@ void search_right_island(void)
         }
         if(verge.left_first_point.flag == 1 && verge.right_first_point.flag == 1
             && verge.left_first_point.row > (WANT_START_ROW - 10) && verge.right_first_point.row != WANT_START_ROW
-            && verge.left_inflection.column < (START_MIDDLE_COLUMN + 30)
+            && verge.left_inflection.column < (START_MIDDLE_COLUMN + 20)
             && verge.right_last_point.row != WANT_START_ROW
             && judge_island.out_island_flag
             )
