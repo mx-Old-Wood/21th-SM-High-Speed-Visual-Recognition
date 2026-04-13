@@ -45,6 +45,12 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     row_max = std::min(static_cast<int16_t>(bgr_img.rows), row_max);
     col_min = std::max(static_cast<int16_t>(0), col_min);
     col_max = std::min(static_cast<int16_t>(bgr_img.cols), col_max);
+    const int16_t expand_row = 6;
+    const int16_t expand_col = 12;
+    row_min = std::max(static_cast<int16_t>(0), (int16_t)(row_min - expand_row));
+    row_max = std::min(static_cast<int16_t>(bgr_img.rows), (int16_t)(row_max + expand_row));
+    col_min = std::max(static_cast<int16_t>(0), (int16_t)(col_min - expand_col));
+    col_max = std::min(static_cast<int16_t>(bgr_img.cols), (int16_t)(col_max + expand_col));
     // 检查 ROI 是否有效
     if(row_max <= row_min || col_max <= col_min)
     {
@@ -65,7 +71,7 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     // 形态学操作去噪
     cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
     cv::morphologyEx(mask, mask, cv::MORPH_OPEN, kernel, cv::Point(-1, -1), 1); // 去除噪点
-    cv::morphologyEx(mask, mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1); // 运算连接断裂的色块
+    // cv::morphologyEx(mask, mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1); // 运算连接断裂的色块 
     // 连通域分析
     std::vector<std::vector<cv::Point>> contours;
     std::vector<cv::Vec4i> hierarchy;
@@ -78,24 +84,41 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         double area = cv::contourArea(contours[i]);
         // printf("area: %.2f\n", area);
         if(area < MIN_AREA) continue;
-        // 计算矩
+        // 计算中心坐标
         cv::Moments m = cv::moments(contours[i]);
         if(m.m00 == 0) continue;
         double cx = m.m10 / m.m00; // 相对于 ROI 左上角的 x 坐标
         // 中心位置判断
-        bool box_centered = (cx >= (col_max - col_min) * CENTER_TOLERANCE) && (cx <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
+        bool box_center = (cx >= (col_max - col_min) * CENTER_TOLERANCE) && (cx <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
         // 面积判定
         bool box_enough = area > MIN_AREA && (area < MIN_AREA * 12); // 排除红色避障干扰
-        if(box_centered && box_enough)
+        // 计算绝对中心坐标（相对于整个图像）
+        double absolute_cx = cx + col_min;
+        // 计算色块的垂直位置（相对于整个图像）
+        cv::Rect current_rect = cv::boundingRect(contours[i]);
+        double absolute_y = current_rect.y + row_min + current_rect.height / 2;
+        // 距离判断
+        bool near_object = (absolute_y > 60); // 距离较近的物体
+        // 位置判断：根据距离调整位置限制
+        bool center_region;
+        if(near_object)
+        {
+            center_region = (absolute_cx >= 50) && (absolute_cx <= 110); // 中间60列
+        }
+        else
+        {
+            center_region = (absolute_cx >= 70) && (absolute_cx <= 90); // 更中心的40列
+        }
+        if(box_center && box_enough && center_region)
         {
             find_block = true;
             if(area > max_area)
             {
                 max_area = area;
-                best_rect = cv::boundingRect(contours[i]);
+                best_rect = current_rect;
             }
             // printf("[SUCCESS] Red Block Found!\r\n");
-            // printf("[SUCCESS] Red Block Found! Center:(%.1f), Area: %.2f\n", cx, area);
+            // printf("[SUCCESS] Red Block Found! Center:(%.1f, %.1f), Y:%.1f, Area: %.2f, Near:%d\n", absolute_cx, cx, absolute_y, area, near_object);
         }
     }
     // 更新状态
@@ -109,6 +132,15 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         model_area = red_block_w * red_block_h;
         // printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
         stop.detect_RGB_red = true;
+    }
+    else
+    {
+        stop.detect_RGB_red = false;
+        model_area = 0.0f;
+        bottom_left_x = 0;
+        bottom_left_y = 0;
+        red_block_w = 0;
+        red_block_h = 0;
     }
 }
 
@@ -209,15 +241,30 @@ uint8_t model_index_categorize(void)
 //     }
 // }
 
+static bool model_finish_flag = false;
+
 void detect_model(void)
 {
     // 模型识别
     static uint8_t i = 0;
     model_output[i] = classifier.getPredictionIndex();
     i = (i + 1) % 5;
-    if(model_output[0] == model_output[1] && model_output[0] != -1)
+    if(model_output[0] == model_output[1] && model_output[0] != -1 && model_finish_flag == false)
     {
         model_type = model_index_categorize();
+        model_finish_flag = true;
+        printf("model output: %s; model type: %d\n", classifier.getPredictionLabel(), model_type);
+    }
+    else if (model_output[1] == model_output[2] && model_output[1] != -1 && model_finish_flag == false)
+    {
+        model_type = model_index_categorize();
+        model_finish_flag = true;
+        printf("model output: %s; model type: %d\n", classifier.getPredictionLabel(), model_type);
+    }
+    else if (model_output[2] == model_output[3] && model_output[2] != -1 && model_finish_flag == false)
+    {
+        model_type = model_index_categorize();
+        model_finish_flag = true;
         printf("model output: %s; model type: %d\n", classifier.getPredictionLabel(), model_type);
     }
     if(classifier.getFrameCount() % 10 == 0 || classifier.getFrameCount() % 10 == 5)
@@ -227,7 +274,7 @@ void detect_model(void)
         model_type = 0;
         classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
         memset(model_output, -1, sizeof(model_output));
-
+        model_finish_flag = false;
     }
 }
 /****************************** model ******************************/
@@ -483,13 +530,61 @@ bool TFLiteCameraClassifier::captureFrame()
     {
         return false;
     }
-    src_img_ = uvc_ptr_->get_frame_mjpg();
+
+    if(rgb_image == nullptr)
+    {
+        return false;
+    }
+
+    cv::Mat rgb565_img(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, rgb_image);
+    cv::cvtColor(rgb565_img, src_img_, cv::COLOR_BGR5652BGR);
     if(src_img_.empty())
     {
         printf("第%d帧:图像为空\n", frame_count_ + 1);
         return false;
     }
-    roi_rect_ = cv::Rect(bottom_left_x - 6, bottom_left_y - red_block_h * 3 - 4, red_block_w + 12, red_block_h * 3 + 8);  // 定义感兴趣区域（ROI），根据实际情况调整位置和大小
+    const int block_x = bottom_left_x;
+    const int block_y = bottom_left_y - red_block_h;
+    const int block_w = red_block_w;
+    const int block_h = red_block_h;
+
+    const int cx = block_x + block_w / 2;
+    const int cy = block_y + block_h / 2;
+    const int base = std::max(block_w, block_h);
+    const float turn = std::fabs(gyro_dir_inner.actual_out);
+    printf("gyro_dir_inner.actual_out: %.2f\n", gyro_dir_inner.actual_out);
+    int size_max = 37;
+    float gain = 1.4f;
+    if(turn > 7.0f)
+    {
+        size_max = 45;
+        gain = 1.5f;
+    }
+    if(turn > 10.0f)
+    {
+        size_max = 45;
+        gain = 1.6f;
+    }
+    const int size = (int)std::lround(std::clamp(base * gain, 25.0f, (float)size_max));
+    const int extra_w = (int)std::lround(std::clamp(size * std::max(0.0f, (gain - 1.4f)), 0.0f, (float)(size / 2)));
+    const int y0 = cy - (int)std::lround(size * 0.65f);
+    int x0 = cx - size / 2;
+    int w = size;
+    if(extra_w > 0)
+    {
+        const float signed_turn = gyro_dir_inner.actual_out;
+        if(signed_turn < 0.0f)
+        {
+            x0 = x0 + extra_w - 3;
+            // w = size + extra_w;
+        }
+        else if(signed_turn > 0.0f)
+        {
+            x0 = x0 - extra_w + 2;
+            // w = size + extra_w;
+        }
+    }
+    roi_rect_ = cv::Rect(x0, y0, w, size);
     roi_rect_ &= cv::Rect(0, 0, src_img_.cols, src_img_.rows);
     if(roi_rect_.area() <= 0)
     {

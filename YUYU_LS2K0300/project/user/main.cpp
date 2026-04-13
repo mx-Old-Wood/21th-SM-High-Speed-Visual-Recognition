@@ -28,12 +28,12 @@ int main(int, char**)
                     // 识别红色色块
                     if(stop.misjudge_flag == false)
                     {
-                        detect_red_block(50, 90, 30, 130);
+                        detect_red_block(50, 90, 40, 120);
                     }
                     if(stop.detect_RGB_red == true)
                     {
                         /********模型识别调用********/
-                        if (model_area < DEAL_MODEL_AREA || !classifier.captureFrame())
+                        if (model_area < DEAL_MODEL_AREA || bottom_left_y < DEAL__MODEL_DIS || !classifier.captureFrame())
                             continue;
                         classifier.runInference();
                         /********模型识别调用********/
@@ -43,11 +43,9 @@ int main(int, char**)
                     else
                     {
                         // 压缩灰度图像存储到image_buffer中
-                        cv::Mat gray_original(UVC_HEIGHT, UVC_WIDTH, CV_8UC1, gray_image); // 包装原始灰度图
-                        cv::Mat binary_mat(ROW, COL, CV_8UC1, &image_buffer[0][0]); // 包装目标缓冲区
-                        cv::resize(gray_original, binary_mat, cv::Size(COL, ROW), 0, 0, cv::INTER_AREA); // 缩放
-                        cv::threshold(binary_mat, binary_mat, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU); // OTSU + 二值化
-                        memcpy(image_buffer[0], binary_mat.data, COL * ROW * sizeof(uint8_t)); // 拷贝到image_buffer中
+                        cv::Mat gray_original(ROW, COL, CV_8UC1, gray_image); // 包装灰度图像（使用ROW和COL宏）
+                        cv::threshold(gray_original, gray_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU); // 大津法二值化
+                        memcpy(image_buffer[0], gray_original.data, COL * ROW * sizeof(uint8_t)); // 复制到image_buffer
                         if(stop.misjudge_flag == false)
                         {
                             motor_control_stop();
@@ -57,22 +55,17 @@ int main(int, char**)
                     }
                 }
                 #if USE_TCP_SERVER != 0
-                TCP_send_data();
+                static uint8_t TCP_count = 0;
+                TCP_count++;
+                if(TCP_count > 4)
+                {
+                    TCP_send_data();
+                    TCP_count = 0;
+                }
                 #endif
-                // if(stop.detect_RGB_red == true)
-                // {
-                //     printf("model_type: %d\r\n", model_type);
-                //     printf("[detect red block]\r\n");
-                //     beep_enable(1);
-                // }
-                // else
-                // {
-                //     beep_enable(0);
-                // }
                 // display_image();
                 // ips200.displayimage_gray(image_buffer[0], COL, ROW);
-
-                // crossroad & island 
+                // // crossroad & island
                 // ips200.show_string(0, 120, "lose line:");
                 // ips200.show_string(110, 120, "flag:");ips200.show_int(160, 120, verge.left_lose_line.flag, 1);ips200.show_int(180, 120, verge.right_lose_line.flag, 1);
                 // ips200.show_string(0, 140, "row:");ips200.show_int(60, 140, verge.left_lose_line.row, 3);ips200.show_int(100, 140, verge.right_lose_line.row, 3);
@@ -86,8 +79,7 @@ int main(int, char**)
                 // ips200.show_string(0, 240, "last point:");
                 // ips200.show_int(0, 260, verge.left_last_point.row, 3);ips200.show_int(40, 260, verge.left[verge.left_last_point.row].column, 3);
                 // ips200.show_int(90, 260, verge.right_last_point.row, 3);ips200.show_int(130, 260, verge.right[verge.right_last_point.row].column, 3);
-                // ips200.show_float(0, 280, gyro_element.island, 5,2);
-
+                // ips200.show_float(0, 300, gyro_element.island, 5,2);
                 // ramp
                 // ips200.show_int(0, 120, verge.left[verge.left_last_point.row + 10].column - verge.left[verge.left_first_point.row - 10].column, 3);
                 // ips200.show_int(90, 120, verge.right[verge.right_first_point.row - 10].column - verge.right[verge.right_last_point.row + 10].column, 3);
@@ -102,22 +94,17 @@ int main(int, char**)
                 // ips200.show_int(60, 120, verge.right[verge.right_first_point.row].flag, 3);
                 // ips200.show_int(120, 120, verge.left_first_point.row, 3);
                 // ips200.show_int(180, 120, verge.right_first_point.row, 3);
-
-                // ips200.show_int(0, 160, judge_roadblock.left_roadblock_flag, 3);
-                // ips200.show_int(90, 160, judge_roadblock.right_roadblock_flag, 3);
-
+                // ips200.show_int(0, 160, verge.left_lose_line.row, 3);
+                // ips200.show_int(90, 160, verge.right_lose_line.row, 3);
                 // ips200.show_int(0, 200, judge_roadblock.left_line, 3);
                 // ips200.show_int(60, 200, judge_roadblock.right_line, 3);
-                // ips200.show_int(120, 200, verge.left[judge_roadblock.left_line].column, 3);
-                // ips200.show_int(180, 200, verge.right[judge_roadblock.right_line].column, 3);
-
+                // ips200.show_int(120, 200, verge.left[verge.left_lose_line.row].column, 3);
+                // ips200.show_int(180, 200, verge.right[verge.right_lose_line.row].column, 3);
                 // ips200.show_int(0, 240, verge.left[verge.left_inflection.row].column - verge.left[judge_roadblock.left_line].column, 3);
                 // ips200.show_int(90, 240, verge.right[verge.right_inflection.row].column - verge.right[judge_roadblock.right_line].column, 3);
-
                 // ips200.show_int(0, 260, verge.left[verge.left_last_point.row].column, 3);
                 // ips200.show_int(90, 260, verge.right[verge.right_last_point.row].column, 3);
-
-
+                // ips200.show_float(0, 280, gyro_element.island, 5,2);
                 // if(judge_zebra_line.flag == 2 || stop.stop_flag == 2) // 识别到线或停止标志进入菜单界面
                 // {
                 //     system_self_lock = false;

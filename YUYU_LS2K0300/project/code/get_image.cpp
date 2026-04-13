@@ -1,7 +1,7 @@
 #include "get_image.h"
 
 uint16_t* rgb_image;                // 定义RGB图像数据指针，用于存放摄像头采集到的RGB图像首地址
-uint8_t* gray_image;                // 灰度图像数据指针，指向摄像头采集到的灰度图像缓冲区首地址
+uint8_t* gray_image;               // 灰度图像数据指针，指向摄像头采集到的灰度图像缓冲区首地址
 uint8_t image_buffer[ROW][COL];     // 图像缓冲区，用于存储处理后的图像数据
 
 // 处理基本图像
@@ -498,22 +498,22 @@ void deal_image_differ(void)
         roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
         angle_line.differ_far = roadblock_max_differ;
     }
-    // if(judge_island.left_island_type == 2 && verge.right_first_point.flag == 0)
+    // if(judge_island.left_island_type != 0 && judge_island.left_island_type != 1)
     // {
-    //     angle_line.differ_far = 20;
+    //     angle_line.differ_far = angle_line.differ_far > 25 ? angle_line.differ_far : 25;
     // }
-    // if(judge_island.right_island_type == 2 && verge.left_first_point.flag == 0)
+    // else if(judge_island.right_island_type != 0 && judge_island.right_island_type != 1)
     // {
-    //     angle_line.differ_far = -20;
+    //     angle_line.differ_far = angle_line.differ_far < -25 ? angle_line.differ_far : -25;
     // }
-    // if(judge_island.left_island_type == 4 && verge.right_first_point.flag == 0)
-    // {
-    //     angle_line.differ_far = 20;
-    // }
-    // if(judge_island.right_island_type == 4 && verge.left_first_point.flag == 0)
-    // {
-    //     angle_line.differ_far = -20;
-    // }
+    if(judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
+    {
+        angle_line.differ_far = angle_line.differ_far > 25 ? angle_line.differ_far : 25;
+    }
+    else if(judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4)
+    {
+        angle_line.differ_far = angle_line.differ_far < -25 ? angle_line.differ_far : -25;
+    }
     // image differ PID
     float image_differ_err = differ_Kp1[SET_DIFFER_TYPE] * (angle_line.differ_far * fabs(angle_line.differ_far))/25.0 
                            + differ_Kp2[SET_DIFFER_TYPE] * angle_line.differ_far

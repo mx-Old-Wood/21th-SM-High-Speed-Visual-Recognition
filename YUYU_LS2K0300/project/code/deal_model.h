@@ -5,9 +5,10 @@
 
 /****************************** model ******************************/
 #define  MIN_AREA              (20.0) // 最小色块面积
-#define  DEAL_MODEL_AREA       (130.0) // 模型识别最小面积阈值
+#define  DEAL_MODEL_AREA       (110.0) // 模型识别最小面积阈值
+#define  DEAL__MODEL_DIS       (72.0) // 模型识别最小距离阈值
 #define  CENTER_TOLERANCE      (0.25) // 中心色块位置容差
-#define  MODEL_SPEED           (0.4) // set_speed = MODEL_SPEED * constant_speed
+#define  MODEL_SPEED           (0.6) // set_speed = MODEL_SPEED * constant_speed
 #define  DIFFER_SPEED          (0.4) // set_speed = DIFFER_SPEED * constant_speed + decrease_speed
 enum image_category
 {
@@ -46,6 +47,8 @@ enum image_category
 extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3
 extern uint8_t last_model_type; // 上一次模型类型
 extern float model_area; // 红色色块面积
+extern const char* class_labels[]; // 模型类别标签数组（根据实际模型调整）
+extern int16_t bottom_left_x, bottom_left_y; // 红色色块左下角坐标
 struct MajorityVoteFilter // 多数投票滤波器结构体
 {
     int16_t window_size;    // 滑动窗口大小
@@ -55,7 +58,6 @@ struct MajorityVoteFilter // 多数投票滤波器结构体
     int16_t head;           // 循环队列的头部索引（下一个覆盖的位置）
     int16_t filled;         // 窗口已填充的数量（小于window_size时表示未满）
 };
-extern const char* class_labels[]; // 模型类别标签数组（根据实际模型调整）
 class TFLiteCameraClassifier // 模型处理类
 {
 public:
@@ -70,6 +72,8 @@ public:
     const char* getPredictionLabel() const { return class_labels[max_index_]; } // 获取预测类别标签
     int16_t getFrameCount() const { return frame_count_; } // 获取已处理帧数
     long long getLastInferenceTime() const { return last_inference_time_us_; } // 获取上次推理耗时（微秒）
+    cv::Rect getRoiRect() const { return roi_rect_; }
+    bool hasRoiRect() const { return roi_rect_.area() > 0; }
 private:
     zf_device_uvc* uvc_ptr_; // 摄像头对象指针（用于获取图像数据）
     const tflite::Model* model_; // TFLite模型对象指针
