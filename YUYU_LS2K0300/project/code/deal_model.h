@@ -101,4 +101,3 @@ void detect_model(void); // 搜索模型
 void majority_vote_free(MajorityVoteFilter *filter); // 释放多数投票滤波器内存
 
 #endif
- 
