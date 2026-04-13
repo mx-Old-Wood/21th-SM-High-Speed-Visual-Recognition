@@ -4,18 +4,20 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** system acc time max ******************************/
-#define  SYSTEM_ACC_TIME_MAX        (100)
+#define  SYSTEM_ACC_TIME_MAX        (150)
 /****************************** filter ******************************/
 #define  FILTER_SIZE                (4) // 滤波窗口大小
 /****************************** PID ******************************/
 #define  ERROR_INTEGRAL             (40)
 /****************************** speed decision ******************************/
-#define  USE_SPEED_DECISION         (1)
-#define  SPEED_DEAD_ZONE            (6.0)
-#define  MAX_SPEED_COEFFICIENT      (1.3) // 最大速度系数
-#define  MIN_SPEED_COEFFICIENT      (0.8) // 最小速度系数
-#define  INCREASE_MAX_SPEED         (8) // 最大增加速度 6
-#define  DECREASE_MAX_SPEED         (12) // 最大减少速度 12
+#define  USE_SPEED_DECISION         (0)
+#define  SPEED_DEAD_ZONE            (8.0)
+#define  STRAIGHT_ADD_MAX_SPEED     (16) // 直线最大增加速度
+#define  MAX_SPEED_COEFFICIENT      (1.2) // 最大速度系数
+#define  MIN_SPEED_COEFFICIENT      (0.9) // 最小速度系数
+#define  INCREASE_MAX_SPEED         (4) // 最大增加速度 4
+#define  DECREASE_MAX_SPEED         (8) // 最大减少速度 8
+#define  SPEED_DECISION_FILTER      (0.9) // 速度决策滤波系数
 
 // encoder
 struct encoder_struct // 编码器结构体
