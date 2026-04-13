@@ -164,14 +164,21 @@ void wifi_send_data(void)
     // seekfree_assistant_oscilloscope_data.data[0] = encoder.left;
     // seekfree_assistant_oscilloscope_data.data[1] = encoder.right;
     // seekfree_assistant_oscilloscope_data.data[2] = set_speed;
-    seekfree_assistant_oscilloscope_data.data[0] = angle_line.differ_far;
-    seekfree_assistant_oscilloscope_data.data[1] = gyro_dir_inner.set;
-    seekfree_assistant_oscilloscope_data.data[2] = gyro_dir_inner.actual;
-    seekfree_assistant_oscilloscope_data.data[3] = gyro_dir_inner.out;
-    seekfree_assistant_oscilloscope_data.data[4] = encoder.left;
-    seekfree_assistant_oscilloscope_data.data[5] = encoder.right;
+    // seekfree_assistant_oscilloscope_data.data[0] = angle_line.differ_far;
+    // seekfree_assistant_oscilloscope_data.data[1] = gyro_dir_inner.set;
+    // seekfree_assistant_oscilloscope_data.data[2] = gyro_dir_inner.actual;
+    // seekfree_assistant_oscilloscope_data.data[3] = gyro_dir_inner.out;
+    // seekfree_assistant_oscilloscope_data.data[4] = encoder.left;
+    // seekfree_assistant_oscilloscope_data.data[5] = encoder.right;
+    seekfree_assistant_oscilloscope_data.data[0] = angle_line.differ_decision;
+    seekfree_assistant_oscilloscope_data.data[1] = angle_line.differ_far;
+    seekfree_assistant_oscilloscope_data.data[2] = decision.target_speed;
+    seekfree_assistant_oscilloscope_data.data[3] = left_speed.set;
+    seekfree_assistant_oscilloscope_data.data[4] = right_speed.set;
+    seekfree_assistant_oscilloscope_data.data[5] = encoder.left;
+    seekfree_assistant_oscilloscope_data.data[6] = encoder.right;
     // 设置本次需要发送几个通道的数据, 最大支持8通道
-    seekfree_assistant_oscilloscope_data.channel_num = 6;
+    seekfree_assistant_oscilloscope_data.channel_num = 7;
     seekfree_assistant_oscilloscope_send(&seekfree_assistant_oscilloscope_data);     
     // system_delay_ms(20);
     seekfree_assistant_data_analysis();

@@ -82,6 +82,7 @@ struct image_differ // 图像偏差
     uint8_t BLDC;                                   // BLDC偏差行
     float differ_far;                               // 远端偏差
     float differ_BLDC;                              // BLDC偏差
+    float differ_decision;                          // 决策偏差
     float last_differ_far;                          // 上一次远端偏差
     float last_differ_BLDC;                         // 上一次BLDC偏差
 };
