@@ -533,7 +533,12 @@ void deal_image_differ(void)
  */
 void calculate_far_differ(uint8_t far_angle_line)
 {
-    uint8_t far_line = ((far_angle_line + 2) - SET_DIFFER_TYPE);
+    uint8_t far_line = ((far_angle_line + 2) - (2 * SET_DIFFER_TYPE));
+    if(judge_ramp.flag)
+    {
+        far_line = ((far_angle_line + 22) - (2 * SET_DIFFER_TYPE));
+        far_line = limit_value(far_line, (WANT_START_ROW - 10), (angle_line.far + 10));
+    }
     #if 1 == USE_SPEED_DECISION
     far_line = far_line - (uint8_t)(set_speed/20);
     far_line = limit_value(far_line, far_line, (far_line - 6));
@@ -556,7 +561,7 @@ void calculate_far_differ(uint8_t far_angle_line)
     }
     // 计算远端误差
     float now_differ = far_sum_differ/far_count;
-    angle_line.differ_far = 0.7 * now_differ + 0.3 * angle_line.last_differ_far; // 互补滤波
+    angle_line.differ_far = 0.8 * now_differ + 0.2 * angle_line.last_differ_far; // 互补滤波
     angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
     angle_line.last_differ_far = angle_line.differ_far;
 }
@@ -589,7 +594,7 @@ void calculate_BLDC_differ(uint8_t BLDC_angle_line)
     }
     // 计算 BLDC 误差
     float now_differ = BLDC_sum_differ/BLDC_count;
-    angle_line.differ_BLDC = 0.7 * now_differ + 0.3 * angle_line.last_differ_BLDC; // 互补滤波
+    angle_line.differ_BLDC = 0.8 * now_differ + 0.2 * angle_line.last_differ_BLDC; // 互补滤波
     angle_line.differ_BLDC = limit_value(angle_line.differ_BLDC, BLDC_DIFFER_MAX, -BLDC_DIFFER_MAX);
     angle_line.last_differ_BLDC = angle_line.differ_BLDC;
 }

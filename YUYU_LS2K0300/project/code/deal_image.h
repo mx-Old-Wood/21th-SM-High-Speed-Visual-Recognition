@@ -26,7 +26,7 @@
 #define  RAMP_JUDGE_WIDTH       (10)                                    // (赛道宽度 - 直道宽度)的阈值
 #define  RAMP_JUDGE_TIMES       ((RAMP_START_ROW - RAMP_END_ROW)/3)     // 判断坡道的次数
 #define  RAMP_STANDER_WIDTH     (35)                                    // 单边边线的标准阈值
-#define  RAMP_COUNT             (6000)                                  // 计算退出坡道的时间
+#define  RAMP_COUNT             (10000)                                 // 计算退出坡道的时间
 /****************************** island ******************************/
 // #define  JUDGE_ISLAND_ROW       (95)        //  判断环岛起点行
 /****************************** straight ******************************/
