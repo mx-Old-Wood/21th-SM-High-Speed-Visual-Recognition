@@ -1042,9 +1042,9 @@ void search_ramp(void)
             }
         }
         if(judge_ramp.flag == false && judge_times >= RAMP_JUDGE_TIMES
-            && verge.left_last_point.row < 40 && verge.right_last_point.row < 40
+            && verge.left_last_point.row < (WANT_END_ROW + 10) && verge.right_last_point.row < (WANT_END_ROW + 10)
             && verge.left[verge.left_last_point.row].column < (START_MIDDLE_COLUMN - 10) && verge.right[verge.right_last_point.row].column > (START_MIDDLE_COLUMN + 10)
-            && verge.left_first_point.row >= 100 && verge.right_first_point.row >= 100
+            && verge.left_first_point.row >= (WANT_START_ROW - 10) && verge.right_first_point.row >= (WANT_START_ROW - 10)
             && judge_ramp.left_width < RAMP_STANDER_WIDTH && judge_ramp.right_width < RAMP_STANDER_WIDTH)
         {
             judge_ramp.flag = true;
@@ -1054,7 +1054,7 @@ void search_ramp(void)
     if(judge_ramp.flag == true)
     {
         int16_t ramp_time = (int16_t)RAMP_COUNT/set_speed;
-        ramp_time = (ramp_time < 20) ? 20 : ramp_time;
+        ramp_time = (ramp_time < 40) ? 40 : ramp_time;
         if(judge_ramp.time_count > ramp_time) // T = judge_ramp.time_count * ramp_time
         {
             judge_ramp.flag = false;

@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 100;
+int16_t set_speed = 110; // 80 95 110 125 140 155 170 185
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -565,22 +565,23 @@ int16_t speed_decision(void)
     // return decision.target_speed;
     float desire_speed;
     float differ = fabs(angle_line.differ_decision);
-    if(differ < SPEED_DEAD_ZONE && verge.left_last_point.row <= (WANT_END_ROW + 8) && verge.right_last_point.row <= (WANT_END_ROW + 8)
-        && verge.left_last_point.column < (START_MIDDLE_COLUMN - 35) && verge.right_last_point.column < (START_MIDDLE_COLUMN + 35))
+    if(differ < SPEED_DEAD_ZONE && verge.left_last_point.row <= (WANT_END_ROW + 10) && verge.right_last_point.row <= (WANT_END_ROW + 10)
+        && verge.left_last_point.column > (START_MIDDLE_COLUMN - 40) && verge.right_last_point.column < (START_MIDDLE_COLUMN + 40))
     {
         // 直道全速运行
-        desire_speed = (float)decision.max_speed;
+        float straight_speed = differ * SPEED_STRAIGHT_ERROR_K;
+        desire_speed = (float)(constant_speed + STRAIGHT_ADD_MAX_SPEED - straight_speed);
     }
     else if(judge_ramp.flag == true)
     {
         // 坡道减速
-        desire_speed = (float)decision.min_speed;
+        desire_speed = (float)(constant_speed - RAMP_DECTREASE_MAX_SPEED);
     }
     else if(judge_island.left_island_type || judge_island.right_island_type)
     {
         // 环岛二次曲线减速
-        float radio = (differ - SPEED_DEAD_ZONE)/(float)(FAR_DIFFER_MAX - SPEED_DEAD_ZONE);
-        radio = limit_value(radio, 0.8f, 0.0f); // 限制最大比例，防止速度过低或负值
+        float radio = (differ - SPEED_DEAD_ZONE)/(float)(2 * (FAR_DIFFER_MAX - SPEED_DEAD_ZONE));
+        radio = limit_value(radio, 0.5f, 0.0f); // 限制最大比例，防止速度过低或负值
         float curve = sqrtf(radio);
         desire_speed = (float)(decision.max_speed - (decision.max_speed - decision.min_speed) * curve);
     }
