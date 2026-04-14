@@ -63,9 +63,15 @@ int main(int, char**)
                     TCP_count = 0;
                 }
                 #endif
+                // printf("target_speed: %d\n", decision.target_speed);
                 // display_image();
                 // ips200.displayimage_gray(image_buffer[0], COL, ROW);
-                // // crossroad & island
+                // ips200.show_string(0, 120, "differ_far:");ips200.show_float(160, 120, angle_line.differ_far, 5,2);
+                // ips200.show_string(0, 140, "differ_decision:");ips200.show_float(160, 140, angle_line.differ_decision, 5,2);
+                // ips200.show_string(0, 160, "target_speed:");ips200.show_float(160, 160, decision.target_speed, 5,2);
+                // ips200.show_float(0, 180, verge.right_last_point.column - verge.left_last_point.column, 5,2);
+                
+                // crossroad & island
                 // ips200.show_string(0, 120, "lose line:");
                 // ips200.show_string(110, 120, "flag:");ips200.show_int(160, 120, verge.left_lose_line.flag, 1);ips200.show_int(180, 120, verge.right_lose_line.flag, 1);
                 // ips200.show_string(0, 140, "row:");ips200.show_int(60, 140, verge.left_lose_line.row, 3);ips200.show_int(100, 140, verge.right_lose_line.row, 3);
@@ -79,7 +85,7 @@ int main(int, char**)
                 // ips200.show_string(0, 240, "last point:");
                 // ips200.show_int(0, 260, verge.left_last_point.row, 3);ips200.show_int(40, 260, verge.left[verge.left_last_point.row].column, 3);
                 // ips200.show_int(90, 260, verge.right_last_point.row, 3);ips200.show_int(130, 260, verge.right[verge.right_last_point.row].column, 3);
-                // ips200.show_float(0, 300, gyro_element.island, 5,2);
+                // ips200.show_float(0, 300, gyro_element.ramp, 5,2);
                 // ramp
                 // ips200.show_int(0, 120, verge.left[verge.left_last_point.row + 10].column - verge.left[verge.left_first_point.row - 10].column, 3);
                 // ips200.show_int(90, 120, verge.right[verge.right_first_point.row - 10].column - verge.right[verge.right_last_point.row + 10].column, 3);

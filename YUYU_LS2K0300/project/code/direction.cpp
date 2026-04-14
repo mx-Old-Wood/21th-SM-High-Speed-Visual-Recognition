@@ -7,16 +7,16 @@ float gyro_Kp = 0.32;
 float gyro_Ki = 0.0;
 float gyro_Kd = 0.1;
 // 角度环 set_speed = 80时angle_Kp = 1.2，angle_Ki = 0.0，angle_Kd = 16.0
-float angle_Kp = 1.2; 
+float angle_Kp = 1.0;
 float angle_Ki = 0.0;
 float angle_Kd = 16.0;
-float island_angle_Kp = 1.8;
+float island_angle_Kp = 1.2;
 float island_angle_Ki = 0.0;
-float island_angle_Kd = 16.0;
+float island_angle_Kd = 18.0;
 // 偏差环 set_speed = 80时differ_Kp1 = 0.0，differ_Kp2 = 1.0，differ_Kd = 0.0
 #if 0 == USE_SPEED_DECISION
-float differ_Kp1[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.2, 0.4, 0.5, 0.0}; 
-float differ_Kp2[10] = {1.0, 1.1, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6};
+float differ_Kp1[10] = {0.0, 0.0, 0.0, 0.0, 0.2, 0.4, 0.0, 0.0, 0.0, 0.0};
+float differ_Kp2[10] = {1.0, 1.1, 1.3, 1.5, 1.8, 1.9, 0.0, 0.0, 0.0, 0.0};
 float differ_Kd[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 #elif 1 == USE_SPEED_DECISION
 float differ_Kp1[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.2, 0.4, 0.6, 0.7, 0.9}; 
@@ -67,11 +67,6 @@ void dir_inner_pid(void)
     #if 1 == USE_SPEED_DECISION
     gyro_dir_inner.limit_actual_out = set_speed * 0.6; // 动态更新限幅
     #endif
-    if(judge_ramp.flag && judge_ramp.time_count > 10) // 坡道角度环
-    {
-        differ_dir_outer.integral = 0.0; // 清零外环的输出记忆，防止逻辑干扰
-        differ_dir_outer.actual_out = 0.0;
-    }
     float actual_filter = lowpass_filter(&gyro_yaw_filter, gyro.angular_velocity.yaw, 0.8);
     gyro_dir_inner.set = differ_dir_outer.actual_out; // 30.0（differ_dir_outer.actual_out）为基础图像偏差来确定 gyro_dir_inner.Kp, gyro_dir_inner.Kd 
     gyro_dir_inner.actual = actual_filter/GYRO_SCALE_FACTOR;
