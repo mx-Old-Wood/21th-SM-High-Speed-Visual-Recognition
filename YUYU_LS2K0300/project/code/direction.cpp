@@ -3,24 +3,24 @@
 // POS PID
 PID_Pos gyro_dir_inner, differ_dir_outer;
 // 角速度环 set_speed = 80时gyro_Kp = 0.32，gyro_Ki = 0.0，gyro_Kd = 0.1
-float gyro_Kp = 0.32; 
+float gyro_Kp = 0.32; // 0.28
 float gyro_Ki = 0.0;
-float gyro_Kd = 0.1;
+float gyro_Kd = 0.1; // 0.1
 // 角度环 set_speed = 80时angle_Kp = 1.2，angle_Ki = 0.0，angle_Kd = 16.0
-float angle_Kp = 1.0;
+float angle_Kp = 1.0; // 1.2
 float angle_Ki = 0.0;
-float angle_Kd = 16.0;
-float island_angle_Kp = 1.2;
+float angle_Kd = 12.0; // 12.0
+float island_angle_Kp = 1.2; // 1.2
 float island_angle_Ki = 0.0;
-float island_angle_Kd = 18.0;
+float island_angle_Kd = 18.0; // 18.0
 // 偏差环 set_speed = 80时differ_Kp1 = 0.0，differ_Kp2 = 1.0，differ_Kd = 0.0
 #if 0 == USE_SPEED_DECISION
-float differ_Kp1[10] = {0.0, 0.0, 0.0, 0.0, 0.2, 0.4, 0.0, 0.0, 0.0, 0.0};
-float differ_Kp2[10] = {1.0, 1.1, 1.3, 1.5, 1.8, 1.9, 0.0, 0.0, 0.0, 0.0};
+float differ_Kp1[10] = {0.0, 0.0, 0.2, 0.2, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0};
+float differ_Kp2[10] = {1.0, 1.2, 1.4, 1.6, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0};
 float differ_Kd[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 #elif 1 == USE_SPEED_DECISION
-float differ_Kp1[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.2, 0.4, 0.6, 0.7, 0.9}; 
-float differ_Kp2[10] = {1.0, 1.1, 1.3, 1.5, 1.7, 1.9, 2.1, 2.3, 2.5, 2.8};
+float differ_Kp1[10] = {0.0, 0.0, 0.2, 0.2, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0}; 
+float differ_Kp2[10] = {1.0, 1.2, 1.4, 1.6, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0};
 float differ_Kd[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 #endif 
 // gyroscope
@@ -29,7 +29,7 @@ low_pass_filter gyro_yaw_filter;
 float imu_gyro_x, imu_gyro_y, imu_gyro_z;
 gyro_deal_element gyro_element =
 {
-    .island = 0.0f
+    .island = 0
 };
 
 /****************************** direction pid ******************************/
@@ -65,7 +65,7 @@ void dir_inner_init(void)
 void dir_inner_pid(void)
 {
     #if 1 == USE_SPEED_DECISION
-    gyro_dir_inner.limit_actual_out = set_speed * 0.6; // 动态更新限幅
+    gyro_dir_inner.limit_actual_out = set_speed * 0.8; // 动态更新限幅
     #endif
     float actual_filter = lowpass_filter(&gyro_yaw_filter, gyro.angular_velocity.yaw, 0.8);
     gyro_dir_inner.set = differ_dir_outer.actual_out; // 30.0（differ_dir_outer.actual_out）为基础图像偏差来确定 gyro_dir_inner.Kp, gyro_dir_inner.Kd 
@@ -220,15 +220,10 @@ void gyroscope_get_data(void)
  */
 void gyroscope_deal_element(void)
 {
-    // 坡道计时
-    if(judge_ramp.flag)
-    {
-        judge_ramp.time_count++;
-    }
     // 环岛积分
     if(judge_island.left_island_type >= 2 || judge_island.right_island_type >= 2)
     {
-        gyro_element.island += gyro.angular_velocity.yaw * 0.01;
+        gyro_element.island += (int16_t)(gyro.angular_velocity.yaw * 0.01);
     }
 }
 /****************************** gyroscope ******************************/

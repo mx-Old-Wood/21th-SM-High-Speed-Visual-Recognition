@@ -44,11 +44,14 @@ int main(int, char**)
                     {
                         // 压缩灰度图像存储到image_buffer中
                         cv::Mat gray_original(ROW, COL, CV_8UC1, gray_image); // 包装灰度图像（使用ROW和COL宏）
-                        cv::threshold(gray_original, gray_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU); // 大津法二值化
+                        float OTSU_threshold = cv::threshold(gray_original, gray_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU); // 使用OTSU算法计算阈值
+                        float adjusted_threshold = OTSU_threshold - adaption_threshold; // 调整阈值
+                        cv::threshold(gray_original, gray_original, adjusted_threshold, 255, cv::THRESH_BINARY); // 使用调整后的阈值进行二值化
                         memcpy(image_buffer[0], gray_original.data, COL * ROW * sizeof(uint8_t)); // 复制到image_buffer
                         if(stop.misjudge_flag == false)
                         {
                             motor_control_stop();
+                            // printf("[SUCCESS]STOP.\r\n");
                         }
                         search_image_edge();
                         obtain_middle_line();
@@ -85,7 +88,7 @@ int main(int, char**)
                 // ips200.show_string(0, 240, "last point:");
                 // ips200.show_int(0, 260, verge.left_last_point.row, 3);ips200.show_int(40, 260, verge.left[verge.left_last_point.row].column, 3);
                 // ips200.show_int(90, 260, verge.right_last_point.row, 3);ips200.show_int(130, 260, verge.right[verge.right_last_point.row].column, 3);
-                // ips200.show_float(0, 300, gyro_element.ramp, 5,2);
+                // ips200.show_float(0, 300, gyro_element.island, 5,2);
                 // ramp
                 // ips200.show_int(0, 120, verge.left[verge.left_last_point.row + 10].column - verge.left[verge.left_first_point.row - 10].column, 3);
                 // ips200.show_int(90, 120, verge.right[verge.right_first_point.row - 10].column - verge.right[verge.right_last_point.row + 10].column, 3);
@@ -110,7 +113,6 @@ int main(int, char**)
                 // ips200.show_int(90, 240, verge.right[verge.right_inflection.row].column - verge.right[judge_roadblock.right_line].column, 3);
                 // ips200.show_int(0, 260, verge.left[verge.left_last_point.row].column, 3);
                 // ips200.show_int(90, 260, verge.right[verge.right_last_point.row].column, 3);
-                // ips200.show_float(0, 280, gyro_element.island, 5,2);
                 // if(judge_zebra_line.flag == 2 || stop.stop_flag == 2) // 识别到线或停止标志进入菜单界面
                 // {
                 //     system_self_lock = false;
