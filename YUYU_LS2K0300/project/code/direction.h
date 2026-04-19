@@ -8,7 +8,7 @@
 /****************************** gyroscope ******************************/
 #define  STANDARD_DATA              (8.0) // 标准数据
 /****************************** POS PID ******************************/
-#define  SET_DIFFER_TYPE            (2) // set_speed以80为基础，每次增加15
+#define  SET_DIFFER_TYPE            (0) // set_speed以80为基础，每次增加15
 
 /****************************** gyroscope ******************************/
 struct dir // 陀螺仪数据结构体
@@ -29,7 +29,7 @@ extern gyroscope gyro;
 extern float imu_gyro_x, imu_gyro_y, imu_gyro_z;
 struct gyro_deal_element // 陀螺仪处理元素结构体
 {
-    float island;
+    int16_t island;
 };
 extern gyro_deal_element gyro_element;
 /****************************** POS PID ******************************/

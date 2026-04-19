@@ -17,8 +17,8 @@
 #define  RAMP_DECTREASE_MAX_SPEED   (16) // 坡道最大减少速度 0.2 * set_speed
 #define  MAX_SPEED_COEFFICIENT      (1.2) // 最大速度系数
 #define  MIN_SPEED_COEFFICIENT      (0.8) // 最小速度系数
-#define  INCREASE_MAX_SPEED         (4) // 最大增加速度 4
-#define  DECREASE_MAX_SPEED         (8) // 最大减少速度 8
+#define  INCREASE_MAX_SPEED         (2) // 最大增加速度 2
+#define  DECREASE_MAX_SPEED         (6) // 最大减少速度 6
 #define  SPEED_DECISION_FILTER      (0.9) // 速度决策滤波系数
 
 // encoder

@@ -4,34 +4,38 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** image tracing ******************************/
-#define  RANGE_COLUMN           (8)         // 寻找预测列的阈值
-#define  FAR_SEARCH_ROW         (80)
-#define  NEAR_SEARCH_ROW        (40)
+#define  RANGE_COLUMN               (8)         // 寻找预测列的阈值
+#define  FAR_SEARCH_ROW             (80)
+#define  NEAR_SEARCH_ROW            (40)
 /****************************** cross road ******************************/
-#define  SEARCH_HEIGHT          (20)
-#define  CROSS_RANG_ROW         (5)
-#define  CROSS_RANG_COL         (10)
+#define  SEARCH_HEIGHT              (20)
+#define  CROSS_RANG_ROW             (5)
+#define  CROSS_RANG_COL             (10)
 /****************************** zebra line ******************************/
-#define  ZEBRA_START_ROW        (70)        // 斑马线的起始行
-#define  ZEBRA_END_ROW          (68)        // 斑马线的结束行
-#define  ZEBRA_MAX_TIMES        (9)         // 判断斑马线最大个数
-#define  ZEBRA_MIN_TIMES        (4)         // 判断斑马线最小个数
+#define  ZEBRA_START_ROW            (70)        // 斑马线的起始行
+#define  ZEBRA_END_ROW              (68)        // 斑马线的结束行
+#define  ZEBRA_MAX_TIMES            (9)         // 判断斑马线最大个数
+#define  ZEBRA_MIN_TIMES            (4)         // 判断斑马线最小个数
 /****************************** obstacle ******************************/
-#define  OBSTACLE_JUDGE_ROW     (58)        // 判断避障的丢线行
-#define  OBSTACLE_LOSE_LINE     (48)        // 退出避障的丢线行
-#define  OBSTACLE_END_ROW       (48)        // 退出避障的结束行
+#define  OBSTACLE_JUDGE_DIFFER      (28)        // 判断避障的误差阈值
+#define  OBSTACLE_JUDGE_ROW         (70)        // 判断避障的丢线行
+#define  OBSTACLE_COUNT             (50)        // 避障的退出次数
 /****************************** ramp ******************************/
-#define  RAMP_START_ROW         (70)                                    // 判断坡道的起始行
-#define  RAMP_END_ROW           (40)                                    // 判断坡道的结束行
-#define  RAMP_JUDGE_WIDTH       (10)                                    // (赛道宽度 - 直道宽度)的阈值
-#define  RAMP_JUDGE_TIMES       ((RAMP_START_ROW - RAMP_END_ROW)/3)     // 判断坡道的次数
-#define  RAMP_STANDER_WIDTH     (35)                                    // 单边边线的标准阈值
-#define  RAMP_COUNT             (10000)                                 // 计算退出坡道的时间
+#define  RAMP_JUDGE_START_ROW       (70)                                    // 判断坡道的起始行
+#define  RAMP_JUDGE_END_ROW         (40)                                    // 判断坡道的结束行
+#define  RAMP_JUDGE_WIDTH           (10)                                    // (赛道宽度 - 直道宽度)的阈值
+#define  RAMP_JUDGE_TIMES           ((RAMP_JUDGE_START_ROW - RAMP_JUDGE_END_ROW)/3)     // 判断坡道的次数
+#define  RAMP_STANDER_WIDTH         (35)                                    // 单边边线的标准阈值
+#define  RAMP_DIFFER_ROW            (80)                                    // 坡道计算误差行
+#define  RAMP_DISTANCE              (12000)                                 // 计算退出坡道的距离 1.2m
 /****************************** island ******************************/
-// #define  JUDGE_ISLAND_ROW       (95)        //  判断环岛起点行
+#define  JUDGE_ISLAND_MAX_ROW       (40)        // 判断环岛的最大行
+#define  JUDGE_ISLAND_MIN_ROW       (54)        // 判断环岛的最小行
+#define  JUDGE_ISLAND_WHITE_COUNT   (15)        // 判断环岛的白色像素数
+#define  JUDGE_ISLAND_BLACK_COUNT   (7)         // 判断环岛的黑色像素数
 /****************************** straight ******************************/
-#define  JUDGE_STRAIGHT_ROW     (70)       // 判断直道的行
-#define  JUDGE_STRAIGHT_SLOPE   (0.72)     // 边界斜率
+#define  JUDGE_STRAIGHT_ROW         (70)        // 判断直道的行
+#define  JUDGE_STRAIGHT_SLOPE       (0.72)      // 边界斜率
 
 /****************************** image tracing ******************************/
 extern uint8_t want_start_row;
@@ -70,7 +74,7 @@ struct ramp // 坡道
     bool flag;
     uint8_t left_width;
     uint8_t right_width;
-    int16_t time_count;
+    int32_t encoder_count;
 };
 extern struct ramp judge_ramp;
 extern uint8_t road_differ[120];
@@ -93,11 +97,6 @@ struct island // 环岛
     float right_type4_b;
 };
 extern struct island judge_island;
-struct straight // 直道
-{
-    uint8_t long_straight_flag;
-};
-extern struct straight judge_straight;
 
 /****************************** image tracing ******************************/
 void search_edge_init(void); // 初始化搜索边界
