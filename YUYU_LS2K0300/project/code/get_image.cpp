@@ -1,9 +1,9 @@
 #include "get_image.h"
 
-uint16_t* rgb_image;                // 定义RGB图像数据指针，用于存放摄像头采集到的RGB图像首地址
+uint16_t* rgb_image;               // 定义RGB图像数据指针，用于存放摄像头采集到的RGB图像首地址
 uint8_t* gray_image;               // 灰度图像数据指针，指向摄像头采集到的灰度图像缓冲区首地址
-uint8_t image_buffer[ROW][COL];     // 图像缓冲区，用于存储处理后的图像数据
-
+uint8_t image_buffer[ROW][COL];    // 图像缓冲区，用于存储处理后的图像数据
+float adaption_threshold = 10.0;    // 自适应阈值
 // 处理基本图像
 struct boundary verge;
 struct white_column longest_white_column;
@@ -486,26 +486,18 @@ void deal_image_differ(void)
     // calculate differ far
     calculate_far_differ(angle_line.far); // far
     calculate_BLDC_differ(angle_line.BLDC); // BLDC
-    // deal element
-    if(judge_roadblock.left_roadblock_flag == true)
-    {
-        float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)(set_speed/40);
-        roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
-        angle_line.differ_far = -roadblock_max_differ;
-    }
-    else if(judge_roadblock.right_roadblock_flag == true)
-    {
-        float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)(set_speed/40);
-        roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
-        angle_line.differ_far = roadblock_max_differ;
-    }
-    // if(judge_island.left_island_type != 0 && judge_island.left_island_type != 1)
+
+    // if(judge_roadblock.left_roadblock_flag == true)
     // {
-    //     angle_line.differ_far = angle_line.differ_far > 25 ? angle_line.differ_far : 25;
+    //     float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)(set_speed/20);
+    //     roadblock_max_differ = (roadblock_max_differ < 10.0) ? 10.0 : roadblock_max_differ;
+    //     angle_line.differ_far = -roadblock_max_differ;
     // }
-    // else if(judge_island.right_island_type != 0 && judge_island.right_island_type != 1)
+    // else if(judge_roadblock.right_roadblock_flag == true)
     // {
-    //     angle_line.differ_far = angle_line.differ_far < -25 ? angle_line.differ_far : -25;
+    //     float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)(set_speed/20);
+    //     roadblock_max_differ = (roadblock_max_differ < 10.0) ? 10.0 : roadblock_max_differ;
+    //     angle_line.differ_far = roadblock_max_differ;
     // }
     if(judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
     {
@@ -518,7 +510,7 @@ void deal_image_differ(void)
     // calculate decision differ
     angle_line.differ_decision = angle_line.differ_far;
     // image differ PID
-    float image_differ_err = differ_Kp1[SET_DIFFER_TYPE] * (angle_line.differ_far * fabs(angle_line.differ_far))/25.0 
+    float image_differ_err = differ_Kp1[SET_DIFFER_TYPE] * (angle_line.differ_far * fabs(angle_line.differ_far))/30.0 
                            + differ_Kp2[SET_DIFFER_TYPE] * angle_line.differ_far
                            + differ_Kd[SET_DIFFER_TYPE] * (angle_line.differ_far - angle_line.last_differ_far);
     angle_line.differ_far = limit_value(image_differ_err, IMAGE_DIFFER_MAX, -IMAGE_DIFFER_MAX);
@@ -534,36 +526,53 @@ void deal_image_differ(void)
 void calculate_far_differ(uint8_t far_angle_line)
 {
     uint8_t far_line = ((far_angle_line + 2) - (2 * SET_DIFFER_TYPE));
-    if(judge_ramp.flag)
-    {
-        far_line = ((far_angle_line + 22) - (2 * SET_DIFFER_TYPE));
-        far_line = limit_value(far_line, (WANT_START_ROW - 10), (angle_line.far + 10));
-    }
     #if 1 == USE_SPEED_DECISION
-    far_line = far_line - (uint8_t)(set_speed/20);
-    far_line = limit_value(far_line, far_line, (far_line - 6));
+    far_line = far_line - (uint8_t)((set_speed - 80)/5);
+    far_line = limit_value(far_line, far_line, (far_line - 18));
     #endif
-    int16_t i = 0;
-    uint8_t far_count = 0;
-    float far_sum_differ = 0.0;
-    // 从 far_line 开始查找远端误差
-    for(i = far_line; i >= (far_line - 4); i--) // 连续五行计算偏差
+    if(judge_ramp.flag == true) // 坡道
     {
-        far_count++;
-        if(i <= center.middle_end_row)
-        {
-            far_sum_differ += (START_MIDDLE_COLUMN - center.middle[center.middle_end_row].column);
-        }
-        else
-        {
-            far_sum_differ += (START_MIDDLE_COLUMN - center.middle[i].column);
-        }
+        angle_line.differ_far = START_MIDDLE_COLUMN - center.middle[RAMP_DIFFER_ROW].column;
+        angle_line.differ_far = limit_value(angle_line.differ_far, RAMP_MAX_DIFFER, -RAMP_MAX_DIFFER);
     }
-    // 计算远端误差
-    float now_differ = far_sum_differ/far_count;
-    angle_line.differ_far = 0.8 * now_differ + 0.2 * angle_line.last_differ_far; // 互补滤波
-    angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
-    angle_line.last_differ_far = angle_line.differ_far;
+    if(judge_roadblock.left_roadblock_flag == true)
+    {
+        float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)((set_speed - 80)/20);
+        roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
+        angle_line.differ_far = -roadblock_max_differ;
+    }
+    else if(judge_roadblock.right_roadblock_flag == true)
+    {
+        float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)((set_speed - 80)/20);
+        roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
+        angle_line.differ_far = roadblock_max_differ;
+    }
+    else
+    {
+        int16_t i = 0;
+        uint8_t far_count = 0;
+        float far_sum_differ = 0.0;
+        // 从 far_line 开始查找远端误差
+        for(i = far_line; i >= (far_line - 4); i--) // 连续五行计算偏差
+        {
+            far_count++;
+            if(i <= center.middle_end_row)
+            {
+                far_sum_differ += (START_MIDDLE_COLUMN - center.middle[center.middle_end_row].column);
+            }
+            else
+            {
+                far_sum_differ += (START_MIDDLE_COLUMN - center.middle[i].column);
+            }
+        }
+        // 计算远端误差
+        float now_differ = far_sum_differ/far_count;
+        angle_line.differ_far = 0.8 * now_differ + 0.2 * angle_line.last_differ_far; // 互补滤波
+        angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
+        angle_line.last_differ_far = angle_line.differ_far;
+    }
+    // printf("far_line = %d\r\n", far_line);
+    // printf("angle_line.differ_far = %f\r\n", angle_line.differ_far);
 }
 
 /**
@@ -650,6 +659,52 @@ void linear_function_draw_line(uint8_t image_buffer[][COL], uint8_t start_row, u
             verge.right[i].column = (uint8_t)col;
             verge.right[i].flag = 1; // 设置有效标志
         }
+    }
+}
+
+/**
+ * @brief 查找黑白过渡
+ * @param image_buffer 图像缓冲区
+ * @param start_row 开始行
+ * @param end_row 结束行
+ * @param target_column 目标列
+ * @return void
+ * @note 查找黑白过渡，统计黑白像素数量
+ * @author YuYu
+ */
+uint8_t search_black_white_transition(uint8_t image_buffer[][COL], uint8_t start_row, uint8_t end_row, uint8_t target_column, uint8_t type)
+{
+    if(type == 1)
+    {
+        uint8_t white_count = 0;
+        for(uint8_t i = start_row; i > end_row; i--)
+        {
+            if(image_buffer[i][target_column] == WHITE)
+            {
+                white_count++;
+            }
+            if(white_count != 0 && image_buffer[i][target_column] == BLACK && image_buffer[(i - 1)][target_column] == BLACK)
+            {
+                break;
+            }
+        }
+        return white_count;
+    }
+    else if(type == 2)
+    {
+        uint8_t black_count = 0;
+        for(uint8_t i = start_row; i > end_row; i--)
+        {
+            if(image_buffer[i][target_column] == BLACK)
+            {
+                black_count++;
+            }
+            if(black_count != 0 && image_buffer[i][target_column] == WHITE && image_buffer[(i - 1)][target_column] == WHITE)
+            {
+                break;
+            }
+        }
+        return black_count;
     }
 }
 
