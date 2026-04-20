@@ -6,27 +6,15 @@
 /****************************** model ******************************/
 #define  MIN_AREA              (20.0) // 最小色块面积
 #define  DEAL_MODEL_AREA       (110.0) // 模型识别最小面积阈值
-#define  DEAL__MODEL_DIS       (72.0) // 模型识别最小距离阈值
+#define  DEAL__MODEL_DIS       (75.0) // 模型识别最小距离阈值
 #define  CENTER_TOLERANCE      (0.25) // 中心色块位置容差
 #define  MODEL_SPEED           (0.6) // set_speed = MODEL_SPEED * constant_speed
-#define  DIFFER_SPEED          (0.4) // set_speed = DIFFER_SPEED * constant_speed + decrease_speed
+#define  DIFFER_SPEED          (0.5) // set_speed = DIFFER_SPEED * constant_speed + decrease_speed
 enum image_category
 {
-    gun = 0,                        //A-枪
-    explosives = 1,                 //B-爆炸物
-    dagger = 2,                     //C-匕首
-    baton = 3,                      //D-警棍
-    fire_axe = 4,                   //E-消防斧
-    first_aid_kit = 5,              //F-急救包
-    flashlight = 6,                 //G-手电筒
-    walkie_talkie = 7,              //H-对讲机
-    bulletproof_vest = 8,           //I-防弹衣
-    telescope = 9,                  //J-望远镜
-    helmet = 10,                    //K-头盔
-    fire_engine = 11,               //L-消防车
-    ambulance = 12,                 //M-救护车
-    armored_vehicle = 13,           //N-装甲车
-    motorcycle = 14                 //O-摩托车
+    Supplies = 0,                  //物资
+    Vehicle = 1,                   //载具
+    Weapon = 2,                    //武器
 };
 /****************************** filter ******************************/
 #define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小
