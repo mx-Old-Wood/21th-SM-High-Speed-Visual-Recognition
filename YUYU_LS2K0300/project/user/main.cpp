@@ -44,11 +44,14 @@ int main(int, char**)
                     {
                         // 压缩灰度图像存储到image_buffer中
                         cv::Mat gray_original(ROW, COL, CV_8UC1, gray_image); // 包装灰度图像（使用ROW和COL宏）
-                        cv::threshold(gray_original, gray_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU); // 大津法二值化
+                        float OTSU_threshold = cv::threshold(gray_original, gray_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU); // 使用OTSU算法计算阈值
+                        float adjusted_threshold = OTSU_threshold - adaption_threshold; // 调整阈值
+                        cv::threshold(gray_original, gray_original, adjusted_threshold, 255, cv::THRESH_BINARY); // 使用调整后的阈值进行二值化
                         memcpy(image_buffer[0], gray_original.data, COL * ROW * sizeof(uint8_t)); // 复制到image_buffer
                         if(stop.misjudge_flag == false)
                         {
                             motor_control_stop();
+                            // printf("[SUCCESS]STOP.\r\n");
                         }
                         search_image_edge();
                         obtain_middle_line();
@@ -63,9 +66,15 @@ int main(int, char**)
                     TCP_count = 0;
                 }
                 #endif
+                // printf("target_speed: %d\n", decision.target_speed);
                 // display_image();
                 // ips200.displayimage_gray(image_buffer[0], COL, ROW);
-                // // crossroad & island
+                // ips200.show_string(0, 120, "differ_far:");ips200.show_float(160, 120, angle_line.differ_far, 5,2);
+                // ips200.show_string(0, 140, "differ_decision:");ips200.show_float(160, 140, angle_line.differ_decision, 5,2);
+                // ips200.show_string(0, 160, "target_speed:");ips200.show_float(160, 160, decision.target_speed, 5,2);
+                // ips200.show_float(0, 180, verge.right_last_point.column - verge.left_last_point.column, 5,2);
+                
+                // crossroad & island
                 // ips200.show_string(0, 120, "lose line:");
                 // ips200.show_string(110, 120, "flag:");ips200.show_int(160, 120, verge.left_lose_line.flag, 1);ips200.show_int(180, 120, verge.right_lose_line.flag, 1);
                 // ips200.show_string(0, 140, "row:");ips200.show_int(60, 140, verge.left_lose_line.row, 3);ips200.show_int(100, 140, verge.right_lose_line.row, 3);
@@ -104,7 +113,6 @@ int main(int, char**)
                 // ips200.show_int(90, 240, verge.right[verge.right_inflection.row].column - verge.right[judge_roadblock.right_line].column, 3);
                 // ips200.show_int(0, 260, verge.left[verge.left_last_point.row].column, 3);
                 // ips200.show_int(90, 260, verge.right[verge.right_last_point.row].column, 3);
-                // ips200.show_float(0, 280, gyro_element.island, 5,2);
                 // if(judge_zebra_line.flag == 2 || stop.stop_flag == 2) // 识别到线或停止标志进入菜单界面
                 // {
                 //     system_self_lock = false;

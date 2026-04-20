@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 90;
+int16_t set_speed = 80; // 80 100 120 140 160
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -564,21 +564,34 @@ int16_t speed_decision(void)
     // decision.target_speed = (int16_t)(decision.max_speed - (decision.max_speed - decision.min_speed) * radio);
     // return decision.target_speed;
     float desire_speed;
-    if(fabs(angle_line.differ_far) < SPEED_DEAD_ZONE)
+    float differ = fabs(angle_line.differ_decision);
+    if(differ < SPEED_DEAD_ZONE && verge.left_last_point.row <= (WANT_END_ROW + 10) && verge.right_last_point.row <= (WANT_END_ROW + 10)
+        && verge.left_last_point.column > (START_MIDDLE_COLUMN - 40) && verge.right_last_point.column < (START_MIDDLE_COLUMN + 40))
     {
-        desire_speed = (float)decision.max_speed;
+        // 直道全速运行
+        float straight_speed = differ * SPEED_STRAIGHT_ERROR_K;
+        desire_speed = (float)(constant_speed + STRAIGHT_ADD_MAX_SPEED - straight_speed);
+    }
+    else if(judge_ramp.flag == true)
+    {
+        // 坡道减速
+        desire_speed = (float)(constant_speed - RAMP_DECTREASE_MAX_SPEED);
     }
     else if(judge_island.left_island_type || judge_island.right_island_type)
     {
-        float radio = fabs((angle_line.differ_far - SPEED_DEAD_ZONE)/(1.0 * (IMAGE_DIFFER_MAX - SPEED_DEAD_ZONE)));
-        radio = limit_value(radio, 1.0f, 0.0f); // 限制最大比例，防止速度过低或负值
-        desire_speed = (float)(decision.max_speed - (decision.max_speed - (1.2 * decision.min_speed)) * (radio * radio));
+        // 环岛二次曲线减速
+        float radio = (differ - SPEED_DEAD_ZONE)/(float)(2 * (FAR_DIFFER_MAX - SPEED_DEAD_ZONE));
+        radio = limit_value(radio, 0.5f, 0.0f); // 限制最大比例，防止速度过低或负值
+        float curve = sqrtf(radio);
+        desire_speed = (float)(decision.max_speed - (decision.max_speed - decision.min_speed) * curve);
     }
     else
     {
-        float radio = fabs((angle_line.differ_far - SPEED_DEAD_ZONE)/(0.9 * (IMAGE_DIFFER_MAX - SPEED_DEAD_ZONE)));
+        // 弯道二次曲线减速
+        float radio = (differ - SPEED_DEAD_ZONE) /(float)(FAR_DIFFER_MAX - SPEED_DEAD_ZONE);
         radio = limit_value(radio, 1.0f, 0.0f); // 限制最大比例，防止速度过低或负值
-        desire_speed = (float)(decision.max_speed - (decision.max_speed - decision.min_speed) * radio);
+        float curve = sqrtf(radio);
+        desire_speed = (float)(decision.max_speed - (decision.max_speed - decision.min_speed) * curve);
     }
     // 平滑速度变化
     int16_t differ_speed = (int16_t)(desire_speed - decision.last_speed);
@@ -592,6 +605,7 @@ int16_t speed_decision(void)
     }
     decision.target_speed = decision.last_speed + differ_speed;
     decision.last_speed = decision.target_speed;
+    decision.target_speed = SPEED_DECISION_FILTER * decision.target_speed + (1.0f - SPEED_DECISION_FILTER) * decision.last_speed;
     return decision.target_speed;
 }
 /****************************** speed decision ******************************/
