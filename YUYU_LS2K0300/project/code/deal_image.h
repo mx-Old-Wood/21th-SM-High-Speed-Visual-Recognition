@@ -5,12 +5,12 @@
 
 /****************************** image tracing ******************************/
 #define  RANGE_COLUMN           (8)         // 寻找预测列的阈值
-#define  FAR_SEARCH_ROW         (80)
-#define  NEAR_SEARCH_ROW        (40)
+#define  FAR_SEARCH_ROW         (80)        // 远距离搜索行（过远可能是噪声）
+#define  NEAR_SEARCH_ROW        (40)        // 近距离搜索行（过近可能是遮挡）
 /****************************** cross road ******************************/
-#define  SEARCH_HEIGHT          (20)
-#define  CROSS_RANG_ROW         (5)
-#define  CROSS_RANG_COL         (10)
+#define  SEARCH_HEIGHT          (20)        // 搜索十字路口时的高度范围（根据实际情况调整）
+#define  CROSS_RANG_ROW         (5)         // 搜索十字路口时的行范围（根据实际情况调整）
+#define  CROSS_RANG_COL         (10)        // 搜索十字路口时的列范围（根据实际情况调整）
 /****************************** zebra line ******************************/
 #define  ZEBRA_START_ROW        (70)        // 斑马线的起始行
 #define  ZEBRA_END_ROW          (68)        // 斑马线的结束行
