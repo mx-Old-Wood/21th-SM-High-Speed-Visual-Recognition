@@ -23,12 +23,14 @@
 #define IMAGE_DIFFER_MAX           (180.0)          // 180.0 远端放大偏差最大
 #define BLDC_DIFFER_MAX            (20.0)           // 20.0 BLDC偏差最大
 #define PID_DIFFER_MAX             (500.0)          // 500.0 PID图像偏差最大
-#define ROADBLOCK_MAX_DIFFER       (18.0)           // 18.0 避障偏差最大值
+#define RAMP_MAX_DIFFER            (12.0)           // 坡道偏差最大值
+#define ROADBLOCK_MAX_DIFFER       (12.0)           // 避障偏差最大值
 
 /****************************** basic image ******************************/
 extern uint16_t* rgb_image;                         // RGB图像指针
-extern uint8_t* gray_image;                        // 灰度图像指针
+extern uint8_t* gray_image;                         // 灰度图像指针
 extern uint8_t image_buffer[ROW][COL];              // 图像缓冲区
+extern float adaption_threshold;                    // 自适应阈值
 /****************************** TCP ******************************/
 extern uint16_t rgb_image_tcp[UVC_HEIGHT][UVC_WIDTH];
 extern uint8_t gray_image_tcp[ROW][COL];
@@ -82,6 +84,7 @@ struct image_differ // 图像偏差
     uint8_t BLDC;                                   // BLDC偏差行
     float differ_far;                               // 远端偏差
     float differ_BLDC;                              // BLDC偏差
+    float differ_decision;                          // 决策偏差
     float last_differ_far;                          // 上一次远端偏差
     float last_differ_BLDC;                         // 上一次BLDC偏差
 };
@@ -105,6 +108,7 @@ void calculate_BLDC_differ(uint8_t BLDC_angle_line); // 计算BLDC偏差
 /****************************** function ******************************/
 int16_t add_line(int16_t x, float k, float b); // 添加边线
 void linear_function_draw_line(uint8_t image_buffer[][COL], uint8_t start_row, uint8_t end_row, float k, float b, uint8_t type); // 绘制边线
+uint8_t search_black_white_transition(uint8_t image_buffer[][COL], uint8_t start_row, uint8_t end_row, uint8_t target_column, uint8_t type); // 搜索黑白过渡
 int16_t find_max(int16_t a, int16_t b); // 查找最大值
 int16_t find_min(int16_t a, int16_t b); // 查找最小值
 float limit_value(float value, float max_value, float min_value); // 限制值
