@@ -66,6 +66,10 @@ int main(int, char**)
                     TCP_count = 0;
                 }
                 #endif
+                // printf("time_interval: %f, island: %f\n", gyro_element.time_interval, gyro_element.island);
+                // printf("judge_ramp.encoder_count: %d\n", judge_ramp.encoder_count);
+                // printf("judge_roadblock.encoder_count: %d\n", judge_roadblock.encoder_count);
+                // printf("angle_line.differ_far: %f\n", angle_line.differ_far);
                 // printf("target_speed: %d\n", decision.target_speed);
                 // display_image();
                 // ips200.displayimage_gray(image_buffer[0], COL, ROW);
