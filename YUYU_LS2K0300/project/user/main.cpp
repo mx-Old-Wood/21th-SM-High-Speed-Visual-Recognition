@@ -32,13 +32,18 @@ int main(int, char**)
                     }
                     if(stop.detect_RGB_red == true)
                     {
-                        /********模型识别调用********/
-                        if (model_area < DEAL_MODEL_AREA || bottom_left_y < DEAL__MODEL_DIS || !classifier.captureFrame())
-                            continue;
-                        classifier.runInference();
-                        /********模型识别调用********/
-                        // 识别模型
-                        detect_model();
+                        // /********模型识别调用********/
+                        // if (model_area < DEAL_MODEL_AREA || bottom_left_y < DEAL__MODEL_DIS || !classifier.captureFrame())
+                        //     continue;
+                        // classifier.runInference();
+                        // /********模型识别调用********/
+                        // // 识别模型
+                        // detect_model();
+                        if (model_area > DEAL_MODEL_AREA && bottom_left_y > DEAL__MODEL_DIS && classifier.captureFrame())
+                        {
+                            classifier.runInference();
+                            detect_model();
+                        }
                     }
                     else
                     {
