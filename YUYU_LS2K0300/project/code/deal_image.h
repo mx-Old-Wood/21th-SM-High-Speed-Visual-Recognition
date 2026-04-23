@@ -20,13 +20,14 @@
 #define  OBSTACLE_JUDGE_DIFFER      (28)        // 判断避障的误差阈值
 #define  OBSTACLE_JUDGE_ROW         (70)        // 判断避障的丢线行
 #define  OBSTACLE_COUNT             (50)        // 避障的退出次数
+#define  OBSTACLE_DISTANCE          (6000)      // 计算退出避障的距离
 /****************************** ramp ******************************/
 #define  RAMP_JUDGE_START_ROW       (70)                                    // 判断坡道的起始行
 #define  RAMP_JUDGE_END_ROW         (40)                                    // 判断坡道的结束行
 #define  RAMP_JUDGE_WIDTH           (10)                                    // (赛道宽度 - 直道宽度)的阈值
 #define  RAMP_JUDGE_TIMES           ((RAMP_JUDGE_START_ROW - RAMP_JUDGE_END_ROW)/3)     // 判断坡道的次数
-#define  RAMP_STANDER_WIDTH         (35)                                    // 单边边线的标准阈值
-#define  RAMP_DIFFER_ROW            (80)                                    // 坡道计算误差行
+#define  RAMP_STANDER_WIDTH         (40)                                    // 单边边线的标准阈值
+#define  RAMP_DIFFER_ROW            (85)                                    // 坡道计算误差行
 #define  RAMP_DISTANCE              (12000)                                 // 计算退出坡道的距离 1.2m
 /****************************** island ******************************/
 #define  JUDGE_ISLAND_MAX_ROW       (40)        // 判断环岛的最大行
@@ -67,6 +68,7 @@ struct roadblock // 避障
     bool right_roadblock_flag;
     uint8_t left_line;
     uint8_t right_line;
+    int32_t encoder_count;
 };
 extern struct roadblock judge_roadblock;
 struct ramp // 坡道
@@ -83,6 +85,7 @@ struct island // 环岛
     uint8_t range_row;
     uint8_t range_column;
     bool out_island_flag;
+    bool last_out_island_flag;
     uint8_t left_island_type;
     bool left_type1_flag;
     float left_type2_k;

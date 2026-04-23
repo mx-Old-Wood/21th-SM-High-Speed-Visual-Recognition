@@ -487,18 +487,6 @@ void deal_image_differ(void)
     calculate_far_differ(angle_line.far); // far
     calculate_BLDC_differ(angle_line.BLDC); // BLDC
 
-    // if(judge_roadblock.left_roadblock_flag == true)
-    // {
-    //     float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)(set_speed/20);
-    //     roadblock_max_differ = (roadblock_max_differ < 10.0) ? 10.0 : roadblock_max_differ;
-    //     angle_line.differ_far = -roadblock_max_differ;
-    // }
-    // else if(judge_roadblock.right_roadblock_flag == true)
-    // {
-    //     float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)(set_speed/20);
-    //     roadblock_max_differ = (roadblock_max_differ < 10.0) ? 10.0 : roadblock_max_differ;
-    //     angle_line.differ_far = roadblock_max_differ;
-    // }
     if(judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
     {
         angle_line.differ_far = angle_line.differ_far > 25 ? angle_line.differ_far : 25;
@@ -535,18 +523,18 @@ void calculate_far_differ(uint8_t far_angle_line)
         angle_line.differ_far = START_MIDDLE_COLUMN - center.middle[RAMP_DIFFER_ROW].column;
         angle_line.differ_far = limit_value(angle_line.differ_far, RAMP_MAX_DIFFER, -RAMP_MAX_DIFFER);
     }
-    if(judge_roadblock.left_roadblock_flag == true)
-    {
-        float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)((set_speed - 80)/20);
-        roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
-        angle_line.differ_far = -roadblock_max_differ;
-    }
-    else if(judge_roadblock.right_roadblock_flag == true)
-    {
-        float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)((set_speed - 80)/20);
-        roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
-        angle_line.differ_far = roadblock_max_differ;
-    }
+    // if(judge_roadblock.left_roadblock_flag == true) // 左避障
+    // {
+    //     float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)((set_speed - 80)/20);
+    //     roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
+    //     angle_line.differ_far = -roadblock_max_differ;
+    // }
+    // else if(judge_roadblock.right_roadblock_flag == true) // 右避障
+    // {
+    //     float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)((set_speed - 80)/20);
+    //     roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
+    //     angle_line.differ_far = roadblock_max_differ;
+    // }
     else
     {
         int16_t i = 0;
@@ -674,6 +662,7 @@ void linear_function_draw_line(uint8_t image_buffer[][COL], uint8_t start_row, u
  */
 uint8_t search_black_white_transition(uint8_t image_buffer[][COL], uint8_t start_row, uint8_t end_row, uint8_t target_column, uint8_t type)
 {
+    uint8_t count = 0;
     if(type == 1)
     {
         uint8_t white_count = 0;
@@ -688,7 +677,7 @@ uint8_t search_black_white_transition(uint8_t image_buffer[][COL], uint8_t start
                 break;
             }
         }
-        return white_count;
+        count = white_count;
     }
     else if(type == 2)
     {
@@ -704,8 +693,9 @@ uint8_t search_black_white_transition(uint8_t image_buffer[][COL], uint8_t start
                 break;
             }
         }
-        return black_count;
+        count = black_count;
     }
+    return count;
 }
 
 /**
