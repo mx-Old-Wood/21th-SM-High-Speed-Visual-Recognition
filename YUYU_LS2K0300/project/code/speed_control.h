@@ -12,14 +12,12 @@
 /****************************** speed decision ******************************/
 #define  USE_SPEED_DECISION         (0)
 #define  SPEED_DEAD_ZONE            (8.0) // 直道误差死区
-#define  SPEED_STRAIGHT_ERROR_K     (2.0) // 直道速度系数
-#define  STRAIGHT_ADD_MAX_SPEED     (24) // 直道最大增加速度 0.3 * set_speed
-#define  RAMP_DECTREASE_MAX_SPEED   (16) // 坡道最大减少速度 0.2 * set_speed
+#define  RAMP_DECREASE_SPEED        (0.2) // 坡道最大减少速度 0.2 * set_speed
 #define  MAX_SPEED_COEFFICIENT      (1.2) // 最大速度系数
 #define  MIN_SPEED_COEFFICIENT      (0.8) // 最小速度系数
 #define  INCREASE_MAX_SPEED         (2) // 最大增加速度 2
 #define  DECREASE_MAX_SPEED         (6) // 最大减少速度 6
-#define  SPEED_DECISION_FILTER      (0.9) // 速度决策滤波系数
+#define  SPEED_DECISION_FILTER      (0.7) // 速度决策滤波系数
 
 // encoder
 struct encoder_struct // 编码器结构体

@@ -58,8 +58,8 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     cv::cvtColor(roi, hsv, cv::COLOR_BGR2HSV);
     // 定义红色的两个HSV范围
     cv::Mat mask1, mask2, mask;
-    cv::inRange(hsv, cv::Scalar(0, 60, 40), cv::Scalar(15, 255, 255), mask1); // 低红
-    cv::inRange(hsv, cv::Scalar(165, 60, 40), cv::Scalar(180, 255, 255), mask2); // 高红
+    cv::inRange(hsv, cv::Scalar(0, 80, 60), cv::Scalar(15, 255, 255), mask1); // 低红
+    cv::inRange(hsv, cv::Scalar(165, 80, 60), cv::Scalar(180, 255, 255), mask2); // 高红
     mask = mask1 | mask2; // 合并掩码
     // 形态学操作去噪
     cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
@@ -84,7 +84,7 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         // 中心位置判断
         bool box_center = (cx >= (col_max - col_min) * CENTER_TOLERANCE) && (cx <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
         // 面积判定
-        bool box_enough = area > MIN_AREA && (area < MIN_AREA * 12); // 排除红色避障干扰
+        bool box_enough = area > MIN_AREA && (area < MIN_AREA * 15); // 排除红色避障干扰
         // 计算绝对中心坐标（相对于整个图像）
         double absolute_cx = cx + col_min;
         // 计算色块的垂直位置（相对于整个图像）
