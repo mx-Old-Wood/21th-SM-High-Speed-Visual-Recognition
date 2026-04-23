@@ -29,7 +29,10 @@ low_pass_filter gyro_yaw_filter;
 float imu_gyro_x, imu_gyro_y, imu_gyro_z;
 gyro_deal_element gyro_element =
 {
-    .island = 0
+    .present_time = 0.0f,
+    .last_time = 0.0f,
+    .time_interval = 0.0f,
+    .island = 0.0f,
 };
 
 /****************************** direction pid ******************************/
@@ -220,10 +223,20 @@ void gyroscope_get_data(void)
  */
 void gyroscope_deal_element(void)
 {
+    gyro_element.present_time = clock();
+    if(gyro_element.last_time == 0)
+    {
+        gyro_element.time_interval = 0.0;
+    }
+    else
+    {
+        gyro_element.time_interval = (gyro_element.present_time - gyro_element.last_time) / CLOCKS_PER_SEC;
+    }
+    gyro_element.last_time = gyro_element.present_time;
     // 环岛积分
     if(judge_island.left_island_type >= 2 || judge_island.right_island_type >= 2)
     {
-        gyro_element.island += (int16_t)(gyro.angular_velocity.yaw * 0.01);
+        gyro_element.island += gyro.angular_velocity.yaw * gyro_element.time_interval;
     }
 }
 /****************************** gyroscope ******************************/
