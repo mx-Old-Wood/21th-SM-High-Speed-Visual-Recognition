@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 80; // 80 100 120 140 160
+int16_t set_speed = 100; // 80 100 120 140 160
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -182,9 +182,9 @@ void speed_calculate_dir(void)
                 float decrease_speed = (float)(set_speed * MODEL_SPEED);
                 left_pulse = decrease_speed;
                 right_pulse = decrease_speed;
-                if(model_area > 2 * MIN_AREA && model_type != 0)
+                if(model_area > DEAL_MODEL_AREA && model_type != 0)
                 {
-                    // 面积大于2倍MIN_AREA，开始模型检测
+                    // 面积大于DEAL_MODEL_AREA，开始模型检测
                     if(model_type != last_model_type)
                     {
                         // model_type变化，开始转弯
@@ -204,12 +204,20 @@ void speed_calculate_dir(void)
             float change_speed = (float)(set_speed * DIFFER_SPEED);
             if(last_model_type == 1) // 左转
             {
+                // if(angle_line.differ_far > 0)
+                // {
+
+                // }
+                // else
+                // {
+
+                // }
                 left_pulse = decrease_speed - change_speed;
-                right_pulse = decrease_speed + change_speed;
+                right_pulse = decrease_speed + (2 * change_speed/3);
             }
             else if(last_model_type == 2) // 右转
             {
-                left_pulse = decrease_speed + change_speed;
+                left_pulse = decrease_speed + (2 * change_speed/3);
                 right_pulse = decrease_speed - change_speed;
             }
             else if(last_model_type == 3) // 直行
@@ -218,7 +226,7 @@ void speed_calculate_dir(void)
                 right_pulse = decrease_speed;
             }
             turn_count++;
-            if(turn_count > 40)
+            if(turn_count > 50)
             {
                 turn_count = 0;
                 model_turn_flag = false;
@@ -232,13 +240,13 @@ void speed_calculate_dir(void)
             float change_speed = (float)(set_speed * DIFFER_SPEED);
             if(last_model_type == 1) // 原左转，现在右转
             {
-                left_pulse = decrease_speed + change_speed;
+                left_pulse = decrease_speed + (2 * change_speed/3);
                 right_pulse = decrease_speed - change_speed;
             }
             else if(last_model_type == 2) // 原右转，现在左转
             {
                 left_pulse = decrease_speed - change_speed;
-                right_pulse = decrease_speed + change_speed;
+                right_pulse = decrease_speed + (2 * change_speed/3);
             }
             else if(last_model_type == 3) // 直行，不需要反向转弯
             {
@@ -246,7 +254,7 @@ void speed_calculate_dir(void)
                 right_pulse = decrease_speed;
             }
             return_count++;
-            if(return_count > 40)
+            if(return_count > 50)
             {
                 // 反向转弯完成，回到赛道
                 return_count = 0;
@@ -556,7 +564,7 @@ float lowpass_filter(low_pass_filter* flt, float input, float alpha)
  */
 int16_t speed_decision(void)
 {
-    // float radio = fabs(angle_line.differ_far/(0.8 * IMAGE_DIFFER_MAX));
+    // float radio = fabs(angle_line.differ_decision/(FAR_DIFFER_MAX));
     // if(radio > 1.0f || judge_ramp.flag == true)
     // {
     //     radio = 1.0f; // 限制最大比例，防止速度过低或负值
@@ -569,25 +577,26 @@ int16_t speed_decision(void)
         && verge.left_last_point.column > (START_MIDDLE_COLUMN - 40) && verge.right_last_point.column < (START_MIDDLE_COLUMN + 40))
     {
         // 直道全速运行
-        float straight_speed = differ * SPEED_STRAIGHT_ERROR_K;
-        desire_speed = (float)(constant_speed + STRAIGHT_ADD_MAX_SPEED - straight_speed);
+        float radio = differ / SPEED_DEAD_ZONE;
+        radio = limit_value(radio, 1.0f, 0.0f);
+        float curve = sqrtf(radio);
+        desire_speed = (float)(decision.max_speed - (decision.max_speed - constant_speed) * curve);
     }
     else if(judge_ramp.flag == true)
     {
         // 坡道减速
-        desire_speed = (float)(constant_speed - RAMP_DECTREASE_MAX_SPEED);
+        desire_speed = (float)(constant_speed - constant_speed * RAMP_DECREASE_SPEED);
     }
     else if(judge_island.left_island_type || judge_island.right_island_type)
     {
-        // 环岛二次曲线减速
-        float radio = (differ - SPEED_DEAD_ZONE)/(float)(2 * (FAR_DIFFER_MAX - SPEED_DEAD_ZONE));
-        radio = limit_value(radio, 0.5f, 0.0f); // 限制最大比例，防止速度过低或负值
-        float curve = sqrtf(radio);
-        desire_speed = (float)(decision.max_speed - (decision.max_speed - decision.min_speed) * curve);
+        // 环岛一次函数减速
+        float radio = (differ - SPEED_DEAD_ZONE)/(float)(FAR_DIFFER_MAX - SPEED_DEAD_ZONE);
+        radio = limit_value(radio, 1.0f, 0.0f); // 限制最大比例，防止速度过低或负值
+        desire_speed = (float)(decision.max_speed - (decision.max_speed - constant_speed) * radio);
     }
     else
     {
-        // 弯道二次曲线减速
+        // 弯道反二次曲线减速
         float radio = (differ - SPEED_DEAD_ZONE) /(float)(FAR_DIFFER_MAX - SPEED_DEAD_ZONE);
         radio = limit_value(radio, 1.0f, 0.0f); // 限制最大比例，防止速度过低或负值
         float curve = sqrtf(radio);
@@ -604,8 +613,8 @@ int16_t speed_decision(void)
         differ_speed = -DECREASE_MAX_SPEED;
     }
     decision.target_speed = decision.last_speed + differ_speed;
-    decision.last_speed = decision.target_speed;
     decision.target_speed = SPEED_DECISION_FILTER * decision.target_speed + (1.0f - SPEED_DECISION_FILTER) * decision.last_speed;
+    decision.last_speed = decision.target_speed;
     return decision.target_speed;
 }
 /****************************** speed decision ******************************/
