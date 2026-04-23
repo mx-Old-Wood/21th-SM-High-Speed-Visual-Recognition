@@ -27,7 +27,8 @@ struct roadblock judge_roadblock =
     .left_roadblock_flag = false,
     .right_roadblock_flag = false, 
     .left_line = 0,
-    .right_line = 0
+    .right_line = 0,
+    .encoder_count = 0
 };
 // 坡道
 struct ramp judge_ramp =
@@ -58,6 +59,7 @@ struct island judge_island =
     .range_row = 10,
     .range_column = 15,
     .out_island_flag = false,
+    .last_out_island_flag = false,
     .left_island_type = 0,
     .left_type1_flag = false,
     .left_type2_k = 0.0,
@@ -956,6 +958,7 @@ void search_zebra_line(void)
  */
 void search_roadblock(void)
 {
+    float k, b;
     judge_roadblock.left_line = verge.left_lose_line.row;
     judge_roadblock.right_line = verge.right_lose_line.row;
     if(judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false)
@@ -1019,13 +1022,37 @@ void search_roadblock(void)
     }
     else if(judge_roadblock.left_roadblock_flag == true || judge_roadblock.right_roadblock_flag == true)
     {
-        static uint16_t obstacle_count = 0;
-        obstacle_count++;
-        if(obstacle_count > OBSTACLE_COUNT)
+        if(judge_roadblock.left_roadblock_flag == true)
         {
-            obstacle_count = 0;
+            k = -(verge.right[verge.right_first_point.row - 10].column - verge.right[verge.right_last_point.row + 10].column) * 1.0f/((verge.right_first_point.row - 10) - verge.right_last_point.row + 10);
+            b = (verge.left[(judge_roadblock.left_line + 3)].column + 10) - k * (judge_roadblock.left_line + 3);
+            linear_function_draw_line(image_buffer, judge_roadblock.left_line, (WANT_END_ROW + 8), k, b, 1);
+            // 更新边界终点
+            verge.left_last_point.row = (WANT_END_ROW + 8);
+            verge.left_last_point.column = verge.left[WANT_END_ROW + 8].column;
+            verge.left_last_point.column = limit_value(verge.left_last_point.column, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+            verge.left_last_point.flag = 1;
+        }
+        else if(judge_roadblock.right_roadblock_flag == true)
+        {
+            k = -(verge.left[verge.left_first_point.row - 10].column - verge.left[verge.left_last_point.row + 10].column) * 1.0f/((verge.left_first_point.row - 10) - (verge.left_last_point.row + 10));
+            b = (verge.right[(judge_roadblock.right_line + 3)].column - 10) - k * (judge_roadblock.right_line + 3);
+            linear_function_draw_line(image_buffer, judge_roadblock.right_line, (WANT_END_ROW + 8), k, b, 2);
+            // 更新边界终点
+            verge.right_last_point.row = (WANT_END_ROW + 8);
+            verge.right_last_point.column = verge.right[WANT_END_ROW + 8].column;
+            verge.right_last_point.column = limit_value(verge.right_last_point.column, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+            verge.right_last_point.flag = 1;
+        }
+        int16_t left_count = encoder.left;
+        int16_t right_count = encoder.right;
+        // printf("left_count: %d, right_count: %d\n", left_count, right_count);
+        judge_roadblock.encoder_count += (int32_t)(left_count + right_count);
+        if(judge_roadblock.encoder_count > OBSTACLE_DISTANCE)
+        {
             judge_roadblock.left_roadblock_flag = false;
             judge_roadblock.right_roadblock_flag = false;
+            judge_roadblock.encoder_count = 0;
         }
     }
 }
@@ -1069,12 +1096,13 @@ void search_ramp(void)
         }
         if(ramp_times_condition && ramp_width_condition
             && verge.left_first_point.row > (WANT_START_ROW - 10) && verge.right_first_point.row > (WANT_START_ROW - 10)
-            && verge.left_last_point.row < (WANT_END_ROW + 10) && verge.right_last_point.row < (WANT_END_ROW + 10)
-            && verge.left[verge.left_last_point.row].column < (START_MIDDLE_COLUMN - 10) && verge.right[verge.right_last_point.row].column > (START_MIDDLE_COLUMN + 10)
+            && verge.left_last_point.row < (WANT_END_ROW + 15) && verge.right_last_point.row < (WANT_END_ROW + 15)
+            && verge.left[verge.left_last_point.row].column < START_MIDDLE_COLUMN && verge.right[verge.right_last_point.row].column > START_MIDDLE_COLUMN
             )
         {
             judge_ramp.flag = true;
         }
+        // printf("judge_times = %d\n", judge_times);
         // printf("ramp_times_condition = %d, ramp_width_condition = %d\n", ramp_times_condition, ramp_width_condition);
         // printf("judge_ramp.flag = %d\n", judge_ramp.flag);
     }
@@ -1288,8 +1316,8 @@ void search_left_island(void)
             verge.left[lrow].flag = 0;
         }
         if((lefth2_shangjiandian_row > (WANT_START_ROW - 20) && lefth2_shangjiandian_column > (START_MIDDLE_COLUMN + 50)
-            && verge.right_first_point.row > (WANT_START_ROW - 25) && abs(gyro_element.island) > 180)
-            || (verge.right_first_point.row > (WANT_START_ROW - 10) && abs(gyro_element.island) > 220))
+            && verge.right_first_point.row > (WANT_START_ROW - 25) && fabsf(gyro_element.island) > 280.0f)
+            || (verge.right_first_point.row > (WANT_START_ROW - 10) && fabsf(gyro_element.island) > 320.0f))
         {
             lefth2_shangjiandian_row = 0;
             lefth2_shangjiandian_column = 0;
@@ -1310,8 +1338,8 @@ void search_left_island(void)
         if((verge.right_inflection.row > (WANT_END_ROW + 20) && verge.right[verge.right_inflection.row].column > (START_MIDDLE_COLUMN - 20)
             && image_buffer[verge.right_inflection.row - 2][verge.right[verge.right_inflection.row].column] == WHITE
             && image_buffer[verge.right_inflection.row - 5][verge.right[verge.right_inflection.row].column] == WHITE
-            && abs(gyro_element.island) > 2000)
-            // || abs(gyro_element.island) > 2200
+            && fabsf(gyro_element.island) > 1700.0f)
+            // || fabsf(gyro_element.island) > 2200.0f
             )
         {
             judge_island.left_island_type = 4;
@@ -1340,6 +1368,93 @@ void search_left_island(void)
         {
             linear_function_draw_line(image_buffer, WANT_START_ROW, (WANT_END_ROW + 8), judge_island.left_type4_k, judge_island.left_type4_b, 2);
         }
+        if(judge_island.out_island_flag == true) // 寻找尖点
+        {
+            static uint8_t lefth4_shangjiandian_row = 0;
+            static uint8_t lefth4_shangjiandian_column = 0;
+            static bool lefth4_shangjiandian_flag = false;
+            // 寻找尖点
+            if(lefth4_shangjiandian_flag == false)
+            {
+                int16_t max_row = limit_value((WANT_START_ROW - 40), WANT_START_ROW, (WANT_END_ROW + 10));
+                int16_t min_row = (WANT_END_ROW + 10);
+                int16_t min_column = limit_value((verge.right[verge.right_last_point.row].column - 3 * judge_island.range_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                int16_t max_column = limit_value((verge.right[verge.right_last_point.row].column - 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                bool found_point = false;
+                for(row = max_row; row > min_row; row--)
+                {
+                    for(column = max_column; column > min_column; column--)
+                    {
+                        if(image_buffer[row - 1][column + 3] == WHITE && image_buffer[row - 1][column] == BLACK
+                                && image_buffer[row][column + 3] == WHITE && image_buffer[row][column] == BLACK
+                                && image_buffer[row + 1][column + 3] == WHITE && image_buffer[row + 1][column] == WHITE && image_buffer[row + 1][column - 3] == WHITE
+                                )
+                        {
+                            lefth4_shangjiandian_row = row;
+                            lefth4_shangjiandian_column = column;
+                            lefth4_shangjiandian_flag = true;
+                            found_point = true;
+                            break;
+                        }
+                    }
+                    if(found_point == true)
+                    {
+                        break;
+                    }
+                }
+                if(!found_point)
+                {
+                    lefth4_shangjiandian_flag = false;
+                }
+            }
+            else
+            {
+                int16_t max_row = limit_value((lefth4_shangjiandian_row + judge_island.range_row), WANT_START_ROW, lefth4_shangjiandian_row);
+                int16_t min_row = limit_value((lefth4_shangjiandian_row - judge_island.range_row), lefth4_shangjiandian_row, WANT_END_ROW);
+                int16_t max_column = limit_value((lefth4_shangjiandian_column + judge_island.range_column), RIGHT_BOUNDARY_COLUMN, lefth4_shangjiandian_column);
+                int16_t min_column = limit_value((lefth4_shangjiandian_column - judge_island.range_column), lefth4_shangjiandian_column, LEFT_BOUNDARY_COLUMN);
+                bool found_point = false;
+                for(row = max_row; row > min_row; row--)
+                {
+                    for(column = max_column; column > min_column; column--)
+                    {
+                        if(image_buffer[row - 1][column + 3] == WHITE && image_buffer[row - 1][column] == BLACK
+                                && image_buffer[row][column + 3] == WHITE && image_buffer[row][column] == BLACK
+                                && image_buffer[row + 1][column + 3] == WHITE && image_buffer[row + 1][column] == WHITE && image_buffer[row + 1][column - 3] == WHITE
+                            )
+                        {
+                            lefth4_shangjiandian_row = row;
+                            lefth4_shangjiandian_column = column;
+                            lefth4_shangjiandian_flag = true;
+                            found_point = true;
+                            break;
+                        }
+                        else
+                        {
+                            lefth4_shangjiandian_flag = false;
+                        }
+                    }
+                    if(found_point == true)
+                    {
+                        break;
+                    }
+                }
+                if(!found_point)
+                {
+                    lefth4_shangjiandian_flag = false;
+                }
+            }
+            if(verge.right_first_point.row > (WANT_END_ROW + 10)
+                && lefth4_shangjiandian_row > (WANT_END_ROW + 20) && lefth4_shangjiandian_column > (LEFT_BOUNDARY_COLUMN + 13))
+            {
+                lefth4_shangjiandian_row = 0;
+                lefth4_shangjiandian_column = 0;
+                lefth4_shangjiandian_flag = false;
+                judge_island.last_out_island_flag = true;
+            }
+            // printf("lefth4_shangjiandian_row = %d\n", lefth4_shangjiandian_row);
+            // printf("lefth4_shangjiandian_column = %d\n", lefth4_shangjiandian_column);
+        }
         // 更新边界终点
         verge.right_last_point.row = (WANT_END_ROW + 8);
         verge.right_last_point.column = verge.right[WANT_END_ROW + 8].column;
@@ -1361,10 +1476,9 @@ void search_left_island(void)
         }
         if(judge_island.out_island_flag == true
             && ((verge.left_first_point.flag == 0 && verge.right_first_point.flag == 1 && white_point_flag == true
-            && verge.right[verge.right_inflection.row].column > (LEFT_BOUNDARY_COLUMN + 8) && abs(gyro_element.island) > 2700)
-            || abs(gyro_element.island) > 3900)
-            // || (verge.left_first_point.flag == 1 && verge.right_first_point.flag == 1 && verge.left_first_point.row < (WANT_START_ROW - 20)
-            // && verge.right[verge.right_inflection.row].column > (LEFT_BOUNDARY_COLUMN + 28) && abs(gyro_element.island) > 3000))
+            && verge.right[verge.right_inflection.row].column > (LEFT_BOUNDARY_COLUMN + 8) && fabsf(gyro_element.island) > 2500.0f)
+            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2650.0f)
+            || fabsf(gyro_element.island) > 2800.0f)
             )
         {
             judge_island.out_island_flag = false;
@@ -1386,7 +1500,7 @@ void search_left_island(void)
         {
             int16_t max_row = limit_value((verge.right_last_point.row + (3 * judge_island.range_row)), WANT_START_ROW, verge.right_last_point.row);
             int16_t min_row = verge.right_last_point.row;
-            int16_t min_column = limit_value((verge.right[verge.right_last_point.row].column - 3 * judge_island.range_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+            int16_t min_column = limit_value((verge.right[verge.right_last_point.row].column - 4 * judge_island.range_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
             int16_t max_column = limit_value((verge.left[verge.left_last_point.row].column - 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
             bool found_point = false;
             for(row = max_row; row > min_row; row--)
@@ -1670,8 +1784,8 @@ void search_right_island(void)
         }
         // 退出环岛二阶段
         if((righth2_shangjiandian_row > (WANT_START_ROW - 20) && righth2_shangjiandian_column < (START_MIDDLE_COLUMN - 50)  
-            && verge.left_first_point.row > (WANT_START_ROW - 25) && abs(gyro_element.island) > 180)
-            || (verge.left_first_point.row > (WANT_START_ROW - 10) && abs(gyro_element.island) > 220))
+            && verge.left_first_point.row > (WANT_START_ROW - 25) && fabsf(gyro_element.island) > 280.0)
+            || (verge.left_first_point.row > (WANT_START_ROW - 10) && fabsf(gyro_element.island) > 320.0))
         {
             righth2_shangjiandian_row = 0;
             righth2_shangjiandian_column = 0;
@@ -1692,7 +1806,7 @@ void search_right_island(void)
         if((verge.left_inflection.row > (WANT_END_ROW + 20) && verge.left_inflection.column < (START_MIDDLE_COLUMN + 20)
             && image_buffer[verge.left_inflection.row - 2][verge.left_inflection.column] == WHITE
             && image_buffer[verge.left_inflection.row - 5][verge.left_inflection.column] == WHITE
-            && abs(gyro_element.island) > 2000)
+            && fabsf(gyro_element.island) > 1700.0)
             // || abs(gyro_element.island) > 2200
         )
         {
@@ -1722,6 +1836,89 @@ void search_right_island(void)
         {
             linear_function_draw_line(image_buffer, WANT_START_ROW, (WANT_END_ROW + 8), judge_island.right_type4_k, judge_island.right_type4_b, 1);
         }
+        if(judge_island.out_island_flag == true) // 寻找尖点
+        {
+            static uint8_t righth4_shangjiandian_row = 0;
+            static uint8_t righth4_shangjiandian_column = 0;
+            static bool righth4_shangjiandian_flag = false;
+            // 寻找尖点
+            if(righth4_shangjiandian_flag == false)
+            {
+                int16_t max_row = limit_value((WANT_START_ROW - 40), WANT_START_ROW, (WANT_END_ROW + 10));
+                int16_t min_row = (WANT_END_ROW + 10);
+                int16_t max_column = limit_value((verge.left[verge.left_last_point.row].column + 3 * judge_island.range_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                int16_t min_column = limit_value((verge.left[verge.left_last_point.row].column + 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                bool found_point = false;
+                for(row = max_row; row > min_row; row--)
+                {
+                    for(column = min_column; column < max_column; column++)
+                    {
+                        if(image_buffer[row - 1][column - 3] == WHITE && image_buffer[row - 1][column] == BLACK
+                                && image_buffer[row][column - 3] == WHITE && image_buffer[row][column] == BLACK
+                                && image_buffer[row + 1][column - 3] == WHITE && image_buffer[row + 1][column] == WHITE && image_buffer[row + 1][column + 3] == WHITE
+                                )
+                        {
+                            righth4_shangjiandian_row = row;
+                            righth4_shangjiandian_column = column;
+                            righth4_shangjiandian_flag = true;
+                            found_point = true;
+                            break;
+                        }
+                    }
+                    if(found_point)
+                    {
+                        break;
+                    }
+                }
+                if(!found_point)
+                {
+                    righth4_shangjiandian_flag = false;
+                }
+            }
+            else
+            {
+                int16_t max_row = limit_value((righth4_shangjiandian_row + judge_island.range_row), WANT_START_ROW, righth4_shangjiandian_row);
+                int16_t min_row = limit_value((righth4_shangjiandian_row - judge_island.range_row), righth4_shangjiandian_row, WANT_END_ROW);
+                int16_t max_column = limit_value((righth4_shangjiandian_column + judge_island.range_column), RIGHT_BOUNDARY_COLUMN, righth4_shangjiandian_column);
+                int16_t min_column = limit_value((righth4_shangjiandian_column - judge_island.range_column), righth4_shangjiandian_column, LEFT_BOUNDARY_COLUMN);
+                bool found_point = false;
+                for(row = max_row; row > min_row; row--)
+                {
+                    for(column = min_column; column < max_column; column++)
+                    {
+                        if(image_buffer[row - 1][column - 3] == WHITE && image_buffer[row - 1][column] == BLACK
+                                && image_buffer[row][column - 3] == WHITE && image_buffer[row][column] == BLACK
+                                && image_buffer[row + 1][column - 3] == WHITE && image_buffer[row + 1][column] == WHITE && image_buffer[row + 1][column + 3] == WHITE
+                                )
+                        {
+                            righth4_shangjiandian_row = row;
+                            righth4_shangjiandian_column = column;
+                            righth4_shangjiandian_flag = true;
+                            found_point = true;
+                            break;
+                        }
+                    }
+                    if(found_point)
+                    {
+                        break;
+                    }
+                }
+                if(!found_point)
+                {
+                    righth4_shangjiandian_flag = false;
+                }
+            }
+            if(verge.left_first_point.row > (WANT_START_ROW - 10)
+                && righth4_shangjiandian_row > (WANT_END_ROW + 20) && righth4_shangjiandian_column < RIGHT_BOUNDARY_COLUMN - 13)
+            {
+                righth4_shangjiandian_row = 0;
+                righth4_shangjiandian_column = 0;
+                righth4_shangjiandian_flag = false;
+                judge_island.last_out_island_flag = true;
+            }
+            // printf("righth4_shangjiandian_row = %d\n", righth4_shangjiandian_row);
+            // printf("righth4_shangjiandian_column = %d\n", righth4_shangjiandian_column);
+        }
         // 更新边界终点
         verge.left_last_point.row = (WANT_END_ROW + 8);
         verge.left_last_point.column = verge.left[(WANT_END_ROW + 8)].column;
@@ -1742,11 +1939,10 @@ void search_right_island(void)
             white_point_flag = true;
         }
         if(judge_island.out_island_flag == true
-            && (((verge.left_first_point.flag == 1 && verge.right_first_point.flag == 0 && white_point_flag == true
-            && verge.left[verge.left_inflection.row].column < (RIGHT_BOUNDARY_COLUMN - 8) && abs(gyro_element.island) > 2700)
-            || (verge.left_first_point.flag == 1 && verge.right_first_point.flag == 1 && verge.right_first_point.row < (WANT_START_ROW - 20)
-            && verge.left[verge.left_inflection.row].column < (RIGHT_BOUNDARY_COLUMN - 28) && abs(gyro_element.island) > 3000))
-            || abs(gyro_element.island) > 3900))
+            && ((verge.left_first_point.flag == 1 && verge.right_first_point.flag == 0 && white_point_flag == true
+            && verge.left[verge.left_inflection.row].column < (RIGHT_BOUNDARY_COLUMN - 8) && fabsf(gyro_element.island) > 2500.0f)
+            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2650.0f)
+            || fabsf(gyro_element.island) > 2800.0f))
         {
             judge_island.out_island_flag = false;
             max_row = 0;
@@ -1875,7 +2071,7 @@ void judge_element(void)
             && judge_island.left_island_type == 0 && judge_island.right_island_type == 0
             )
         {
-            // search_zebra_line(); // 搜索斑马线
+            search_zebra_line(); // 搜索斑马线
         }
         if(judge_zebra_line.flag != 2
             && judge_ramp.flag == false
