@@ -489,11 +489,11 @@ void deal_image_differ(void)
 
     if(judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
     {
-        angle_line.differ_far = angle_line.differ_far > 25 ? angle_line.differ_far : 25;
+        angle_line.differ_far = angle_line.differ_far > 20 ? angle_line.differ_far : 20;
     }
     else if(judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4)
     {
-        angle_line.differ_far = angle_line.differ_far < -25 ? angle_line.differ_far : -25;
+        angle_line.differ_far = angle_line.differ_far < -20 ? angle_line.differ_far : -20;
     }
     // calculate decision differ
     angle_line.differ_decision = angle_line.differ_far;
