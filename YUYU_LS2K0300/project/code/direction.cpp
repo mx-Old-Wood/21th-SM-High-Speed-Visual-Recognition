@@ -12,8 +12,8 @@ float angle_Ki = 0.0;
 float angle_Kd = 2.8; // 12.0 12.0
 // 偏差环 set_speed = 80时differ_Kp1 = 0.0，differ_Kp2 = 1.0，differ_Kd = 0.0
 #if 0 == USE_SPEED_DECISION
-float differ_Kp1[10] = {0.0, 0.0, 0.1, 0.2, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0};
-float differ_Kp2[10] = {1.0, 1.2, 1.5, 1.8, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+float differ_Kp1[10] = {0.0, 0.0, 0.1, 0.2, 0.2, 0.3, 0.0, 0.0, 0.0, 0.0};
+float differ_Kp2[10] = {1.0, 1.2, 1.5, 1.8, 2.0, 2.3, 1.0, 1.0, 1.0, 1.0};
 float differ_Kd[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 #elif 1 == USE_SPEED_DECISION
 float differ_Kp1[10] = {0.0, 0.0, 0.2, 0.2, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0}; 

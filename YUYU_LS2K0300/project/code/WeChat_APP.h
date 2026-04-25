@@ -4,16 +4,12 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** UDP ******************************/
-#define USE_WECHAT_APP      (0)
-#define UDP_RECV_BUF_SIZE   (1024)
-#define UDP_PORT            (8080)
+#define USE_WECHAT_APP      (0)                 // 是否使用微信小程序
+#define WECHAT_UDP_PORT     (8888)              // 龙芯UDP监听端口号
+#define WECHAT_SERVER_IP    ("192.168.43.1")    // 微信小程序服务器IP
+#define WECHAT_RECV_BUFFER_SIZE  (256)          // 微信小程序接收缓冲区大小
 
-extern uint32_t read_len;
-extern uint8_t recv_buff[UDP_RECV_BUF_SIZE];
-
-int8_t UDP_connect_init(void);
-bool wait_for_app_connection(void);
-void UDP_connect(void);
+void WeChat_UDP_init(void);
 
 #endif
  

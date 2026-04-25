@@ -13,7 +13,7 @@ int main(int, char**)
         {
             UI_menu_display(); // 显示菜单系统
             #if 1 == USE_WECHAT_APP // 微信小程序
-            UDP_connect(); // 处理UDP连接请求
+            
             #endif
         }
         else
@@ -73,7 +73,7 @@ int main(int, char**)
                 // printf("target_speed: %d\n", decision.target_speed);
                 // display_image();
                 // ips200.displayimage_gray(image_buffer[0], COL, ROW);
-                // ips200.show_string(0, 120, "differ_far:");ips200.show_float(160, 120, angle_line.differ_far, 5,2);
+                // ips200.show_string(0, 280, "differ_far:");ips200.show_float(80, 280, angle_line.differ_far, 5,2);
                 // ips200.show_string(0, 140, "differ_decision:");ips200.show_float(160, 140, angle_line.differ_decision, 5,2);
                 // ips200.show_string(0, 160, "target_speed:");ips200.show_float(160, 160, decision.target_speed, 5,2);
                 // ips200.show_float(0, 180, verge.right_last_point.column - verge.left_last_point.column, 5,2);
@@ -127,7 +127,7 @@ int main(int, char**)
                 // }
             }
             #if 1 == USE_WECHAT_APP
-            UDP_connect(); // 处理UDP连接请求
+            // wechat_app_receive_data(); // 处理微信小程序数据
             #endif
         }
         system_delay_ms(2); // 延时2ms，防止CPU占用率过高

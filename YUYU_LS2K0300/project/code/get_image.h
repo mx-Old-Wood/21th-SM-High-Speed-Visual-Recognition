@@ -20,11 +20,12 @@
 #define MIDDLE_LINE_FILTER         (0.7)            // 中线滤波系数
 /****************************** calculate image differ ******************************/
 #define FAR_DIFFER_MAX             (60.0)           // 60.0 远端放大偏差最大
+#define MODEL_MAX_DIFFER           (30.0)           // 20.0 模型最大偏差
 #define IMAGE_DIFFER_MAX           (180.0)          // 180.0 远端放大偏差最大
 #define BLDC_DIFFER_MAX            (20.0)           // 20.0 BLDC偏差最大
 #define PID_DIFFER_MAX             (500.0)          // 500.0 PID图像偏差最大
 #define RAMP_MAX_DIFFER            (24.0)           // 坡道偏差最大值
-#define ROADBLOCK_MAX_DIFFER       (16.0)           // 避障偏差最大值
+#define ROADBLOCK_MAX_DIFFER       (30.0)           // 避障偏差最大值
 
 /****************************** basic image ******************************/
 extern uint16_t* rgb_image;                         // RGB图像指针
