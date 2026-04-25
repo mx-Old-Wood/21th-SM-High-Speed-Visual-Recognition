@@ -229,10 +229,7 @@ int8_t device_self_detect(void)
     // 菜单初始化
     UI_menu_init();
     #if 1 == USE_WECHAT_APP
-    if(UDP_connect_init() < 0) // 初始化UDP连接
-    {
-        return -1;
-    }
+    WeChat_UDP_init();
     #endif
     // 定时器初始化
     pit_timer.init_ms(5, pit_callback);

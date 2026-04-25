@@ -62,13 +62,15 @@ void UI_menu_init(void)
     if(repository_first != NULL) // Constant Parameter 目录
     {
         creat_UI_menu_parameter(repository_first, "Set Speed", &set_speed, int16_data);
+        creat_UI_menu_parameter(repository_first, "BLDC Line", &angle_line.BLDC, uint8_data);
+        creat_UI_menu_parameter(repository_first, "Far Line", &angle_line.far, uint8_data);
     }
     if(repository_second != NULL) // Image Parameter 目录
     {
-        UI_menu *color_image = creat_UI_menu_folder(repository_second, "Color Image");
-        UI_menu *gray_image = creat_UI_menu_folder(repository_second, "Gray Image");
-        UI_menu *binary_image = creat_UI_menu_folder(repository_second, "Binary Image");
-        UI_menu *customized_image = creat_UI_menu_folder(repository_second, "Customized Image");
+        // UI_menu *color_image = creat_UI_menu_folder(repository_second, "Color Image");
+        // UI_menu *gray_image = creat_UI_menu_folder(repository_second, "Gray Image");
+        // UI_menu *binary_image = creat_UI_menu_folder(repository_second, "Binary Image");
+        // UI_menu *customized_image = creat_UI_menu_folder(repository_second, "Customized Image");
     }
     if(repository_third != NULL) // PID Parameter 目录
     {
@@ -142,11 +144,11 @@ void UI_menu_init(void)
     }
     if(repository_fifth != NULL) // Model Parameter 目录
     {
-        UI_menu *red_block = creat_UI_menu_folder(repository_fifth, "Red Block");
+
     }
     if(repository_sixth != NULL) // Restore Original 目录
     {
-        UI_menu *restore = creat_UI_menu_folder(repository_sixth, "Restore");
+        // UI_menu *restore = creat_UI_menu_folder(repository_sixth, "Restore");
     }
     // 初始化箭头光标
     if(first_totalnode.subnode)

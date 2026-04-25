@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 160; // 80 100 120 140 160
+int16_t set_speed = 100; // 80 100 120 140 160
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -201,23 +201,18 @@ void speed_calculate_dir(void)
         {
             // 执行转弯操作
             float decrease_speed = set_speed;
-            float change_speed = (float)(set_speed * DIFFER_SPEED);
+            float block_offset = (float)(model_x - START_MIDDLE_COLUMN);
+            float turn_factor = MIN_FACTOR + fabsf(block_offset) / MODEL_MAX_DIFFER;
+            turn_factor = limit_value(turn_factor, MAX_FACTOR, MIN_FACTOR);
+            float change_speed = (float)(set_speed * DIFFER_SPEED) * turn_factor;
             if(last_model_type == 1) // 左转
             {
-                // if(angle_line.differ_far > 0)
-                // {
-
-                // }
-                // else
-                // {
-
-                // }
-                left_pulse = decrease_speed - change_speed;
-                right_pulse = decrease_speed + (2 * change_speed/3);
+                left_pulse = decrease_speed + change_speed;
+                right_pulse = decrease_speed - change_speed;
             }
             else if(last_model_type == 2) // 右转
             {
-                left_pulse = decrease_speed + (2 * change_speed/3);
+                left_pulse = decrease_speed + change_speed;
                 right_pulse = decrease_speed - change_speed;
             }
             else if(last_model_type == 3) // 直行
@@ -240,13 +235,13 @@ void speed_calculate_dir(void)
             float change_speed = (float)(set_speed * DIFFER_SPEED);
             if(last_model_type == 1) // 原左转，现在右转
             {
-                left_pulse = decrease_speed + (2 * change_speed/3);
+                left_pulse = decrease_speed + change_speed;
                 right_pulse = decrease_speed - change_speed;
             }
             else if(last_model_type == 2) // 原右转，现在左转
             {
                 left_pulse = decrease_speed - change_speed;
-                right_pulse = decrease_speed + (2 * change_speed/3);
+                right_pulse = decrease_speed + change_speed;
             }
             else if(last_model_type == 3) // 直行，不需要反向转弯
             {

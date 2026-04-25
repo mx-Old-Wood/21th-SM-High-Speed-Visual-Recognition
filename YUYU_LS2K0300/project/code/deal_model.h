@@ -7,8 +7,6 @@
 #define  MIN_AREA              (25.0) // 最小色块面积 60cm
 #define  DEAL_MODEL_AREA       (75.0) // 模型识别最小面积阈值 40cm
 #define  CENTER_TOLERANCE      (0.2) // 中心色块位置容差
-#define  MODEL_SPEED           (0.6) // set_speed = MODEL_SPEED * constant_speed
-#define  DIFFER_SPEED          (0.3) // set_speed = DIFFER_SPEED * constant_speed + decrease_speed
 /****************************** filter ******************************/
 #define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小
 /****************************** tensorflow ******************************/
@@ -27,7 +25,10 @@
 // model
 extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3
 extern uint8_t last_model_type; // 上一次模型类型
-extern float model_area; // 红色色块面积
+extern uint8_t model_x; // 模型中心x坐标
+extern uint8_t model_y; // 模型中心y坐标
+extern float red_block_area; // 红色色块面积
+extern float model_area; // 模型面积
 struct MajorityVoteFilter // 多数投票滤波器结构体
 {
     int16_t window_size;    // 滑动窗口大小
