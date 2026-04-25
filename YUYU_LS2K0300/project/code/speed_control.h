@@ -9,12 +9,17 @@
 #define  FILTER_SIZE                (4) // 滤波窗口大小
 /****************************** PID ******************************/
 #define  ERROR_INTEGRAL             (40)
+/****************************** model speed ******************************/
+#define  MODEL_SPEED                (0.6f) // set_speed = MODEL_SPEED * constant_speed
+#define  DIFFER_SPEED               (0.3f) // set_speed = DIFFER_SPEED * constant_speed + decrease_speed
+#define  MIN_FACTOR                 (0.7f) // 最小转弯系数
+#define  MAX_FACTOR                 (1.7f) // 最大转弯系数
 /****************************** speed decision ******************************/
 #define  USE_SPEED_DECISION         (0)
 #define  SPEED_DEAD_ZONE            (8.0) // 直道误差死区
 #define  RAMP_DECREASE_SPEED        (0.2) // 坡道最大减少速度 0.2 * set_speed
 #define  MAX_SPEED_COEFFICIENT      (1.2) // 最大速度系数
-#define  MIN_SPEED_COEFFICIENT      (0.8) // 最小速度系数
+#define  MIN_SPEED_COEFFICIENT      (0.9) // 最小速度系数
 #define  INCREASE_MAX_SPEED         (2) // 最大增加速度 2
 #define  DECREASE_MAX_SPEED         (6) // 最大减少速度 6
 #define  SPEED_DECISION_FILTER      (0.7) // 速度决策滤波系数
