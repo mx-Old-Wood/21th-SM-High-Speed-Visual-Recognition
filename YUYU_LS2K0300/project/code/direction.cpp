@@ -3,17 +3,17 @@
 // POS PID
 PID_Pos gyro_dir_inner, differ_dir_outer;
 // 角速度环 set_speed = 80时gyro_Kp = 0.32，gyro_Ki = 0.0，gyro_Kd = 0.1
-float gyro_Kp = 0.8; // 0.28 0.32
-float gyro_Ki = 0.0;
-float gyro_Kd = 0.0; // 0.1 0.1
+float gyro_Kp = 1.8; // 1.8
+float gyro_Ki = 0.01; // 0.01
+float gyro_Kd = 1.2; // 1.2
 // 角度环 set_speed = 80时angle_Kp = 1.2，angle_Ki = 0.0，angle_Kd = 16.0
-float angle_Kp = 1.8; // 1.2 1.0
-float angle_Ki = 0.0;
-float angle_Kd = 2.8; // 12.0 12.0
+float angle_Kp = 2.1; // 2.0
+float angle_Ki = 0.0; 
+float angle_Kd = 1.2; // 0.0
 // 偏差环 set_speed = 80时differ_Kp1 = 0.0，differ_Kp2 = 1.0，differ_Kd = 0.0
 #if 0 == USE_SPEED_DECISION
-float differ_Kp1[10] = {0.0, 0.0, 0.1, 0.2, 0.2, 0.3, 0.0, 0.0, 0.0, 0.0};
-float differ_Kp2[10] = {1.0, 1.2, 1.5, 1.8, 2.0, 2.3, 1.0, 1.0, 1.0, 1.0};
+float differ_Kp1[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+float differ_Kp2[10] = {1.0, 1.2, 1.5, 1.7, 1.9, 1.0, 1.0, 1.0, 1.0, 1.0};
 float differ_Kd[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 #elif 1 == USE_SPEED_DECISION
 float differ_Kp1[10] = {0.0, 0.0, 0.2, 0.2, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0}; 
@@ -52,7 +52,8 @@ void dir_inner_init(void)
     gyro_dir_inner.differential = 0.0;
     gyro_dir_inner.out = 0.0;
     gyro_dir_inner.actual_out = 0.0;
-    gyro_dir_inner.limit_actual_out = set_speed * 0.8; // 转向环限幅
+    gyro_dir_inner.limit_integral = set_speed * 0.8; // 转向环积分限幅 set_speed * 0.8
+    gyro_dir_inner.limit_actual_out = set_speed * 0.8; // 转向环限幅 set_speed * 0.8
 }
 
 /**
@@ -64,15 +65,13 @@ void dir_inner_init(void)
  */
 void dir_inner_pid(void)
 {
-    #if 1 == USE_SPEED_DECISION
-    gyro_dir_inner.limit_actual_out = set_speed * 0.8; // 动态更新限幅
-    #endif
-    float actual_filter = lowpass_filter(&gyro_yaw_filter, gyro.angular_velocity.yaw, 0.8);
+    float actual_filter = lowpass_filter(&gyro_yaw_filter, gyro.angular_velocity.yaw, 0.6);
     gyro_dir_inner.set = differ_dir_outer.actual_out; // 30.0（differ_dir_outer.actual_out）为基础图像偏差来确定 gyro_dir_inner.Kp, gyro_dir_inner.Kd 
     gyro_dir_inner.actual = actual_filter/GYRO_SCALE_FACTOR;
     gyro_dir_inner.err = gyro_dir_inner.set - gyro_dir_inner.actual;
     gyro_dir_inner.proportion = gyro_dir_inner.Kp * gyro_dir_inner.err;
     gyro_dir_inner.integral += gyro_dir_inner.Ki * gyro_dir_inner.err;
+    gyro_dir_inner.integral = limit_value(gyro_dir_inner.integral, gyro_dir_inner.limit_integral, -gyro_dir_inner.limit_integral);
     gyro_dir_inner.differential = gyro_dir_inner.Kd * (gyro_dir_inner.err - gyro_dir_inner.last_err);
     gyro_dir_inner.last_err = gyro_dir_inner.err;
     gyro_dir_inner.out = gyro_dir_inner.proportion + gyro_dir_inner.integral + gyro_dir_inner.differential;
@@ -110,19 +109,6 @@ void differ_outer_init(void)
  */
 void differ_outer_pid(void)
 {
-    // if((judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4) 
-    //     || (judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4))
-    // {
-    //     differ_dir_outer.Kp = island_angle_Kp;
-    //     differ_dir_outer.Ki = island_angle_Ki;
-    //     differ_dir_outer.Kd = island_angle_Kd;
-    // }
-    // else
-    // {
-    //     differ_dir_outer.Kp = angle_Kp;
-    //     differ_dir_outer.Ki = angle_Ki;
-    //     differ_dir_outer.Kd = angle_Kd;
-    // }
     differ_dir_outer.err = angle_line.differ_far;
     differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;
     differ_dir_outer.integral += differ_dir_outer.Ki * differ_dir_outer.err;
