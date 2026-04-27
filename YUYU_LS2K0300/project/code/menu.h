@@ -13,11 +13,11 @@
 #define  STEP_LENGTH            (7)  // 设置步进值数量
 #define  STEP_DEFAULT_NUMBER    (3)  // 设置步进值基础值
 /****************************** Button Config ******************************/
-#define  KEY_1_PATH             ZF_GPIO_KEY_1 // 上键
-#define  KEY_2_PATH             ZF_GPIO_KEY_2 // 下键
-#define  KEY_3_PATH             ZF_GPIO_KEY_3 // 确认键
-#define  KEY_4_PATH             ZF_GPIO_KEY_4 // 进入键
-#define  KEY_5_PATH             ZF_GPIO_KEY_5 // 退出键
+#define  KEY_1_PATH             ZF_GPIO_KEY_4 // 上键
+#define  KEY_2_PATH             ZF_GPIO_KEY_1 // 下键
+#define  KEY_3_PATH             ZF_GPIO_KEY_5 // 确认键
+#define  KEY_4_PATH             ZF_GPIO_KEY_2 // 进入键
+#define  KEY_5_PATH             ZF_GPIO_KEY_3 // 退出键
 #define  KEY_WAIT_MS            (10)
 #define  KEY_MAX_NUMBER         (5)
 /****************************** UI Config ******************************/

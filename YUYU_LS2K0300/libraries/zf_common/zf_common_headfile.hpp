@@ -101,15 +101,15 @@
 //===================================================TFLITE组件库===================================================
 
 //===================================================用户自定义文件===================================================
-#include "device.h"
-#include "menu.h"
-#include "get_image.h"
 #include "deal_image.h"
 #include "deal_model.h"
-#include "speed_control.h"
+#include "device.h"
 #include "direction.h"
-#include "loong_cnn_model_simple.h"
+#include "get_image.h"
+#include "menu.h"
+#include "speed_control.h"
 #include "WeChat_APP.h"
+#include "loong_cnn_model_simple.h"
 //===================================================用户自定义文件===================================================
 
 #endif

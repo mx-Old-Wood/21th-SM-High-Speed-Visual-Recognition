@@ -37,7 +37,7 @@
 #include "zf_common_typedef.hpp"
 #include "zf_device_uvc.hpp"
 
-#define DEFAULT_PENCOLOR         (RGB565_WHITE)                        // 默认的画笔颜色
+#define DEFAULT_PENCOLOR         (RGB565_YELLOW)                       // 默认的画笔颜色
 #define DEFAULT_BGCOLOR          (RGB565_BLACK)                        // 默认的背景颜色
 
 #define FB_PATH                 "/dev/fb0"                             // framebuffer设备节点路径

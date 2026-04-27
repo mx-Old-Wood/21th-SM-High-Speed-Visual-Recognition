@@ -19,8 +19,7 @@
 /****************************** obstacle ******************************/
 #define  OBSTACLE_JUDGE_DIFFER      (28)        // 判断避障的误差阈值
 #define  OBSTACLE_JUDGE_ROW         (70)        // 判断避障的丢线行
-#define  OBSTACLE_COUNT             (50)        // 避障的退出次数
-#define  OBSTACLE_DISTANCE          (6000)      // 计算退出避障的距离
+#define  OBSTACLE_DISTANCE          (1000)      // 计算退出避障的距离
 /****************************** ramp ******************************/
 #define  RAMP_JUDGE_START_ROW       (70)                                    // 判断坡道的起始行
 #define  RAMP_JUDGE_END_ROW         (40)                                    // 判断坡道的结束行
