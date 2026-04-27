@@ -1,4 +1,4 @@
-# Install script for directory: /home/yuyu/LS2K0300_Library-master/LS2K300_Library/YUYU_LS2K0300/project/user
+# Install script for directory: /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user
 
 # Set the install prefix
 if(NOT DEFINED CMAKE_INSTALL_PREFIX)
@@ -34,12 +34,12 @@ endif()
 
 # Is this installation the result of a crosscompile?
 if(NOT DEFINED CMAKE_CROSSCOMPILING)
-  set(CMAKE_CROSSCOMPILING "FALSE")
+  set(CMAKE_CROSSCOMPILING "TRUE")
 endif()
 
 # Set default install directory permissions.
 if(NOT DEFINED CMAKE_OBJDUMP)
-  set(CMAKE_OBJDUMP "/usr/bin/objdump")
+  set(CMAKE_OBJDUMP "/opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/bin/loongarch64-linux-gnu-objdump")
 endif()
 
 if(CMAKE_INSTALL_COMPONENT)
@@ -50,5 +50,5 @@ endif()
 
 string(REPLACE ";" "\n" CMAKE_INSTALL_MANIFEST_CONTENT
        "${CMAKE_INSTALL_MANIFEST_FILES}")
-file(WRITE "/home/yuyu/LS2K0300_Library-master/LS2K300_Library/YUYU_LS2K0300/project/out/${CMAKE_INSTALL_MANIFEST}"
+file(WRITE "/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/out/${CMAKE_INSTALL_MANIFEST}"
      "${CMAKE_INSTALL_MANIFEST_CONTENT}")

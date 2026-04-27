@@ -40,7 +40,7 @@
 // GPIO蜂鸣器设备节点
 #define ZF_GPIO_BEEP               "/dev/zf_gpio_beep"
 
-// // GPIO霍尔检测设备节点
+// GPIO霍尔检测设备节点
 // #define ZF_GPIO_HALL_DETECTION     "/dev/zf_gpio_hall_detection"
 
 // GPIO按键设备节点
@@ -49,10 +49,6 @@
 #define ZF_GPIO_KEY_3              "/dev/zf_gpio_key_3"
 #define ZF_GPIO_KEY_4              "/dev/zf_gpio_key_4"
 #define ZF_GPIO_KEY_5              "/dev/zf_gpio_key_5"
-
-// GPIO拨码按键设备节点
-#define ZF_GPIO_BOMA_1              "/dev/zf_gpio_boma_1"
-#define ZF_GPIO_BOMA_2              "/dev/zf_gpio_boma_2"
 
 // GPIO电机设备节点
 #define ZF_GPIO_MOTOR_1            "/dev/zf_gpio_motor_1"

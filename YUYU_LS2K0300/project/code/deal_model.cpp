@@ -88,24 +88,27 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         // 中心位置判断
         bool box_center = (cx >= (col_max - col_min) * CENTER_TOLERANCE) && (cx <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
         // 面积判定
-        bool box_enough = red_block_area > MIN_AREA && (red_block_area < MIN_AREA * 8); // 排除红色避障干扰
+        bool box_enough = red_block_area > MIN_AREA && red_block_area < MAX_AREA; // 排除红色避障干扰
         // 计算绝对中心坐标（相对于整个图像）
         double absolute_cx = cx + col_min;
         // 计算色块的垂直位置（相对于整个图像）
         cv::Rect current_rect = cv::boundingRect(contours[i]);
         double absolute_y = current_rect.y + row_min + current_rect.height / 2;
         // 距离判断
-        bool near_object = (absolute_y > 60); // 距离较近的物体
+        bool near_object = (absolute_y > NEAR_DISTANCE); // 距离较近的物体
         // 位置判断：根据距离调整位置限制
         bool center_region;
         if(near_object)
         {
-            center_region = (absolute_cx >= 50) && (absolute_cx <= 110); // 中间60列
+            // center_region = (absolute_cx >= 50) && (absolute_cx <= 110); // 中间60列
+            center_region = (absolute_cx >= 120) && (absolute_cx <= 200); // 中间80列
         }
         else
         {
-            center_region = (absolute_cx >= 60) && (absolute_cx <= 100); // 更中心的40列
+            // center_region = (absolute_cx >= 60) && (absolute_cx <= 100); // 更中心的40列
+            center_region = (absolute_cx >= 140) && (absolute_cx <= 180); // 更中心的60列
         }
+        // printf("box_center: %d, box_enough: %d, center_region: %d, absolute_cx: %.1f, absolute_y: %.1f\n", box_center, box_enough, center_region, absolute_cx, absolute_y);
         if(box_center && box_enough && center_region)
         {
             find_block = true;

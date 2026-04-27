@@ -4,11 +4,11 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** direction pid ******************************/
-#define  GYRO_SCALE_FACTOR          (50.0) // dir_inner_pid 中对 gyro.angular_velocity.yaw 归一化
+#define  GYRO_SCALE_FACTOR          (28.6) // 28.6 57.1
 /****************************** gyroscope ******************************/
 #define  STANDARD_DATA              (8.0) // 标准数据
 /****************************** POS PID ******************************/
-#define  SET_DIFFER_TYPE            (1) // set_speed以80为基础，每次增加15
+#define  SET_DIFFER_TYPE            (1) // set_speed以80为基础，每次增加20
 
 /****************************** gyroscope ******************************/
 struct dir // 陀螺仪数据结构体
