@@ -5,7 +5,7 @@
 
 /****************************** model ******************************/
 #define  MIN_AREA              (20.0) // 最小色块面积
-#define  DEAL_MODEL_AREA       (110.0) // 模型识别最小面积阈值
+#define  DEAL_MODEL_AREA       (100.0) // 模型识别最小面积阈值
 #define  DEAL__MODEL_DIS       (75.0) // 模型识别最小距离阈值
 #define  CENTER_TOLERANCE      (0.25) // 中心色块位置容差
 #define  MODEL_SPEED           (0.6) // set_speed = MODEL_SPEED * constant_speed
@@ -27,6 +27,8 @@ enum image_category
 #define  TFLITE_OP_RESOLVER_MAX_NUM 20 // 算子解析器最大支持算子数
 #define  TENSOR_ARENA_SIZE          (128 * 1024) // 张量空间大小（单位：字节，根据模型大小调整）
 #define  ROI_MIN_AREA               (20 * 20) // ROI最小面积（像素），过小可能是噪声
+#define  DEVIATION_THRESHOLD_LOW    (22.0f) // 偏差阈值(低等级)
+#define  DEVIATION_THRESHOLD_HIGH   (40.0f) // 偏差阈值(高等级)
 /****************************** debug ******************************/
 #define  LOG_PRINT_FREQUENCY        1 // 每N帧打印一次推理结果（降低刷屏频率）
 #define  ENABLE_FIRST_FRAME_DEBUG   true // 打印第一帧的完整预处理日志（调试用）
