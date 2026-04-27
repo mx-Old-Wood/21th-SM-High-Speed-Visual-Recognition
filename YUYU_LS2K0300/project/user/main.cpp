@@ -51,6 +51,7 @@ int main(int, char**)
                         if(stop.misjudge_flag == false)
                         {
                             motor_control_stop();
+                            
                             // printf("[SUCCESS]STOP.\r\n");
                         }
                         search_image_edge();
