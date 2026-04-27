@@ -958,7 +958,6 @@ void search_zebra_line(void)
  */
 void search_roadblock(void)
 {
-    float k, b;
     judge_roadblock.left_line = verge.left_lose_line.row;
     judge_roadblock.right_line = verge.right_lose_line.row;
     if(judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false)
@@ -1022,28 +1021,13 @@ void search_roadblock(void)
     }
     else if(judge_roadblock.left_roadblock_flag == true || judge_roadblock.right_roadblock_flag == true)
     {
-        if(judge_roadblock.left_roadblock_flag == true)
-        {
-            k = -(verge.right[verge.right_first_point.row - 10].column - verge.right[verge.right_last_point.row + 10].column) * 1.0f/((verge.right_first_point.row - 10) - verge.right_last_point.row + 10);
-            b = (verge.left[(judge_roadblock.left_line + 3)].column + 10) - k * (judge_roadblock.left_line + 3);
-            linear_function_draw_line(image_buffer, judge_roadblock.left_line, (WANT_END_ROW + 8), k, b, 1);
-            // 更新边界终点
-            verge.left_last_point.row = (WANT_END_ROW + 8);
-            verge.left_last_point.column = verge.left[WANT_END_ROW + 8].column;
-            verge.left_last_point.column = limit_value(verge.left_last_point.column, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
-            verge.left_last_point.flag = 1;
-        }
-        else if(judge_roadblock.right_roadblock_flag == true)
-        {
-            k = -(verge.left[verge.left_first_point.row - 10].column - verge.left[verge.left_last_point.row + 10].column) * 1.0f/((verge.left_first_point.row - 10) - (verge.left_last_point.row + 10));
-            b = (verge.right[(judge_roadblock.right_line + 3)].column - 10) - k * (judge_roadblock.right_line + 3);
-            linear_function_draw_line(image_buffer, judge_roadblock.right_line, (WANT_END_ROW + 8), k, b, 2);
-            // 更新边界终点
-            verge.right_last_point.row = (WANT_END_ROW + 8);
-            verge.right_last_point.column = verge.right[WANT_END_ROW + 8].column;
-            verge.right_last_point.column = limit_value(verge.right_last_point.column, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
-            verge.right_last_point.flag = 1;
-        }
+        // if((verge.left_first_point.column < (LEFT_BOUNDARY_COLUMN + 28) || verge.right_first_point.column > (RIGHT_BOUNDARY_COLUMN - 28))
+        //     && abs(verge.left_inflection.row - verge.right_inflection.row) < 5)
+        // {
+        //     judge_roadblock.left_roadblock_flag = false;
+        //     judge_roadblock.right_roadblock_flag = false;
+        //     judge_roadblock.encoder_count = 0;
+        // }
         int16_t left_count = encoder.left;
         int16_t right_count = encoder.right;
         // printf("left_count: %d, right_count: %d\n", left_count, right_count);
@@ -1316,8 +1300,8 @@ void search_left_island(void)
             verge.left[lrow].flag = 0;
         }
         if((lefth2_shangjiandian_row > (WANT_START_ROW - 20) && lefth2_shangjiandian_column > (START_MIDDLE_COLUMN + 50)
-            && verge.right_first_point.row > (WANT_START_ROW - 25) && fabsf(gyro_element.island) > 280.0f)
-            || (verge.right_first_point.row > (WANT_START_ROW - 10) && fabsf(gyro_element.island) > 320.0f))
+            && verge.right_first_point.row > (WANT_START_ROW - 25) && fabsf(gyro_element.island) > 280.0f) // 280.0f
+            || (verge.right_first_point.row > (WANT_START_ROW - 10) && fabsf(gyro_element.island) > 320.0f)) // 320.0f
         {
             lefth2_shangjiandian_row = 0;
             lefth2_shangjiandian_column = 0;
@@ -1338,7 +1322,7 @@ void search_left_island(void)
         if((verge.right_inflection.row > (WANT_END_ROW + 20) && verge.right[verge.right_inflection.row].column > (START_MIDDLE_COLUMN - 20)
             && image_buffer[verge.right_inflection.row - 2][verge.right[verge.right_inflection.row].column] == WHITE
             && image_buffer[verge.right_inflection.row - 5][verge.right[verge.right_inflection.row].column] == WHITE
-            && fabsf(gyro_element.island) > 1700.0f)
+            && fabsf(gyro_element.island) > 1750.0f) // 1700.0f
             // || fabsf(gyro_element.island) > 2200.0f
             )
         {
@@ -1476,9 +1460,9 @@ void search_left_island(void)
         }
         if(judge_island.out_island_flag == true
             && ((verge.left_first_point.flag == 0 && verge.right_first_point.flag == 1 && white_point_flag == true
-            && verge.right[verge.right_inflection.row].column > (LEFT_BOUNDARY_COLUMN + 8) && fabsf(gyro_element.island) > 2500.0f)
-            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2650.0f)
-            || fabsf(gyro_element.island) > 2800.0f)
+            && verge.right[verge.right_inflection.row].column > (LEFT_BOUNDARY_COLUMN + 8) && fabsf(gyro_element.island) > 2550.0f) // 2500.0f
+            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2700.0f) // 2650.0f
+            || fabsf(gyro_element.island) > 2950.0f) // 2800.0f
             )
         {
             judge_island.out_island_flag = false;
@@ -1784,8 +1768,8 @@ void search_right_island(void)
         }
         // 退出环岛二阶段
         if((righth2_shangjiandian_row > (WANT_START_ROW - 20) && righth2_shangjiandian_column < (START_MIDDLE_COLUMN - 50)  
-            && verge.left_first_point.row > (WANT_START_ROW - 25) && fabsf(gyro_element.island) > 280.0)
-            || (verge.left_first_point.row > (WANT_START_ROW - 10) && fabsf(gyro_element.island) > 320.0))
+            && verge.left_first_point.row > (WANT_START_ROW - 25) && fabsf(gyro_element.island) > 280.0) // 280.0f
+            || (verge.left_first_point.row > (WANT_START_ROW - 10) && fabsf(gyro_element.island) > 320.0)) // 320.0f
         {
             righth2_shangjiandian_row = 0;
             righth2_shangjiandian_column = 0;
@@ -1806,8 +1790,8 @@ void search_right_island(void)
         if((verge.left_inflection.row > (WANT_END_ROW + 20) && verge.left_inflection.column < (START_MIDDLE_COLUMN + 20)
             && image_buffer[verge.left_inflection.row - 2][verge.left_inflection.column] == WHITE
             && image_buffer[verge.left_inflection.row - 5][verge.left_inflection.column] == WHITE
-            && fabsf(gyro_element.island) > 1700.0)
-            // || abs(gyro_element.island) > 2200
+            && fabsf(gyro_element.island) > 1750.0) // 1700.0f
+            // || fabsf(gyro_element.island) > 2200.0f
         )
         {
             judge_island.right_island_type = 4;
@@ -1940,9 +1924,9 @@ void search_right_island(void)
         }
         if(judge_island.out_island_flag == true
             && ((verge.left_first_point.flag == 1 && verge.right_first_point.flag == 0 && white_point_flag == true
-            && verge.left[verge.left_inflection.row].column < (RIGHT_BOUNDARY_COLUMN - 8) && fabsf(gyro_element.island) > 2500.0f)
-            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2650.0f)
-            || fabsf(gyro_element.island) > 2800.0f))
+            && verge.left[verge.left_inflection.row].column < (RIGHT_BOUNDARY_COLUMN - 8) && fabsf(gyro_element.island) > 2550.0f) // 2500.0f
+            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2700.0f) // 2650.0f
+            || fabsf(gyro_element.island) > 2950.0f)) // 2800.0f
         {
             judge_island.out_island_flag = false;
             max_row = 0;
@@ -2172,9 +2156,7 @@ void element_reminder(void)
     else if(judge_zebra_line.flag == 2 && judge_zebra_line.flag != last_zebra_line_flag)
     {
         printf("[SUCCESS]ZEBRA_LINE.\r\n");
-        printf("[SUCCESS]你问我为什么？\r\n");
-        printf("[SUCCESS]What can I say?\r\n");
-        printf("[SUCCESS]周润 out!\r\n");
+        printf("[ERROR]你问我为什么? What can I say? 周润 out!\r\n");
         beep_enable(1);
         last_zebra_line_flag = judge_zebra_line.flag;
     }

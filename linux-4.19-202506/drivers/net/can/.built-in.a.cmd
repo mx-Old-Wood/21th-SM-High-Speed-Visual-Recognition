@@ -1,0 +1,1 @@
+cmd_drivers/net/can/built-in.a := rm -f drivers/net/can/built-in.a; loongarch64-linux-gnu-ar rcSTPD drivers/net/can/built-in.a drivers/net/can/rcar/built-in.a drivers/net/can/spi/built-in.a drivers/net/can/usb/built-in.a drivers/net/can/softing/built-in.a

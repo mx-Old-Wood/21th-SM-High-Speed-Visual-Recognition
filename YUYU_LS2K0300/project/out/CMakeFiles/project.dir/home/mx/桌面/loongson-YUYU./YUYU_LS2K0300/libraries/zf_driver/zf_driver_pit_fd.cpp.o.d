@@ -1,7 +1,14 @@
+<<<<<<<< HEAD:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.o.d
 CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.o: \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/stdc-predef.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.hpp \
+========
+CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/libraries/zf_driver/zf_driver_pit_fd.cpp.o: \
+ /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/libraries/zf_driver/zf_driver_pit_fd.cpp \
+ /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/stdc-predef.h \
+ /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/libraries/zf_driver/zf_driver_pit_fd.hpp \
+>>>>>>>> YUYU:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/libraries/zf_driver/zf_driver_pit_fd.cpp.o.d
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/pthread.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/features.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/sys/cdefs.h \
@@ -224,7 +231,11 @@ CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/bits/atomic_base.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/bits/atomic_lockfree_defines.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/backward/auto_ptr.h \
+<<<<<<<< HEAD:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.o.d
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_common/zf_common_typedef.hpp \
+========
+ /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_common/zf_common_typedef.hpp \
+>>>>>>>> YUYU:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/libraries/zf_driver/zf_driver_pit_fd.cpp.o.d
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/stdlib.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/string.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/strings.h \

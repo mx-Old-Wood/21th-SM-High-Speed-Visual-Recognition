@@ -1,8 +1,16 @@
+<<<<<<<< HEAD:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.o.d
 CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.o: \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/stdc-predef.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.hpp \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_common/zf_common_typedef.hpp \
+========
+CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/libraries/zf_device/zf_device_ips200_fb.cpp.o: \
+ /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/libraries/zf_device/zf_device_ips200_fb.cpp \
+ /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/stdc-predef.h \
+ /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/libraries/zf_device/zf_device_ips200_fb.hpp \
+ /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_common/zf_common_typedef.hpp \
+>>>>>>>> YUYU:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/libraries/zf_device/zf_device_ips200_fb.cpp.o.d
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/stdio.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/bits/libc-header-start.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/features.h \
@@ -299,7 +307,11 @@ CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/backward/auto_ptr.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/cstring \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/inttypes.h \
+<<<<<<<< HEAD:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.o.d
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.hpp \
+========
+ /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/libraries/zf_device/zf_device_uvc.hpp \
+>>>>>>>> YUYU:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/libraries/zf_device/zf_device_ips200_fb.cpp.o.d
  /opt/ls_2k0300_env/opencv_4_10_build/include/opencv4/opencv2/imgproc/imgproc.hpp \
  /opt/ls_2k0300_env/opencv_4_10_build/include/opencv4/opencv2/imgproc.hpp \
  /opt/ls_2k0300_env/opencv_4_10_build/include/opencv4/opencv2/core.hpp \
@@ -489,6 +501,12 @@ CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_
  /opt/ls_2k0300_env/opencv_4_10_build/include/opencv4/opencv2/video.hpp \
  /opt/ls_2k0300_env/opencv_4_10_build/include/opencv4/opencv2/video/tracking.hpp \
  /opt/ls_2k0300_env/opencv_4_10_build/include/opencv4/opencv2/video/background_segm.hpp \
+<<<<<<<< HEAD:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.o.d
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_common/zf_common_font.hpp \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_common/zf_common_typedef.hpp \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_common/zf_common_function.hpp
+========
+ /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_common/zf_common_font.hpp \
+ /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_common/zf_common_typedef.hpp \
+ /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_common/zf_common_function.hpp
+>>>>>>>> YUYU:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/libraries/zf_device/zf_device_ips200_fb.cpp.o.d
