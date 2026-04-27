@@ -1,0 +1,1 @@
+cmd_arch/loongarch/boot/dts/loongson/built-in.a := rm -f arch/loongarch/boot/dts/loongson/built-in.a; loongarch64-linux-gnu-ar rcSTPD arch/loongarch/boot/dts/loongson/built-in.a arch/loongarch/boot/dts/loongson/seekfree_2k0300_coreboard.dtb.o
