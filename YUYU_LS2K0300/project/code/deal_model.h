@@ -39,6 +39,10 @@ extern uint8_t last_model_type; // 上一次模型类型
 extern float model_area; // 红色色块面积
 extern const char* class_labels[]; // 模型类别标签数组（根据实际模型调整）
 extern int16_t bottom_left_x, bottom_left_y; // 红色色块左下角坐标
+extern uint8_t model_x; // 模型中心x坐标
+extern uint8_t model_y; // 模型中心y坐标
+extern float red_block_area; // 红色色块面积
+extern float model_area; // 模型面积
 struct MajorityVoteFilter // 多数投票滤波器结构体
 {
     int16_t window_size;    // 滑动窗口大小
