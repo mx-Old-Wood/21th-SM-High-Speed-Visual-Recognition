@@ -4,8 +4,10 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** model ******************************/
-#define  MIN_AREA              (25.0) // 最小色块面积 60cm
-#define  DEAL_MODEL_AREA       (75.0) // 模型识别最小面积阈值 40cm
+#define  MIN_AREA              (90.0) // 最小色块面积 60cm 25.0
+#define  MAX_AREA              (800.0) // 最大色块面积 25cm 200.0
+#define  NEAR_DISTANCE         (130) // 距离较近的物体 60
+#define  DEAL_MODEL_AREA       (300.0) // 模型识别最小面积阈值 40cm 75.0
 #define  CENTER_TOLERANCE      (0.2) // 中心色块位置容差
 /****************************** filter ******************************/
 #define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小

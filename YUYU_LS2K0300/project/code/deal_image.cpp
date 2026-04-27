@@ -1300,8 +1300,8 @@ void search_left_island(void)
             verge.left[lrow].flag = 0;
         }
         if((lefth2_shangjiandian_row > (WANT_START_ROW - 20) && lefth2_shangjiandian_column > (START_MIDDLE_COLUMN + 50)
-            && verge.right_first_point.row > (WANT_START_ROW - 25) && fabsf(gyro_element.island) > 280.0f)
-            || (verge.right_first_point.row > (WANT_START_ROW - 10) && fabsf(gyro_element.island) > 320.0f))
+            && verge.right_first_point.row > (WANT_START_ROW - 25) && fabsf(gyro_element.island) > 280.0f) // 280.0f
+            || (verge.right_first_point.row > (WANT_START_ROW - 10) && fabsf(gyro_element.island) > 320.0f)) // 320.0f
         {
             lefth2_shangjiandian_row = 0;
             lefth2_shangjiandian_column = 0;
@@ -1322,7 +1322,7 @@ void search_left_island(void)
         if((verge.right_inflection.row > (WANT_END_ROW + 20) && verge.right[verge.right_inflection.row].column > (START_MIDDLE_COLUMN - 20)
             && image_buffer[verge.right_inflection.row - 2][verge.right[verge.right_inflection.row].column] == WHITE
             && image_buffer[verge.right_inflection.row - 5][verge.right[verge.right_inflection.row].column] == WHITE
-            && fabsf(gyro_element.island) > 1700.0f)
+            && fabsf(gyro_element.island) > 1750.0f) // 1700.0f
             // || fabsf(gyro_element.island) > 2200.0f
             )
         {
@@ -1460,9 +1460,9 @@ void search_left_island(void)
         }
         if(judge_island.out_island_flag == true
             && ((verge.left_first_point.flag == 0 && verge.right_first_point.flag == 1 && white_point_flag == true
-            && verge.right[verge.right_inflection.row].column > (LEFT_BOUNDARY_COLUMN + 8) && fabsf(gyro_element.island) > 2500.0f)
-            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2650.0f)
-            || fabsf(gyro_element.island) > 2800.0f)
+            && verge.right[verge.right_inflection.row].column > (LEFT_BOUNDARY_COLUMN + 8) && fabsf(gyro_element.island) > 2550.0f) // 2500.0f
+            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2700.0f) // 2650.0f
+            || fabsf(gyro_element.island) > 2950.0f) // 2800.0f
             )
         {
             judge_island.out_island_flag = false;
@@ -1768,8 +1768,8 @@ void search_right_island(void)
         }
         // 退出环岛二阶段
         if((righth2_shangjiandian_row > (WANT_START_ROW - 20) && righth2_shangjiandian_column < (START_MIDDLE_COLUMN - 50)  
-            && verge.left_first_point.row > (WANT_START_ROW - 25) && fabsf(gyro_element.island) > 280.0)
-            || (verge.left_first_point.row > (WANT_START_ROW - 10) && fabsf(gyro_element.island) > 320.0))
+            && verge.left_first_point.row > (WANT_START_ROW - 25) && fabsf(gyro_element.island) > 280.0) // 280.0f
+            || (verge.left_first_point.row > (WANT_START_ROW - 10) && fabsf(gyro_element.island) > 320.0)) // 320.0f
         {
             righth2_shangjiandian_row = 0;
             righth2_shangjiandian_column = 0;
@@ -1790,8 +1790,8 @@ void search_right_island(void)
         if((verge.left_inflection.row > (WANT_END_ROW + 20) && verge.left_inflection.column < (START_MIDDLE_COLUMN + 20)
             && image_buffer[verge.left_inflection.row - 2][verge.left_inflection.column] == WHITE
             && image_buffer[verge.left_inflection.row - 5][verge.left_inflection.column] == WHITE
-            && fabsf(gyro_element.island) > 1700.0)
-            // || abs(gyro_element.island) > 2200
+            && fabsf(gyro_element.island) > 1750.0) // 1700.0f
+            // || fabsf(gyro_element.island) > 2200.0f
         )
         {
             judge_island.right_island_type = 4;
@@ -1924,9 +1924,9 @@ void search_right_island(void)
         }
         if(judge_island.out_island_flag == true
             && ((verge.left_first_point.flag == 1 && verge.right_first_point.flag == 0 && white_point_flag == true
-            && verge.left[verge.left_inflection.row].column < (RIGHT_BOUNDARY_COLUMN - 8) && fabsf(gyro_element.island) > 2500.0f)
-            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2650.0f)
-            || fabsf(gyro_element.island) > 2800.0f))
+            && verge.left[verge.left_inflection.row].column < (RIGHT_BOUNDARY_COLUMN - 8) && fabsf(gyro_element.island) > 2550.0f) // 2500.0f
+            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2700.0f) // 2650.0f
+            || fabsf(gyro_element.island) > 2950.0f)) // 2800.0f
         {
             judge_island.out_island_flag = false;
             max_row = 0;

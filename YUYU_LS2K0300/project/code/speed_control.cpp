@@ -212,8 +212,8 @@ void speed_calculate_dir(void)
             }
             else if(last_model_type == 2) // 右转
             {
-                left_pulse = decrease_speed + change_speed;
-                right_pulse = decrease_speed - change_speed;
+                left_pulse = decrease_speed - change_speed;
+                right_pulse = decrease_speed + change_speed;
             }
             else if(last_model_type == 3) // 直行
             {
@@ -268,7 +268,7 @@ void speed_calculate_dir(void)
             left_speed.set = (float)(left_pulse - gyro_dir_inner.actual_out); // gyro_dir_inner.actual_out differ_dir_outer.actual_out
             right_speed.set = (float)right_pulse;
         }
-        else if(gyro_dir_inner.actual_out < 0)
+        else if(gyro_dir_inner.actual_out < 0) // 偏左
         {
             left_speed.set = (float)left_pulse;
             right_speed.set = (float)(right_pulse + gyro_dir_inner.actual_out); // gyro_dir_inner.actual_out differ_dir_outer.actual_out
@@ -278,6 +278,17 @@ void speed_calculate_dir(void)
             left_speed.set = (float)left_pulse;
             right_speed.set = (float)right_pulse;
         }
+        // // 偏差修正左右速度
+        // if(gyro_dir_inner.actual_out != 0)
+        // {
+        //     left_speed.set = (float)(left_pulse - gyro_dir_inner.actual_out); // gyro_dir_inner.actual_out differ_dir_outer.actual_out
+        //     right_speed.set = (float)(right_pulse + gyro_dir_inner.actual_out);
+        // }
+        // else
+        // {
+        //     left_speed.set = (float)left_pulse;
+        //     right_speed.set = (float)right_pulse;
+        // }
     }
 }
 
