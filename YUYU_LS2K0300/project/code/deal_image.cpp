@@ -2119,25 +2119,25 @@ void element_reminder(void)
     // 识别元素
     if(judge_crossroad.cross_flag && !last_cross_flag)
     {
-        printf("[SUCCESS]CROSS_ROAD.\r\n");
+        printf("\033[1;34m[ELEMENT]\033[0m CROSS ROAD.\r\n");
         beep_enable(1);
         last_cross_flag = true;
     }
     else if(judge_crossroad.cross_left_flag && !last_cross_left_flag)
     {
-        printf("[SUCCESS]LEFT_CROSS_ROAD.\r\n");
+        printf("\033[1;34m[ELEMENT]\033[0m LEFT_CROSS_ROAD.\r\n");
         beep_enable(1);
         last_cross_left_flag = true;
     }
     else if(judge_crossroad.cross_right_flag && !last_cross_right_flag)
     {
-        printf("[SUCCESS]RIGHT_CROSS_ROAD.\r\n");
+        printf("\033[1;34m[ELEMENT]\033[0m RIGHT_CROSS_ROAD.\r\n");
         beep_enable(1);        
         last_cross_right_flag = true;
     }
     else if(judge_island.left_island_type != 0 && judge_island.left_island_type != last_left_island_type)
     {
-        printf("[SUCCESS]LEFT_ISLAND_TYPE = %d\r\n", judge_island.left_island_type);
+        printf("\033[1;34m[ELEMENT]\033[0m LEFT_ISLAND_TYPE = %d\r\n", judge_island.left_island_type);
         if(judge_island.left_island_type != 0)
         {
             beep_enable(1);
@@ -2146,7 +2146,7 @@ void element_reminder(void)
     }
     else if(judge_island.right_island_type != 0 && judge_island.right_island_type != last_right_island_type)
     {
-        printf("[SUCCESS]RIGHT_ISLAND_TYPE = %d\r\n", judge_island.right_island_type);
+        printf("\033[1;34m[ELEMENT]\033[0m RIGHT_ISLAND_TYPE = %d\r\n", judge_island.right_island_type);
         if(judge_island.right_island_type != 0)
         {
             beep_enable(1);
@@ -2155,26 +2155,26 @@ void element_reminder(void)
     }   
     else if(judge_zebra_line.flag == 2 && judge_zebra_line.flag != last_zebra_line_flag)
     {
-        printf("[SUCCESS]ZEBRA_LINE.\r\n");
-        printf("[ERROR]你问我为什么? What can I say? 周润 out!\r\n");
+        printf("\033[1;34m[ELEMENT]\033[0m ZEBRA_LINE.\r\n");
+        printf("\033[1;31m[SUCCESS]\033[0m 你问我为什么? What can I say? 周润 out!\r\n");
         beep_enable(1);
         last_zebra_line_flag = judge_zebra_line.flag;
     }
     else if(judge_roadblock.left_roadblock_flag && !last_left_roadblock_flag)
     {
-        printf("[SUCCESS]LEFT_ROADBLOCK.\r\n");
+        printf("\033[1;34m[ELEMENT]\033[0m LEFT_ROADBLOCK.\r\n");
         beep_enable(1);
         last_left_roadblock_flag = true;
     }
     else if(judge_roadblock.right_roadblock_flag && !last_right_roadblock_flag)
     {
-        printf("[SUCCESS]RIGHT_ROADBLOCK.\r\n");
+        printf("\033[1;34m[ELEMENT]\033[0m RIGHT_ROADBLOCK.\r\n");
         beep_enable(1);
         last_right_roadblock_flag = true;
     }
     else if(judge_ramp.flag && !last_ramp_flag)
     {
-        printf("[SUCCESS]RAMP.\r\n");
+        printf("\033[1;34m[ELEMENT]\033[0m RAMP.\r\n");
         beep_enable(1);
         last_ramp_flag = true;
     }

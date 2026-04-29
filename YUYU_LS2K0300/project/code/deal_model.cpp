@@ -97,7 +97,7 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         // 面积判定
         bool box_enough = red_block_area > MIN_AREA && red_block_area < MAX_AREA; // 排除红色避障干扰
         // 计算绝对中心坐标（相对于整个图像）
-        double absolute_cx = cx + col_min;
+        double absolute_x = cx + col_min;
         // 计算色块的垂直位置（相对于整个图像）
         cv::Rect current_rect = cv::boundingRect(contours[i]);
         double absolute_y = current_rect.y + row_min + current_rect.height / 2;
@@ -107,32 +107,35 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         bool center_region;
         if(near_object)
         {
-            // center_region = (absolute_cx >= 50) && (absolute_cx <= 110); // 中间60列
-            center_region = (absolute_cx >= 120) && (absolute_cx <= 200); // 中间80列
+            center_region = (absolute_x >= 110) && (absolute_x <= 210); // 中间100列
         }
         else
         {
-            // center_region = (absolute_cx >= 60) && (absolute_cx <= 100); // 更中心的40列
-            center_region = (absolute_cx >= 140) && (absolute_cx <= 180); // 更中心的60列
+            center_region = (absolute_x >= 130) && (absolute_x <= 190); // 更中心的80列
         }
-        // printf("box_center: %d, box_enough: %d, center_region: %d, absolute_cx: %.1f, absolute_y: %.1f\n", box_center, box_enough, center_region, absolute_cx, absolute_y);
+        // printf("box_center: %d, box_enough: %d, center_region: %d, absolute_x: %.1f, absolute_y: %.1f\n", box_center, box_enough, center_region, absolute_x, absolute_y);
         if(box_center && box_enough && center_region)
         {
             find_block = true;
             if(model_coord_flag == 0)
             {
                 model_coord_flag = 1;
-                model_x = absolute_cx;
+                model_x = absolute_x;
                 model_y = absolute_y;
-                printf("[SUCCESS]model_coord: (%d, %d)\n", model_x, model_y);
+                model_control.block_x = (uint8_t)(absolute_x/2);
+                model_control.block_y = (uint8_t)(absolute_y/2);
+                model_control.turn_count = MODEL_STANDER_COUNT + abs(model_control.block_x - START_MIDDLE_COLUMN);
+                model_control.return_count = MODEL_STANDER_COUNT + abs(model_control.block_x - START_MIDDLE_COLUMN);
+                printf("[SUCCESS] Red Block Found!\r\n");
+                printf("\033[1;33m[DEBUG]\033[0m model coord: (%d, %d)\n", model_control.block_x, model_control.block_y);
+                printf("\033[1;33m[DEBUG]\033[0m turn_count: %d, return_count: %d\n", model_control.turn_count, model_control.return_count);
             }
             if(red_block_area > max_area)
             {
                 max_area = red_block_area;
                 best_rect = current_rect;
             }
-            // printf("[SUCCESS] Red Block Found!\r\n");
-            // printf("[SUCCESS] Red Block Found! Center:(%.1f, %.1f), Y:%.1f, Area: %.2f, Near:%d\n", absolute_cx, cx, absolute_y, red_block_area, near_object);
+            // printf("[SUCCESS] Red Block Found! Center:(%.1f, %.1f), Y:%.1f, Area: %.2f, Near:%d\n", absolute_x, cx, absolute_y, red_block_area, near_object);
         }
     }
     // 更新状态
@@ -247,10 +250,6 @@ void detect_model(void)
     }
     if(classifier.getFrameCount() % 10 == 0 || classifier.getFrameCount() % 10 == 5)
     {
-        stop.detect_RGB_red = false;
-        stop.misjudge_flag = true;
-        model_type = 0;
-        model_coord_flag = 0;
         classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
         memset(model_output, -1, sizeof(model_output));
         model_finish_flag = false;
