@@ -31,7 +31,7 @@ int main(int, char**)
                     if(stop.detect_RGB_red == true)
                     {
                         // /********模型识别调用********/
-                        if (model_area < DEAL_MODEL_AREA || model_area > MAX_MODEL_ARREA || !classifier.captureFrame())
+                        if (model_area < DEAL_MODEL_AREA || model_area > MAX_MODEL_AREA || !classifier.captureFrame())
                             continue;
                         classifier.runInference();
                         /********模型识别调用********/
