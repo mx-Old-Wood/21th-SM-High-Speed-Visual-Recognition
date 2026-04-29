@@ -1,4 +1,3 @@
-<<<<<<<< HEAD:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/code/device.cpp.o.d
 CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/code/device.cpp.o: \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/code/device.cpp \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/stdc-predef.h \
@@ -6,15 +5,6 @@ CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/code/
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_common/zf_common_headfile.hpp \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_common/zf_common_font.hpp \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_common/zf_common_typedef.hpp \
-========
-CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/code/device.cpp.o: \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/code/device.cpp \
- /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/stdc-predef.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/code/device.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_common/zf_common_headfile.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_common/zf_common_font.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_common/zf_common_typedef.hpp \
->>>>>>>> YUYU:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/code/device.cpp.o.d
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/stdio.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/bits/libc-header-start.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/features.h \
@@ -311,7 +301,6 @@ CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfre
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/backward/auto_ptr.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/cstring \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/inttypes.h \
-<<<<<<<< HEAD:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/code/device.cpp.o.d
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_common/zf_common_function.hpp \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_common/zf_common_fifo.hpp \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_driver/zf_driver_delay.hpp \
@@ -329,25 +318,6 @@ CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfre
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_device/zf_device_imu.hpp \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_device/zf_device_ips200_fb.hpp \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_device/zf_device_uvc.hpp \
-========
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_common/zf_common_function.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_common/zf_common_fifo.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_driver/zf_driver_delay.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_common/zf_common_typedef.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_driver/zf_driver_file_string.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_driver/zf_driver_file_buffer.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_driver/zf_driver_encoder.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_driver/zf_driver_file_buffer.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_driver/zf_driver_gpio.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_driver/zf_driver_pwm.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_driver/zf_driver_pit.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_driver/zf_driver_adc.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_driver/zf_driver_udp.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_driver/zf_driver_tcp_client.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_device/zf_device_imu.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_device/zf_device_ips200_fb.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_device/zf_device_uvc.hpp \
->>>>>>>> YUYU:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/code/device.cpp.o.d
  /opt/ls_2k0300_env/opencv_4_10_build/include/opencv4/opencv2/imgproc/imgproc.hpp \
  /opt/ls_2k0300_env/opencv_4_10_build/include/opencv4/opencv2/imgproc.hpp \
  /opt/ls_2k0300_env/opencv_4_10_build/include/opencv4/opencv2/core.hpp \
@@ -537,7 +507,6 @@ CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfre
  /opt/ls_2k0300_env/opencv_4_10_build/include/opencv4/opencv2/video.hpp \
  /opt/ls_2k0300_env/opencv_4_10_build/include/opencv4/opencv2/video/tracking.hpp \
  /opt/ls_2k0300_env/opencv_4_10_build/include/opencv4/opencv2/video/background_segm.hpp \
-<<<<<<<< HEAD:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/code/device.cpp.o.d
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_device/zf_device_tft180_fb.hpp \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_device/zf_device_uvc.hpp \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_device/zf_device_dl1x.hpp \
@@ -549,41 +518,20 @@ CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfre
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/ncnn/include/ncnn/allocator.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/ncnn/include/ncnn/platform.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/ncnn/include/ncnn/ncnn_export.h \
-========
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_device/zf_device_tft180_fb.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_device/zf_device_uvc.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_device/zf_device_dl1x.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/seekfree_assistant/seekfree_assistant.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.hpp \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/ncnn/include/ncnn/net.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/ncnn/include/ncnn/blob.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/ncnn/include/ncnn/mat.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/ncnn/include/ncnn/allocator.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/ncnn/include/ncnn/platform.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/ncnn/include/ncnn/ncnn_export.h \
->>>>>>>> YUYU:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/code/device.cpp.o.d
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/stack \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/bits/stl_stack.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/fenv.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/fenv.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/bits/fenv.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/bits/fenvinline.h \
-<<<<<<<< HEAD:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/code/device.cpp.o.d
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/ncnn/include/ncnn/option.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/ncnn/include/ncnn/layer.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/ncnn/include/ncnn/modelbin.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/ncnn/include/ncnn/paramdict.h \
-========
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/ncnn/include/ncnn/option.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/ncnn/include/ncnn/layer.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/ncnn/include/ncnn/modelbin.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/ncnn/include/ncnn/paramdict.h \
->>>>>>>> YUYU:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/code/device.cpp.o.d
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/fstream \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/bits/basic_file.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/bits/c++io.h \
  /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/bits/fstream.tcc \
-<<<<<<<< HEAD:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/code/device.cpp.o.d
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/tflm/tensorflow/lite/core/c/common.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/tflm/tensorflow/lite/core/c/c_api_types.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/tflm/tensorflow/compiler/mlir/lite/core/c/tflite_types.h \
@@ -678,117 +626,12 @@ CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfre
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/arena_allocator/recording_single_arena_buffer_allocator.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/system_setup.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/cortex_m_generic/debug_log_callback.h \
- /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/device.h \
- /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/menu.h \
- /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/get_image.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/deal_image.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/deal_model.h \
- /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/speed_control.h \
+ /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/device.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/direction.h \
- /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../model/loong_cnn_model_simple.h \
- /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/WeChat_APP.h
-========
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/core/c/common.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/core/c/c_api_types.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/compiler/mlir/lite/core/c/tflite_types.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/micro_interpreter.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/flatbuffers.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/array.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/base.h \
- /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/iterator \
- /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/bits/stream_iterator.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/stl_emulation.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/vector.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/buffer.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/buffer_ref.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/verifier.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/detached_buffer.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/allocator.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/default_allocator.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/flatbuffer_builder.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/string.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/struct.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/table.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/vector_downward.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/c/c_api_types.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/c/common.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/core/api/error_reporter.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/compiler/mlir/lite/core/api/error_reporter.h \
- /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/cstdarg \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/internal/tensor_ctypes.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/core/macros.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/internal/types.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/internal/compatibility.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/op_macros.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/micro_log.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/internal/runtime_shape.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/micro_allocator.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/arena_allocator/ibuffer_allocator.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/compatibility.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/flatbuffer_utils.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/flexbuffers.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/flatbuffers/include/flatbuffers/util.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/schema/schema_generated.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/memory_planner/micro_memory_planner.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/micro_common.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/tflite_bridge/flatbuffer_conversions_bridge.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/core/api/flatbuffer_conversions.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/micro_interpreter_context.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/micro_context.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/micro_graph.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/micro_resource_variable.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/micro_profiler_interface.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/micro_interpreter_graph.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/micro_op_resolver.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/portable_type_to_tflitetype.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/micro_mutable_op_resolver.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/add.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/c/builtin_op_data.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/core/c/builtin_op_data.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/compiler/mlir/lite/core/c/builtin_op_data.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/batch_matmul.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/conv.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/depthwise_conv.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/ethosu.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/fully_connected.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/maximum_minimum.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/internal/common.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/gemmlowp/fixedpoint/fixedpoint.h \
- /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/loongarch64-linux-gnu/sysroot/usr/include/c++/8.3.0/cassert \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/third_party/gemmlowp/fixedpoint/../internal/detect_platform.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/internal/cppmath.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/internal/optimized/neon_check.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/internal/quantization_util.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/internal/reference/maximum_minimum.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/kernel_util.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/kernel_util.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/micro_ops.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/signal/micro/kernels/irfft.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/signal/micro/kernels/rfft.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/mul.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/pooling.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/internal/reference/integer_ops/pooling.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/internal/reference/pooling.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/kernels/padding.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/reduce.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/softmax.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/svdf.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/transpose_conv.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/kernels/unidirectional_sequence_lstm.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/micro_profiler.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/recording_micro_interpreter.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/recording_micro_allocator.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/arena_allocator/recording_single_arena_buffer_allocator.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/system_setup.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/cortex_m_generic/debug_log_callback.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../code/deal_image.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../code/deal_model.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../code/device.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../code/direction.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../code/get_image.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../code/menu.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../code/speed_control.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../code/WeChat_APP.h \
- /home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/user/../model/loong_cnn_model_simple.h
->>>>>>>> YUYU:YUYU_LS2K0300/project/out/CMakeFiles/project.dir/home/yuyu/LS2K0300_Library-master/LS2K300_Library/Seekfree_LS2K0300_Opensource_Library/project/code/device.cpp.o.d
+ /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/get_image.h \
+ /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/menu.h \
+ /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/speed_control.h \
+ /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/WeChat_APP.h \
+ /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../model/loong_cnn_model_simple.h

@@ -625,12 +625,12 @@ CMakeFiles/project.dir/main.cpp.o: \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/arena_allocator/recording_single_arena_buffer_allocator.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/system_setup.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../../libraries/zf_components/tflm/tensorflow/lite/micro/cortex_m_generic/debug_log_callback.h \
- /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/device.h \
- /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/menu.h \
- /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/get_image.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/deal_image.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/deal_model.h \
- /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/speed_control.h \
+ /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/device.h \
  /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/direction.h \
- /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../model/loong_cnn_model_simple.h \
- /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/WeChat_APP.h
+ /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/get_image.h \
+ /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/menu.h \
+ /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/speed_control.h \
+ /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../code/WeChat_APP.h \
+ /home/mx/桌面/loongson-YUYU./YUYU_LS2K0300/project/user/../model/loong_cnn_model_simple.h

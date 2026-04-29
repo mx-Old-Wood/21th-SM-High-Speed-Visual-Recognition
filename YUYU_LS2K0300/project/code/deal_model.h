@@ -4,31 +4,33 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** model ******************************/
-#define  MIN_AREA              (20.0) // 最小色块面积
-#define  DEAL_MODEL_AREA       (100.0) // 模型识别最小面积阈值
-#define  DEAL__MODEL_DIS       (75.0) // 模型识别最小距离阈值
-#define  CENTER_TOLERANCE      (0.25) // 中心色块位置容差
-#define  MODEL_SPEED           (0.6) // set_speed = MODEL_SPEED * constant_speed
-#define  DIFFER_SPEED          (0.5) // set_speed = DIFFER_SPEED * constant_speed + decrease_speed
+#define  MIN_AREA              (50.0) // 最小色块面积 60cm 25.0
+#define  MAX_AREA              (625.0) // 最大色块面积 25cm 200.0
+#define  NEAR_DISTANCE         (140) // 距离较近的物体 60
+#define  DEAL_MODEL_AREA       (225.0) // 模型识别最小面积阈值 45cm
+#define  MAX_MODEL_ARREA       (600.0) // 模型识别最大面积阈值 30cm
+#define  CENTER_TOLERANCE      (0.2) // 中心色块位置容差
 enum image_category
 {
     Supplies = 0,                  //物资
     Vehicle = 1,                   //载具
     Weapon = 2,                    //武器
 };
+
+
 /****************************** filter ******************************/
 #define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小
 /****************************** tensorflow ******************************/
-#define  MODEL_INPUT_WIDTH          40 // 模型输入图像宽度（根据实际模型调整）
-#define  MODEL_INPUT_HEIGHT         40 // 模型输入图像高度（根据实际模型调整）
+#define  MODEL_INPUT_WIDTH          64 // 模型输入图像宽度（根据实际模型调整）
+#define  MODEL_INPUT_HEIGHT         64 // 模型输入图像高度（根据实际模型调整）
 #define  MODEL_INPUT_CHANNEL        3 // 模型输入图像通道数（RGB=3）
 #define  MODEL_OUTPUT_CLASS_NUM     3 // 模型输出类别数（根据实际任务调整）
 #define  MODEL_INPUT_SIZE           (MODEL_INPUT_WIDTH * MODEL_INPUT_HEIGHT * MODEL_INPUT_CHANNEL) // 输入总元素数
 #define  TFLITE_OP_RESOLVER_MAX_NUM 20 // 算子解析器最大支持算子数
-#define  TENSOR_ARENA_SIZE          (128 * 1024) // 张量空间大小（单位：字节，根据模型大小调整）
-#define  ROI_MIN_AREA               (20 * 20) // ROI最小面积（像素），过小可能是噪声
-#define  DEVIATION_THRESHOLD_LOW    (22.0f) // 偏差阈值(低等级)
-#define  DEVIATION_THRESHOLD_HIGH   (40.0f) // 偏差阈值(高等级)
+#define  TENSOR_ARENA_SIZE          (256 * 1024) // 张量空间大小（单位：字节，根据模型大小调整）
+#define  ROI_MIN_AREA               (40 * 40) // ROI最小面积（像素），过小可能是噪声
+#define  DEVIATION_THRESHOLD_LOW    (100.0f) // 偏差阈值(低等级)
+#define  DEVIATION_THRESHOLD_HIGH   (100.0f) // 偏差阈值(高等级)
 /****************************** debug ******************************/
 #define  LOG_PRINT_FREQUENCY        1 // 每N帧打印一次推理结果（降低刷屏频率）
 #define  ENABLE_FIRST_FRAME_DEBUG   true // 打印第一帧的完整预处理日志（调试用）
@@ -36,7 +38,6 @@ enum image_category
 // model
 extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3
 extern uint8_t last_model_type; // 上一次模型类型
-extern float model_area; // 红色色块面积
 extern const char* class_labels[]; // 模型类别标签数组（根据实际模型调整）
 extern int16_t bottom_left_x, bottom_left_y; // 红色色块左下角坐标
 extern uint8_t model_x; // 模型中心x坐标
