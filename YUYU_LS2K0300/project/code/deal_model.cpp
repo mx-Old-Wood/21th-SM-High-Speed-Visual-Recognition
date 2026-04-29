@@ -49,8 +49,8 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     row_max = std::min(static_cast<int16_t>(bgr_img.rows), row_max);
     col_min = std::max(static_cast<int16_t>(0), col_min);
     col_max = std::min(static_cast<int16_t>(bgr_img.cols), col_max);
-    const int16_t expand_row = 6;
-    const int16_t expand_col = 12;
+    const int16_t expand_row = 12;
+    const int16_t expand_col = 24;
     row_min = std::max(static_cast<int16_t>(0), (int16_t)(row_min - expand_row));
     row_max = std::min(static_cast<int16_t>(bgr_img.rows), (int16_t)(row_max + expand_row));
     col_min = std::max(static_cast<int16_t>(0), (int16_t)(col_min - expand_col));
@@ -491,6 +491,11 @@ bool TFLiteCameraClassifier::init(zf_device_uvc* uvc)
         printf("解释器创建失败！\n");
         return false;
     }
+    if(interpreter_->AllocateTensors() != kTfLiteOk)
+    {
+        printf("AllocateTensors failed, tensor arena too small!\n");
+        return false;
+    }
     interpreter_->AllocateTensors();
     printf("===== 模型初始化成功 =====\n");
     return true;
@@ -532,19 +537,19 @@ bool TFLiteCameraClassifier::captureFrame()
     const int base = std::max(block_w, block_h);
     const float turn = std::fabs(gyro_dir_inner.actual_out);
     printf("gyro_dir_inner.actual_out: %.2f\n", gyro_dir_inner.actual_out);
-    int size_max = 37;
-    float gain = 1.4f;
+    int size_max = 70;
+    float gain = 1.32;
     if(turn > DEVIATION_THRESHOLD_LOW)
     {
-        size_max = 45;
+        size_max = 60;
         gain = 1.5f;
     }
     if(turn > DEVIATION_THRESHOLD_HIGH)
     {
-        size_max = 45;
+        size_max = 60;
         gain = 1.65;
     }
-    const int size = (int)std::lround(std::clamp(base * gain, 25.0f, (float)size_max));
+    const int size = (int)std::lround(std::clamp(base * gain, 40.0f, (float)size_max));
     const int extra_w = (int)std::lround(std::clamp(size * std::max(0.0f, (gain - 1.4f)), 0.0f, (float)(size / 2)));
     const int y0 = cy - (int)std::lround(size * 0.65f);
     int x0 = cx - size / 2;
@@ -554,6 +559,7 @@ bool TFLiteCameraClassifier::captureFrame()
         const float signed_turn = gyro_dir_inner.actual_out;
         if(signed_turn < 0.0f)
         {
+            x0 = x0 + extra_w - 2;
             if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
             {
                 x0 = x0 + extra_w - 8;
@@ -566,6 +572,7 @@ bool TFLiteCameraClassifier::captureFrame()
         }
         else if(signed_turn > 0.0f)
         {
+            x0 = x0 + extra_w + 2;
             if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
             {
                 x0 = x0 - extra_w + 2;

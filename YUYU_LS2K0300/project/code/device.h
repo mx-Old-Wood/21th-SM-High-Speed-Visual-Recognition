@@ -7,8 +7,8 @@
 #define  USE_TCP_SERVER      (1)              // 0：不开启TCP 1：TCP传输RGB彩色图像 2：TCP传输灰度图像 3：TCP传输赛道图像 4：示波器示数
 #define  SHOW_MODEL_ROI      (1)              // 0：不显示模型识别ROI 1：显示模型识别ROI 仅在彩色图像传输模式下有效
 // #define  SERVER_IP           "192.168.43.7"   // TCP服务端的IP地址
-// #define  SERVER_IP           "192.168.43.26"   // TCP服务端的IP地址
-#define  SERVER_IP           "10.244.35.180"   // TCP服务端的IP地址
+#define  SERVER_IP           "192.168.43.26"   // TCP服务端的IP地址
+// #define  SERVER_IP           "10.244.35.180"   // TCP服务端的IP地址
 #define  PORT                8080             // TCP通信端口号
 /****************************** device initial ******************************/
 #define  BEEP_PATH           ZF_GPIO_BEEP     // 蜂鸣器引脚
