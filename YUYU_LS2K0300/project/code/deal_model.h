@@ -4,10 +4,11 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** model ******************************/
-#define  MIN_AREA              (90.0) // 最小色块面积 60cm 25.0
-#define  MAX_AREA              (800.0) // 最大色块面积 25cm 200.0
-#define  NEAR_DISTANCE         (130) // 距离较近的物体 60
-#define  DEAL_MODEL_AREA       (300.0) // 模型识别最小面积阈值 40cm 75.0
+#define  MIN_AREA              (50.0) // 最小色块面积 70cm 50.0
+#define  MAX_AREA              (625.0) // 最大色块面积 30cm 625.0
+#define  NEAR_DISTANCE         (140) // 距离较近的物体 40cm
+#define  DEAL_MODEL_AREA       (225.0) // 模型识别最小面积阈值 45cm 225.0
+#define  MAX_MODEL_AREA        (600.0) // 模型识别最大面积阈值 30cm 600.0
 #define  CENTER_TOLERANCE      (0.2) // 中心色块位置容差
 /****************************** filter ******************************/
 #define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小
@@ -29,6 +30,7 @@ extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3
 extern uint8_t last_model_type; // 上一次模型类型
 extern uint8_t model_x; // 模型中心x坐标
 extern uint8_t model_y; // 模型中心y坐标
+extern uint8_t model_coord_flag; // 模型坐标标志位
 extern float red_block_area; // 红色色块面积
 extern float model_area; // 模型面积
 struct MajorityVoteFilter // 多数投票滤波器结构体

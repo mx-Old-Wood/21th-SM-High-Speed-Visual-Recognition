@@ -10,10 +10,11 @@
 /****************************** PID ******************************/
 #define  ERROR_INTEGRAL             (40)
 /****************************** model speed ******************************/
-#define  MODEL_SPEED                (0.6f) // set_speed = MODEL_SPEED * constant_speed
-#define  DIFFER_SPEED               (0.3f) // set_speed = DIFFER_SPEED * constant_speed + decrease_speed
-#define  MIN_FACTOR                 (0.7f) // 最小转弯系数
-#define  MAX_FACTOR                 (1.7f) // 最大转弯系数
+#define  MODEL_SPEED                (0.5f) // 红色色块减速速度系数
+#define  DIFFER_SPEED               (0.8f) // 转向基础速度系数
+#define  MODEL_STANDER_COUNT        (50) // 模型转向计时次数
+// #define  MIN_FACTOR                 (0.7f) // 最小转弯系数
+// #define  MAX_FACTOR                 (1.7f) // 最大转弯系数
 /****************************** speed decision ******************************/
 #define  USE_SPEED_DECISION         (0)
 #define  SPEED_DEAD_ZONE            (8.0) // 直道误差死区
@@ -56,6 +57,16 @@ struct motor_stop // 电机停止结构体
 };
 extern motor_stop stop;
 extern uint8_t integral_limit_flag;
+struct model_control_speed // 模型控制速度结构体
+{
+    uint8_t block_x;
+    uint8_t block_y;
+    bool turn_flag;
+    bool return_flag;
+    int16_t turn_count;
+    int16_t return_count;
+};
+extern model_control_speed model_control;
 // INC PID
 struct PID_Inc // 增量式PID
 {
