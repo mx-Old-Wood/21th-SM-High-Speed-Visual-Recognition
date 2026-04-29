@@ -34,6 +34,7 @@ int main(int, char**)
                         // if (model_area > DEAL_MODEL_AREA && !classifier.captureFrame())
                         //     continue;
                         // classifier.runInference();
+                        system_delay_ms(8);
                         /********模型识别调用********/
                         // 识别模型
                         detect_model();
