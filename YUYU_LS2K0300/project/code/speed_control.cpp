@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 100; // 80 100 120 140 160
+int16_t set_speed = 80; // 80 100 120 140 160
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -212,16 +212,17 @@ void speed_calculate_dir(void)
         {
             float left_pulse = set_speed * DIFFER_SPEED;
             float right_pulse = set_speed * DIFFER_SPEED;
-            float offset_speed = 15.0f;
             if(last_model_type == 1) // 左转
             {
-                left_speed.set = left_pulse - offset_speed;
+                float offset_speed = abs(WANT_START_ROW - model_control.block_x) * 0.4 + (model_control.block_y - MODEL_LEFT_COLUMN) * 0.5;
+                left_speed.set = left_pulse;
                 right_speed.set = right_pulse + offset_speed;
             }
             else if(last_model_type == 2) // 右转
             {
+                float offset_speed = abs(WANT_START_ROW - model_control.block_x) * 0.4 + (model_control.block_y - MODEL_RIGHT_COLUMN) * 0.5;
                 left_speed.set = left_pulse + offset_speed;
-                right_speed.set = right_pulse - offset_speed;
+                right_speed.set = right_pulse;
             }
             else if(last_model_type == 3) // 直行
             {
@@ -235,21 +236,22 @@ void speed_calculate_dir(void)
                 model_control.return_flag = true;
                 return_count = 0;
             }
-            printf("\033[1;33m[DEBUG]\033[0m turn count: %d left speed: %f right speed: %f\n", turn_count, left_speed.set, right_speed.set);
+            // printf("\033[1;33m[DEBUG]\033[0m turn count: %d left speed: %f right speed: %f\n", turn_count, left_speed.set, right_speed.set);
         }
         else if(model_control.return_flag == true)
         {
             float left_pulse = set_speed * DIFFER_SPEED;
             float right_pulse = set_speed * DIFFER_SPEED;
-            float offset_speed = 15.0f;
-            if(last_model_type == 1) // 左转
+            if(last_model_type == 1) // 右转
             {
+                float offset_speed = abs(WANT_START_ROW - model_control.block_x) * 0.4 + (model_control.block_y - MODEL_RIGHT_COLUMN) * 0.5;
                 left_speed.set = left_pulse + offset_speed;
-                right_speed.set = right_pulse - offset_speed;
+                right_speed.set = right_pulse;
             }
-            else if(last_model_type == 2) // 右转
+            else if(last_model_type == 2) // 左转
             {
-                left_speed.set = left_pulse - offset_speed;
+                float offset_speed = abs(WANT_START_ROW - model_control.block_x) * 0.4 + (model_control.block_y - MODEL_LEFT_COLUMN) * 0.5;
+                left_speed.set = left_pulse;
                 right_speed.set = right_pulse + offset_speed;
             }
             else if(last_model_type == 3) // 直行
@@ -258,7 +260,7 @@ void speed_calculate_dir(void)
                 right_speed.set = right_pulse;
             }
             return_count++;
-            printf("\033[1;33m[DEBUG]\033[0m return count: %d left speed: %f right speed: %f\n", return_count, left_speed.set, right_speed.set);
+            // printf("\033[1;33m[DEBUG]\033[0m return count: %d left speed: %f right speed: %f\n", return_count, left_speed.set, right_speed.set);
             if(last_model_type == 3 || return_count > model_control.return_count)
             {
                 model_control.return_flag = false;

@@ -34,7 +34,7 @@ int main(int, char**)
                         // if (model_area > DEAL_MODEL_AREA && !classifier.captureFrame())
                         //     continue;
                         // classifier.runInference();
-                        system_delay_ms(8);
+                        system_delay_ms(8); 
                         /********模型识别调用********/
                         // 识别模型
                         detect_model();
@@ -159,9 +159,9 @@ void pit_callback(void)
         // }
         if(stop.misjudge_flag == true)
         {
-            static uint8_t misjudge_count = 0;
+            static uint16_t misjudge_count = 0;
             misjudge_count++;
-            if(misjudge_count > 200) // 1s
+            if(misjudge_count > 400) // 2s
             {
                 stop.misjudge_flag = false;
                 misjudge_count = 0;
