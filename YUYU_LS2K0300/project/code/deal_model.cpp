@@ -117,8 +117,8 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                 model_y = absolute_y;
                 model_control.block_x = (uint8_t)(absolute_x/2);
                 model_control.block_y = (uint8_t)(absolute_y/2);
-                model_control.turn_count = MODEL_STANDER_COUNT + abs(model_control.block_x - START_MIDDLE_COLUMN);
-                model_control.return_count = MODEL_STANDER_COUNT + abs(model_control.block_x - START_MIDDLE_COLUMN);
+                model_control.turn_count = MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_x);
+                model_control.return_count = MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_x);
                 printf("[SUCCESS] Red Block Found!\r\n");
                 printf("\033[1;33m[DEBUG]\033[0m model coord: (%d, %d)\n", model_control.block_x, model_control.block_y);
                 printf("\033[1;33m[DEBUG]\033[0m turn_count: %d, return_count: %d\n", model_control.turn_count, model_control.return_count);
