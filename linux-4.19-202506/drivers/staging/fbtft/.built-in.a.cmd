@@ -1,1 +1,0 @@
-cmd_drivers/staging/fbtft/built-in.a := rm -f drivers/staging/fbtft/built-in.a; loongarch64-linux-gnu-ar rcSTPD drivers/staging/fbtft/built-in.a drivers/staging/fbtft/fbtft-core.o drivers/staging/fbtft/fbtft-sysfs.o drivers/staging/fbtft/fbtft-bus.o drivers/staging/fbtft/fbtft-io.o
