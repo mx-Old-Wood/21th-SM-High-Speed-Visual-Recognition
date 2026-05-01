@@ -53,7 +53,7 @@
 //        status = "okay";
 //        compatible = "seekfree,gpio_in";
 //        gpios = <&gpa4 1 GPIO_ACTIVE_HIGH>;     // GPIO65
-	};
+//	};
     // ----------磁铁感应接口---------- //
 
     // ----------TOF接口---------- //

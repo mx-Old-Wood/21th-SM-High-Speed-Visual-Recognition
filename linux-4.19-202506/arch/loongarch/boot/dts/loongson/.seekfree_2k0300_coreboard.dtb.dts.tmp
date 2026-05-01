@@ -1492,7 +1492,7 @@
     pinctrl-0 = <&atim_ch1_pin_m0>;
     dir-gpios = <&gpa1 13 1>;
     dev-name = "zf_encoder_dir_1";
-};
+    };
 
 &encoder_gtim{
     status = "okay";
@@ -1501,7 +1501,7 @@
     pinctrl-0 = <&gtim_ch1_pin_m0>;
     dir-gpios = <&gpa2 3 1>;
     dev-name = "zf_encoder_dir_2";
-};
+    };
 
 
 
