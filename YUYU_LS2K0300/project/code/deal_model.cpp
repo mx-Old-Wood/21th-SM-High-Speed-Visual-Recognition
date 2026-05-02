@@ -537,7 +537,7 @@ bool TFLiteCameraClassifier::captureFrame()
     const float turn = std::fabs(gyro_dir_inner.actual_out);
     printf("gyro_dir_inner.actual_out: %.2f\n", gyro_dir_inner.actual_out);
     int size_max = 70;
-    float gain = 1.4;
+    float gain = 1.5;
     if(turn > DEVIATION_THRESHOLD_LOW)
     {
         size_max = 60;
@@ -558,7 +558,7 @@ bool TFLiteCameraClassifier::captureFrame()
         const float signed_turn = gyro_dir_inner.actual_out;
         if(signed_turn < 0.0f)
         {
-            x0 = x0 + extra_w - 2;
+            x0 = x0 + extra_w - 8;
             if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
             {
                 x0 = x0 + extra_w - 8;
@@ -571,7 +571,7 @@ bool TFLiteCameraClassifier::captureFrame()
         }
         else if(signed_turn > 0.0f)
         {
-            x0 = x0 + extra_w + 2;
+            x0 = x0 + extra_w - 5;
             if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
             {
                 x0 = x0 - extra_w + 2;
