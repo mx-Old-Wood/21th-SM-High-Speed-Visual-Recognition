@@ -205,7 +205,7 @@ void speed_calculate_dir(void)
                 stop.detect_RGB_red = false;
                 stop.misjudge_flag = true;
                 model_control.turn_flag = true;
-                printf("\033[1;33m[DEBUG]\033[0m model type: %d\n", last_model_type);
+                // printf("\033[1;33m[DEBUG]\033[0m model type: %d\n", last_model_type);
             }
         }
         else if(model_control.turn_flag == true)
@@ -235,7 +235,7 @@ void speed_calculate_dir(void)
                 model_control.return_flag = true;
                 return_count = 0;
             }
-            printf("\033[1;33m[DEBUG]\033[0m turn count: %d left speed: %f right speed: %f\n", turn_count, left_speed.set, right_speed.set);
+            // printf("\033[1;33m[DEBUG]\033[0m turn count: %d left speed: %f right speed: %f\n", turn_count, left_speed.set, right_speed.set);
         }
         else if(model_control.return_flag == true)
         {
@@ -258,7 +258,7 @@ void speed_calculate_dir(void)
                 right_speed.set = right_pulse;
             }
             return_count++;
-            printf("\033[1;33m[DEBUG]\033[0m return count: %d left speed: %f right speed: %f\n", return_count, left_speed.set, right_speed.set);
+            // printf("\033[1;33m[DEBUG]\033[0m return count: %d left speed: %f right speed: %f\n", return_count, left_speed.set, right_speed.set);
             if(last_model_type == 3 || return_count > model_control.return_count)
             {
                 model_control.return_flag = false;
