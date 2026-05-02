@@ -1,4 +1,4 @@
-cmd_drivers/gpu/drm/mwv206/mwv206linuxdev/mwv206_hdmiaudio.o := loongarch64-linux-gnu-gcc -Wno-missing-field-initializers -O2 -Wl,-z,relro -z,now -Wl,-z,-Wstramplines,noexecstack -fPIC -D_FORTIFY_SOURCE=2 -fno-strict-aliasing -Wall -W -Wextra -Wno-unused-label -Wno-unused-function -Wno-pointer-sign -Wno-unused-parameter -Wno-missing-braces -Wno-deprecated-declarations -Werror -Wno-sign-compare -Wp,-MD,drivers/gpu/drm/mwv206/mwv206linuxdev/.mwv206_hdmiaudio.o.d -nostdinc -isystem /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/bin/../lib/gcc/loongarch64-linux-gnu/8.3.0/include -I./arch/loongarch/include -I./arch/loongarch/include/generated  -I./include -I./arch/loongarch/include/uapi -I./arch/loongarch/include/generated/uapi -I./include/uapi -I./include/generated/uapi -include ./include/linux/kconfig.h -include ./include/linux/compiler_types.h -D__KERNEL__ -DCC_USING_PATCHABLE_FUNCTION_ENTRY -DVMLINUX_LOAD_ADDRESS=0x9000000000200000 -DDATAOFFSET=0 -Wall -Wundef -Wstrict-prototypes -Wno-trigraphs -fno-strict-aliasing -fno-common -fshort-wchar -Werror-implicit-function-declaration -Werror=return-type -Wno-format-security -std=gnu89 -fno-PIE -mno-check-zero-division -mabi=lp64 -G0 -pipe -msoft-float -DGAS_HAS_SET_HARDFLOAT -Wa,-msoft-float -ffreestanding -ULOONGARCHEB -U_LOONGARCHEB -U__LOONGARCHEB -U__LOONGARCHEB__ -ULOONGARCHEL -U_LOONGARCHEL -U__LOONGARCHEL -U__LOONGARCHEL__ -DLOONGARCHEL -D_LOONGARCHEL -D__LOONGARCHEL -D__LOONGARCHEL__ -U_LOONGARCH_ISA -D_LOONGARCH_ISA=_LOONGARCH_ISA_LOONGARCH64 -I./arch/loongarch/include/asm/mach-la64 -I./arch/loongarch/include/asm/mach-generic -fno-asynchronous-unwind-tables -mstrict-align -fno-delete-null-pointer-checks -Wno-frame-address -Wno-format-truncation -Wno-format-overflow -Wno-int-in-bool-context -O2 --param=allow-store-data-races=0 -Wframe-larger-than=1024 -fno-stack-protector -Wno-unused-but-set-variable -Wno-unused-const-variable -fno-var-tracking-assignments -fpatchable-function-entry=2 -Wdeclaration-after-statement -Wno-pointer-sign -Wno-stringop-truncation -Wno-array-bounds -Wno-stringop-overflow -Wno-restrict -Wno-maybe-uninitialized -fno-strict-overflow -fno-merge-all-constants -fmerge-constants -fno-stack-check -fconserve-stack -Werror=implicit-int -Werror=strict-prototypes -Werror=date-time -Werror=incompatible-pointer-types -Werror=designated-init -fmacro-prefix-map=./= -Wno-packed-not-aligned -Wno-sizeof-pointer-memaccess -D__MWV206_SYSLIBPATH__="\"\"" -I/home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206 -I/home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/include -I/home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206linuxdev -I/home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal -DSUPPORT_SND_PCM  -DMODULE -fplt -Wa,-mla-global-with-abs,-mla-local-with-abs  -DKBUILD_BASENAME='"mwv206_hdmiaudio"' -DKBUILD_MODNAME='"mwv206"' -c -o drivers/gpu/drm/mwv206/mwv206linuxdev/.tmp_mwv206_hdmiaudio.o drivers/gpu/drm/mwv206/mwv206linuxdev/mwv206_hdmiaudio.c
+cmd_drivers/gpu/drm/mwv206/mwv206linuxdev/mwv206_hdmiaudio.o := loongarch64-linux-gnu-gcc -Wno-missing-field-initializers -O2 -Wl,-z,relro -z,now -Wl,-z,-Wstramplines,noexecstack -fPIC -D_FORTIFY_SOURCE=2 -fno-strict-aliasing -Wall -W -Wextra -Wno-unused-label -Wno-unused-function -Wno-pointer-sign -Wno-unused-parameter -Wno-missing-braces -Wno-deprecated-declarations -Werror -Wno-sign-compare -Wp,-MD,drivers/gpu/drm/mwv206/mwv206linuxdev/.mwv206_hdmiaudio.o.d -nostdinc -isystem /opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6/bin/../lib/gcc/loongarch64-linux-gnu/8.3.0/include -I./arch/loongarch/include -I./arch/loongarch/include/generated  -I./include -I./arch/loongarch/include/uapi -I./arch/loongarch/include/generated/uapi -I./include/uapi -I./include/generated/uapi -include ./include/linux/kconfig.h -include ./include/linux/compiler_types.h -D__KERNEL__ -DCC_USING_PATCHABLE_FUNCTION_ENTRY -DVMLINUX_LOAD_ADDRESS=0x9000000000200000 -DDATAOFFSET=0 -Wall -Wundef -Wstrict-prototypes -Wno-trigraphs -fno-strict-aliasing -fno-common -fshort-wchar -Werror-implicit-function-declaration -Werror=return-type -Wno-format-security -std=gnu89 -fno-PIE -mno-check-zero-division -mabi=lp64 -G0 -pipe -msoft-float -DGAS_HAS_SET_HARDFLOAT -Wa,-msoft-float -ffreestanding -ULOONGARCHEB -U_LOONGARCHEB -U__LOONGARCHEB -U__LOONGARCHEB__ -ULOONGARCHEL -U_LOONGARCHEL -U__LOONGARCHEL -U__LOONGARCHEL__ -DLOONGARCHEL -D_LOONGARCHEL -D__LOONGARCHEL -D__LOONGARCHEL__ -U_LOONGARCH_ISA -D_LOONGARCH_ISA=_LOONGARCH_ISA_LOONGARCH64 -I./arch/loongarch/include/asm/mach-la64 -I./arch/loongarch/include/asm/mach-generic -fno-asynchronous-unwind-tables -mstrict-align -fno-delete-null-pointer-checks -Wno-frame-address -Wno-format-truncation -Wno-format-overflow -Wno-int-in-bool-context -O2 --param=allow-store-data-races=0 -Wframe-larger-than=1024 -fno-stack-protector -Wno-unused-but-set-variable -Wno-unused-const-variable -fno-var-tracking-assignments -fpatchable-function-entry=2 -Wdeclaration-after-statement -Wno-pointer-sign -Wno-stringop-truncation -Wno-array-bounds -Wno-stringop-overflow -Wno-restrict -Wno-maybe-uninitialized -fno-strict-overflow -fno-merge-all-constants -fmerge-constants -fno-stack-check -fconserve-stack -Werror=implicit-int -Werror=strict-prototypes -Werror=date-time -Werror=incompatible-pointer-types -Werror=designated-init -fmacro-prefix-map=./= -Wno-packed-not-aligned -Wno-sizeof-pointer-memaccess -D__MWV206_SYSLIBPATH__="\"\"" -I/home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206 -I/home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/include -I/home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206linuxdev -I/home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal -DSUPPORT_SND_PCM  -DMODULE -fplt -Wa,-mla-global-with-abs,-mla-local-with-abs  -DKBUILD_BASENAME='"mwv206_hdmiaudio"' -DKBUILD_MODNAME='"mwv206"' -c -o drivers/gpu/drm/mwv206/mwv206linuxdev/.tmp_mwv206_hdmiaudio.o drivers/gpu/drm/mwv206/mwv206linuxdev/mwv206_hdmiaudio.c
 
 source_drivers/gpu/drm/mwv206/mwv206linuxdev/mwv206_hdmiaudio.o := drivers/gpu/drm/mwv206/mwv206linuxdev/mwv206_hdmiaudio.c
 
@@ -931,7 +931,7 @@ deps_drivers/gpu/drm/mwv206/mwv206linuxdev/mwv206_hdmiaudio.o := \
   include/sound/asoundef.h \
   include/sound/pcm_iec958.h \
   include/generated/uapi/linux/version.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206dev.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206dev.h \
   include/linux/pci.h \
     $(wildcard include/config/pci/iov.h) \
     $(wildcard include/config/pcieaer.h) \
@@ -989,26 +989,26 @@ deps_drivers/gpu/drm/mwv206/mwv206linuxdev/mwv206_hdmiaudio.o := \
   include/linux/i2c-algo-bit.h \
   include/linux/dmi.h \
     $(wildcard include/config/dmi.h) \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206addrlist.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206dev.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206kdebug.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206oshal.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/include/gljos.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206kconfig.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206kdevconfig.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206memmgr.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206ioctl.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206kdevconfig.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206reg.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/jmiic.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/jmspi.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/gljos_kernel.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206addrlist.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206dev.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206kdebug.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206oshal.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/include/gljos.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206kconfig.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206kdevconfig.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206memmgr.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206ioctl.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206kdevconfig.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206reg.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/include/mwv206.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/jmiic.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/jmspi.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/gljos_kernel.h \
   drivers/gpu/drm/mwv206/mwv206linuxdev/sethdmi_const_new.h \
   drivers/gpu/drm/mwv206/mwv206linuxdev/mwv206_hdmiaudio.h \
   include/linux/kfifo.h \
-  /home/yuyu/LS2K0300_Library-master/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206dev.h \
+  /home/yuyu/Loongson/linux-4.19-202506/drivers/gpu/drm/mwv206/mwv206hal/mwv206dev.h \
 
 drivers/gpu/drm/mwv206/mwv206linuxdev/mwv206_hdmiaudio.o: $(deps_drivers/gpu/drm/mwv206/mwv206linuxdev/mwv206_hdmiaudio.o)
 
