@@ -205,7 +205,7 @@ void speed_calculate_dir(void)
                 stop.detect_RGB_red = false;
                 stop.misjudge_flag = true;
                 model_control.turn_flag = true;
-                // printf("\033[1;33m[DEBUG]\033[0m model type: %d\n", last_model_type);
+                printf("\033[1;33m[DEBUG]\033[0m model type: %d\n", last_model_type);
             }
         }
         else if(model_control.turn_flag == true)
