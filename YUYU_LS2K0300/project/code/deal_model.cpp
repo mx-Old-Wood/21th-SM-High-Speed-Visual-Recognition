@@ -127,8 +127,8 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                 model_control.turn_count = MODEL_STANDER_COUNT + abs(model_control.block_x - START_MIDDLE_COLUMN);
                 model_control.return_count = MODEL_STANDER_COUNT + abs(model_control.block_x - START_MIDDLE_COLUMN);
                 printf("[SUCCESS] Red Block Found!\r\n");
-                printf("\033[1;33m[DEBUG]\033[0m model coord: (%d, %d)\n", model_control.block_x, model_control.block_y);
-                printf("\033[1;33m[DEBUG]\033[0m turn_count: %d, return_count: %d\n", model_control.turn_count, model_control.return_count);
+                // printf("\033[1;33m[DEBUG]\033[0m model coord: (%d, %d)\n", model_control.block_x, model_control.block_y);
+                // printf("\033[1;33m[DEBUG]\033[0m turn_count: %d, return_count: %d\n", model_control.turn_count, model_control.return_count);
             }
             if(red_block_area > max_area)
             {
@@ -490,12 +490,12 @@ bool TFLiteCameraClassifier::init(zf_device_uvc* uvc)
         printf("解释器创建失败！\n");
         return false;
     }
+    interpreter_->AllocateTensors();
     if(interpreter_->AllocateTensors() != kTfLiteOk)
     {
         printf("AllocateTensors failed, tensor arena too small!\n");
         return false;
     }
-    interpreter_->AllocateTensors();
     printf("===== 模型初始化成功 =====\n");
     return true;
 }
@@ -537,7 +537,7 @@ bool TFLiteCameraClassifier::captureFrame()
     const float turn = std::fabs(gyro_dir_inner.actual_out);
     printf("gyro_dir_inner.actual_out: %.2f\n", gyro_dir_inner.actual_out);
     int size_max = 70;
-    float gain = 1.32;
+    float gain = 1.4;
     if(turn > DEVIATION_THRESHOLD_LOW)
     {
         size_max = 60;
