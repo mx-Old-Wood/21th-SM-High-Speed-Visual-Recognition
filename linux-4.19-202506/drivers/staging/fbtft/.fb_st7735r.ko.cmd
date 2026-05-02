@@ -1,1 +1,0 @@
-cmd_drivers/staging/fbtft/fb_st7735r.ko := loongarch64-linux-gnu-ld -r -m elf64loongarch -T ./scripts/module-common.lds -T ./arch/loongarch/kernel/module.lds  --build-id  -o drivers/staging/fbtft/fb_st7735r.ko drivers/staging/fbtft/fb_st7735r.o drivers/staging/fbtft/fb_st7735r.mod.o ;  make -f ./arch/loongarch/Makefile.postlink drivers/staging/fbtft/fb_st7735r.ko

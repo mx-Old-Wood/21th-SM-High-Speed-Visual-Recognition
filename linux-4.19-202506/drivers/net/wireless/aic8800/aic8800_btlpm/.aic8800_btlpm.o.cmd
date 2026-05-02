@@ -1,1 +1,0 @@
-cmd_drivers/net/wireless/aic8800/aic8800_btlpm/aic8800_btlpm.o := loongarch64-linux-gnu-ld -m elf64loongarch   -r -o drivers/net/wireless/aic8800/aic8800_btlpm/aic8800_btlpm.o drivers/net/wireless/aic8800/aic8800_btlpm/aic_bluetooth_main.o drivers/net/wireless/aic8800/aic8800_btlpm/rfkill.o 
