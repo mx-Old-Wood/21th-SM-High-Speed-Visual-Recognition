@@ -27,7 +27,7 @@ enum image_category
 #define  MODEL_OUTPUT_CLASS_NUM     3 // 模型输出类别数（根据实际任务调整）
 #define  MODEL_INPUT_SIZE           (MODEL_INPUT_WIDTH * MODEL_INPUT_HEIGHT * MODEL_INPUT_CHANNEL) // 输入总元素数
 #define  TFLITE_OP_RESOLVER_MAX_NUM 20 // 算子解析器最大支持算子数
-#define  TENSOR_ARENA_SIZE          (256 * 1024) // 张量空间大小（单位：字节，根据模型大小调整）
+#define  TENSOR_ARENA_SIZE          (128 * 1024) // 张量空间大小（单位：字节，根据模型大小调整）
 #define  ROI_MIN_AREA               (40 * 40) // ROI最小面积（像素），过小可能是噪声
 #define  DEVIATION_THRESHOLD_LOW    (100.0f) // 偏差阈值(低等级)
 #define  DEVIATION_THRESHOLD_HIGH   (100.0f) // 偏差阈值(高等级)
