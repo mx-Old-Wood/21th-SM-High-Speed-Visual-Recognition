@@ -120,8 +120,8 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                 model_control.turn_count = MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_x);
                 model_control.return_count = MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_x);
                 printf("[SUCCESS] Red Block Found!\r\n");
-                // printf("\033[1;33m[DEBUG]\033[0m model coord: (%d, %d)\n", model_control.block_x, model_control.block_y);
-                // printf("\033[1;33m[DEBUG]\033[0m turn_count: %d, return_count: %d\n", model_control.turn_count, model_control.return_count);
+                printf("\033[1;33m[DEBUG]\033[0m model coord: (%d, %d)\n", model_control.block_x, model_control.block_y);
+                printf("\033[1;33m[DEBUG]\033[0m turn_count: %d, return_count: %d\n", model_control.turn_count, model_control.return_count);
             }
             if(red_block_area > max_area)
             {
@@ -403,11 +403,6 @@ bool TFLiteCameraClassifier::init(zf_device_uvc* uvc)
         return false;
     }
     interpreter_->AllocateTensors();
-    if(interpreter_->AllocateTensors() != kTfLiteOk)
-    {
-        printf("AllocateTensors failed, tensor arena too small!\n");
-        return false;
-    }
     printf("===== 模型初始化成功 =====\n");
     return true;
 }
@@ -431,65 +426,7 @@ bool TFLiteCameraClassifier::captureFrame()
         printf("第%d帧:图像为空\n", frame_count_ + 1);
         return false;
     }
-    const int block_x = bottom_left_x;
-    const int block_y = bottom_left_y - red_block_h;
-    const int block_w = red_block_w;
-    const int block_h = red_block_h;
-
-    const int cx = block_x + block_w / 2;
-    const int cy = block_y + block_h / 2;
-    const int base = std::max(block_w, block_h);
-    const float turn = std::fabs(gyro_dir_inner.actual_out);
-    printf("gyro_dir_inner.actual_out: %.2f\n", gyro_dir_inner.actual_out);
-    int size_max = 70;
-    float gain = 1.5;
-    if(turn > DEVIATION_THRESHOLD_LOW)
-    {
-        size_max = 60;
-        gain = 1.5f;
-    }
-    if(turn > DEVIATION_THRESHOLD_HIGH)
-    {
-        size_max = 60;
-        gain = 1.65;
-    }
-    const int size = (int)std::lround(std::clamp(base * gain, 40.0f, (float)size_max));
-    const int extra_w = (int)std::lround(std::clamp(size * std::max(0.0f, (gain - 1.4f)), 0.0f, (float)(size / 2)));
-    const int y0 = cy - (int)std::lround(size * 0.65f);
-    int x0 = cx - size / 2;
-    int w = size;
-    if(extra_w > 0)
-    {
-        const float signed_turn = gyro_dir_inner.actual_out;
-        if(signed_turn < 0.0f)
-        {
-            x0 = x0 + extra_w - 8;
-            if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
-            {
-                x0 = x0 + extra_w - 8;
-            }
-            else if(fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
-            {
-                x0 = x0 + extra_w - 3;
-            }
-            // w = size + extra_w;
-        }
-        else if(signed_turn > 0.0f)
-        {
-            x0 = x0 + extra_w - 5;
-            if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
-            {
-                x0 = x0 - extra_w + 2;
-                w = size + extra_w / 2;
-            }
-            else if(fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
-            {
-                x0 = x0 - extra_w + 3;
-            }
-            // w = size + extra_w;
-        }
-    }
-    roi_rect_ = cv::Rect(x0, y0, w, size);
+    roi_rect_ = cv::Rect(bottom_left_x - 6, bottom_left_y - red_block_h * 3 + 3, red_block_w + 12, red_block_h * 3 + 6);  // 定义感兴趣区域（ROI），根据实际情况调整位置和大小
     roi_rect_ &= cv::Rect(0, 0, src_img_.cols, src_img_.rows);
     if(roi_rect_.area() <= 0)
     {
