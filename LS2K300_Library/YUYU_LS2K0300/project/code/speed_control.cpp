@@ -214,13 +214,13 @@ void speed_calculate_dir(void)
             float right_pulse = set_speed * DIFFER_SPEED;
             if(last_model_type == 1) // 左转
             {
-                float offset_speed = abs(WANT_START_ROW - model_control.block_x) * 0.4 + (model_control.block_y - MODEL_LEFT_COLUMN) * 0.5;
+                float offset_speed = abs(model_control.block_y - MODEL_LEFT_COLUMN);
                 left_speed.set = left_pulse;
                 right_speed.set = right_pulse + offset_speed;
             }
             else if(last_model_type == 2) // 右转
             {
-                float offset_speed = abs(WANT_START_ROW - model_control.block_x) * 0.4 + (model_control.block_y - MODEL_RIGHT_COLUMN) * 0.5;
+                float offset_speed = abs(model_control.block_y - MODEL_RIGHT_COLUMN);
                 left_speed.set = left_pulse + offset_speed;
                 right_speed.set = right_pulse;
             }
@@ -244,13 +244,13 @@ void speed_calculate_dir(void)
             float right_pulse = set_speed * DIFFER_SPEED;
             if(last_model_type == 1) // 右转
             {
-                float offset_speed = abs(WANT_START_ROW - model_control.block_x) * 0.4 + (model_control.block_y - MODEL_RIGHT_COLUMN) * 0.5;
+                float offset_speed = abs(model_control.block_y - MODEL_RIGHT_COLUMN);
                 left_speed.set = left_pulse + offset_speed;
                 right_speed.set = right_pulse;
             }
             else if(last_model_type == 2) // 左转
             {
-                float offset_speed = abs(WANT_START_ROW - model_control.block_x) * 0.4 + (model_control.block_y - MODEL_LEFT_COLUMN) * 0.5;
+                float offset_speed = abs(model_control.block_y - MODEL_LEFT_COLUMN);
                 left_speed.set = left_pulse;
                 right_speed.set = right_pulse + offset_speed;
             }
