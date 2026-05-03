@@ -12,9 +12,9 @@
 /****************************** model speed ******************************/
 #define  MODEL_SPEED                (0.5f) // 红色色块减速速度系数
 #define  DIFFER_SPEED               (0.8f) // 转向基础速度系数
-#define  MODEL_STANDER_COUNT        (50) // 模型转向计时次数
-// #define  MIN_FACTOR                 (0.7f) // 最小转弯系数
-// #define  MAX_FACTOR                 (1.7f) // 最大转弯系数
+#define  MODEL_STANDER_COUNT        (30) // 模型转向计时次数
+#define  MIN_FACTOR                 (0.7f) // 最小转弯系数
+#define  MAX_FACTOR                 (1.7f) // 最大转弯系数
 /****************************** speed decision ******************************/
 #define  USE_SPEED_DECISION         (0)
 #define  SPEED_DEAD_ZONE            (8.0) // 直道误差死区

@@ -4,9 +4,9 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** TCP网络配置 ******************************/
-#define  USE_TCP_SERVER      (3)              // 0：不开启TCP 1：TCP传输RGB彩色图像 2：TCP传输灰度图像 3：TCP传输赛道图像 4：示波器示数
-// #define  SERVER_IP           "192.168.43.7"   // TCP服务端的IP地址
-#define  SERVER_IP           "10.244.35.144"  // TCP服务端的IP地址
+#define  USE_TCP_SERVER      (0)              // 0：不开启TCP 1：TCP传输RGB彩色图像 2：TCP传输灰度图像 3：TCP传输赛道图像 4：示波器示数
+#define  SERVER_IP           "192.168.43.7"   // TCP服务端的IP地址
+// #define  SERVER_IP           "10.244.35.144"  // TCP服务端的IP地址
 #define  PORT                8086             // TCP通信端口号
 /****************************** device initial ******************************/
 #define  BEEP_PATH           ZF_GPIO_BEEP     // 蜂鸣器引脚
