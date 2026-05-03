@@ -205,21 +205,23 @@ void speed_calculate_dir(void)
                 stop.detect_RGB_red = false;
                 stop.misjudge_flag = true;
                 model_control.turn_flag = true;
-                // printf("\033[1;33m[DEBUG]\033[0m model type: %d\n", last_model_type);
+                printf("\033[1;33m[DEBUG]\033[0m model type: %d\n", last_model_type);
             }
         }
         else if(model_control.turn_flag == true)
         {
             float left_pulse = set_speed * DIFFER_SPEED;
             float right_pulse = set_speed * DIFFER_SPEED;
-            float offset_speed = 15.0f;
             if(last_model_type == 1) // 左转
             {
+                float offset_speed = (constant_speed * 0.05) + abs(model_control.block_x - START_MIDDLE_COLUMN); // 转向补偿速度
+                // offset_speed = limit_value(offset_speed, (MAX_FACTOR * constant_speed), (MIN_FACTOR * constant_speed));
                 left_speed.set = left_pulse - offset_speed;
                 right_speed.set = right_pulse + offset_speed;
             }
             else if(last_model_type == 2) // 右转
             {
+                float offset_speed = (constant_speed * 0.05) + abs(model_control.block_x - START_MIDDLE_COLUMN); // 转向补偿速度
                 left_speed.set = left_pulse + offset_speed;
                 right_speed.set = right_pulse - offset_speed;
             }
@@ -233,7 +235,7 @@ void speed_calculate_dir(void)
             {
                 model_control.turn_flag = false;
                 model_control.return_flag = true;
-                return_count = 0;
+                turn_count = 0;
             }
             // printf("\033[1;33m[DEBUG]\033[0m turn count: %d left speed: %f right speed: %f\n", turn_count, left_speed.set, right_speed.set);
         }
@@ -241,14 +243,15 @@ void speed_calculate_dir(void)
         {
             float left_pulse = set_speed * DIFFER_SPEED;
             float right_pulse = set_speed * DIFFER_SPEED;
-            float offset_speed = 15.0f;
-            if(last_model_type == 1) // 左转
+            if(last_model_type == 1) // 右转
             {
+                float offset_speed = (constant_speed * 0.1) + abs(model_control.block_x - START_MIDDLE_COLUMN); // 转向补偿速度
                 left_speed.set = left_pulse + offset_speed;
                 right_speed.set = right_pulse - offset_speed;
             }
-            else if(last_model_type == 2) // 右转
+            else if(last_model_type == 2) // 左转
             {
+                float offset_speed = (constant_speed * 0.1) + abs(model_control.block_x - START_MIDDLE_COLUMN); // 转向补偿速度
                 left_speed.set = left_pulse - offset_speed;
                 right_speed.set = right_pulse + offset_speed;
             }

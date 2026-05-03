@@ -61,8 +61,8 @@ int main(int, char**)
                         obtain_middle_line();
                         // ips200.displayimage_rgb565(rgb_image, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
                         // ips200.displayimage_gray(gray_image, COL, ROW); // 显示二值化图像
-                        // display_image();
-                        // ips200.displayimage_gray(image_buffer[0], COL, ROW);
+                        display_image();
+                        ips200.displayimage_gray(image_buffer[0], COL, ROW);
                     }
                 }
                 #if USE_TCP_SERVER != 0
@@ -75,7 +75,7 @@ int main(int, char**)
                 }
                 #endif
 
-                // // crossroad & island
+                // crossroad & island
                 // ips200.show_string(0, 120, "lose line:");
                 // ips200.show_string(110, 120, "flag:");ips200.show_int(160, 120, verge.left_lose_line.flag, 1);ips200.show_int(180, 120, verge.right_lose_line.flag, 1);
                 // ips200.show_string(0, 140, "row:");ips200.show_int(60, 140, verge.left_lose_line.row, 3);ips200.show_int(100, 140, verge.right_lose_line.row, 3);
@@ -164,9 +164,9 @@ void pit_callback(void)
         // }
         if(stop.misjudge_flag == true)
         {
-            static uint8_t misjudge_count = 0;
+            static uint16_t misjudge_count = 0;
             misjudge_count++;
-            if(misjudge_count > 200) // 1s
+            if(misjudge_count > 300) // 1.5s
             {
                 stop.misjudge_flag = false;
                 misjudge_count = 0;

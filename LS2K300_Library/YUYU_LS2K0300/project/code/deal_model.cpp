@@ -49,12 +49,6 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     row_max = std::min(static_cast<int16_t>(bgr_img.rows), row_max);
     col_min = std::max(static_cast<int16_t>(0), col_min);
     col_max = std::min(static_cast<int16_t>(bgr_img.cols), col_max);
-    const int16_t expand_row = 12;
-    const int16_t expand_col = 24;
-    row_min = std::max(static_cast<int16_t>(0), (int16_t)(row_min - expand_row));
-    row_max = std::min(static_cast<int16_t>(bgr_img.rows), (int16_t)(row_max + expand_row));
-    col_min = std::max(static_cast<int16_t>(0), (int16_t)(col_min - expand_col));
-    col_max = std::min(static_cast<int16_t>(bgr_img.cols), (int16_t)(col_max + expand_col));
     // 检查 ROI 是否有效
     if(row_max <= row_min || col_max <= col_min)
     {
@@ -75,7 +69,7 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     // 形态学操作去噪
     cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
     cv::morphologyEx(mask, mask, cv::MORPH_OPEN, kernel, cv::Point(-1, -1), 1); // 去除噪点
-    // cv::morphologyEx(mask, mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1); // 运算连接断裂的色块 
+    cv::morphologyEx(mask, mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1); // 运算连接断裂的色块
     // 连通域分析
     std::vector<std::vector<cv::Point>> contours;
     std::vector<cv::Vec4i> hierarchy;
@@ -124,11 +118,11 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                 model_y = absolute_y;
                 model_control.block_x = (uint8_t)(absolute_x/2);
                 model_control.block_y = (uint8_t)(absolute_y/2);
-                model_control.turn_count = MODEL_STANDER_COUNT + abs(model_control.block_x - START_MIDDLE_COLUMN);
-                model_control.return_count = MODEL_STANDER_COUNT + abs(model_control.block_x - START_MIDDLE_COLUMN);
+                model_control.turn_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.5);
+                model_control.return_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.5);
                 printf("[SUCCESS] Red Block Found!\r\n");
-                // printf("\033[1;33m[DEBUG]\033[0m model coord: (%d, %d)\n", model_control.block_x, model_control.block_y);
-                // printf("\033[1;33m[DEBUG]\033[0m turn_count: %d, return_count: %d\n", model_control.turn_count, model_control.return_count);
+                printf("\033[1;33m[DEBUG]\033[0m model coord: (%d, %d)\n", model_control.block_y, model_control.block_x);
+                printf("\033[1;33m[DEBUG]\033[0m turn_count: %d, return_count: %d\n", model_control.turn_count, model_control.return_count);
             }
             if(red_block_area > max_area)
             {
@@ -149,15 +143,6 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         model_area = red_block_w * red_block_h;
         // printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
         stop.detect_RGB_red = true;
-    }
-    else
-    {
-        stop.detect_RGB_red = false;
-        model_area = 0.0f;
-        bottom_left_x = 0;
-        bottom_left_y = 0;
-        red_block_w = 0;
-        red_block_h = 0;
     }
 }
 
