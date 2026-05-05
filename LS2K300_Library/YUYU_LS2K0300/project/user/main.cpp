@@ -24,7 +24,7 @@ int main(int, char**)
                 gray_image = uvc_dev.get_gray_image_ptr(); // 获取灰度图像指针
                 if(NULL != rgb_image && NULL != gray_image) // 检查图像指针是否有效
                 {
-                    if(stop.misjudge_flag == false)
+                    if(stop.misjudge_flag == false && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false)
                     {
                         detect_red_block(100, 190, 100, 220);
                     }
@@ -34,7 +34,7 @@ int main(int, char**)
                         // if (model_area > DEAL_MODEL_AREA && !classifier.captureFrame())
                         //     continue;
                         // classifier.runInference();
-                        system_delay_ms(8); 
+                        system_delay_ms(16); 
                         /********模型识别调用********/
                         // 识别模型
                         detect_model();
@@ -56,8 +56,8 @@ int main(int, char**)
                         obtain_middle_line();
                         // ips200.displayimage_rgb565(rgb_image, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
                         // ips200.displayimage_gray(gray_image, COL, ROW); // 显示二值化图像
-                        display_image();
-                        ips200.displayimage_gray(image_buffer[0], COL, ROW);
+                        // display_image();
+                        // ips200.displayimage_gray(image_buffer[0], COL, ROW);
                     }
                 }
                 #if USE_TCP_SERVER != 0
@@ -161,7 +161,7 @@ void pit_callback(void)
         {
             static uint16_t misjudge_count = 0;
             misjudge_count++;
-            if(misjudge_count > 300) // 1.5s
+            if(misjudge_count > 200) // 1.0s
             {
                 stop.misjudge_flag = false;
                 misjudge_count = 0;

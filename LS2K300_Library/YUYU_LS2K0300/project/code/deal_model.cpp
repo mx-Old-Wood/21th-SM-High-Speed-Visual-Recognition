@@ -117,8 +117,8 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                 model_y = absolute_y;
                 model_control.block_x = (uint8_t)(absolute_x/2);
                 model_control.block_y = (uint8_t)(absolute_y/2);
-                model_control.turn_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.5);
-                model_control.return_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.5);
+                model_control.turn_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.2);
+                model_control.return_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.8);
                 printf("[SUCCESS] Red Block Found!\r\n");
                 printf("\033[1;33m[DEBUG]\033[0m model coord: (%d, %d)\n", model_control.block_y, model_control.block_x);
                 printf("\033[1;33m[DEBUG]\033[0m turn_count: %d, return_count: %d\n", model_control.turn_count, model_control.return_count);
@@ -157,11 +157,11 @@ void detect_model(void)
     // 模型识别
     static int16_t i = 0;
     i++;
-    if(i >= 3)
+    if(i >= 2)
     {
-        model_type = 1;
+        model_type = 3;
     }
-    if(i >= 5) // 假设0.03s识别完模型
+    if(i >= 4) // 假设0.03s识别完模型
     {
         classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
         i = 0;
