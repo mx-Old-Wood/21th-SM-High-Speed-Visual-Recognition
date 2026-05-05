@@ -20,10 +20,43 @@ bool system_self_lock = false;
 zf_driver_gpio  beep(BEEP_PATH, O_RDWR);
 // TFLite模型处理类对象
 TFLiteCameraClassifier classifier;
+// 模型ROI显示相关变量
+static constexpr uint8_t MODEL_ROI_HOLD_FRAMES = 10;
+static cv::Rect model_roi_display_rect;
+static bool model_roi_display_valid = false;
+static uint8_t model_roi_display_countdown = 0;
+static uint8_t prev_model_type_for_display = 0;
+static uint8_t prev_last_model_type_for_display = 0;
 
 static inline uint16_t swap_u16(uint16_t v)
 {
     return (uint16_t)((v << 8) | (v >> 8));
+}
+
+static void update_model_roi_display_state(void)
+{
+    // Latch the current ROI when a new recognition result is produced so the
+    // overlay behaves like a short-lived detection box instead of flickering.
+    bool new_model_output = ((model_type != 0) && (prev_model_type_for_display == 0))
+        || ((last_model_type != 0) && (prev_last_model_type_for_display == 0));
+
+    if(new_model_output && classifier.hasRoiRect())
+    {
+        model_roi_display_rect = classifier.getRoiRect();
+        model_roi_display_valid = true;
+        model_roi_display_countdown = MODEL_ROI_HOLD_FRAMES;
+    }
+    else if(model_roi_display_countdown > 0)
+    {
+        model_roi_display_countdown--;
+        if(model_roi_display_countdown == 0)
+        {
+            model_roi_display_valid = false;
+        }
+    }
+
+    prev_model_type_for_display = model_type;
+    prev_last_model_type_for_display = last_model_type;
 }
 
 static void draw_rect_rgb565(uint16_t* buf, int width, int height, int x, int y, int w, int h, uint16_t color)
@@ -165,14 +198,15 @@ void TCP_send_data(void)
 {
     if(1 == USE_TCP_SERVER)
     {
+        update_model_roi_display_state();
         // 图像数据格式转换：高低位字节交换(摄像头采集的RGB565数据高低位顺序与上位机解析要求不一致，必须交换后才能正常显示彩色图像)
         for(uint32_t i = 0; i < UVC_WIDTH * UVC_HEIGHT; i++)
         {
             ((uint16_t *)rgb_image_tcp[0])[i] = (((uint16_t *)rgb_image)[i] & 0xFF) <<8 | (((uint16_t *)rgb_image)[i] & 0xFF00) >>8;
         }
-        if(SHOW_MODEL_ROI && stop.detect_RGB_red && classifier.hasRoiRect())
+        if(SHOW_MODEL_ROI && model_roi_display_valid && model_roi_display_countdown > 0)
         {
-            const cv::Rect r = classifier.getRoiRect();
+            const cv::Rect r = model_roi_display_rect;
             draw_rect_rgb565((uint16_t*)rgb_image_tcp[0], UVC_WIDTH, UVC_HEIGHT, r.x, r.y, r.width, r.height, swap_u16(0xF800));
         }
         seekfree_assistant_camera_send();

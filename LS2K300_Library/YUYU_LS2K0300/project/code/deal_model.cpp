@@ -118,8 +118,8 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                 model_y = absolute_y;
                 model_control.block_x = (uint8_t)(absolute_x/2);
                 model_control.block_y = (uint8_t)(absolute_y/2);
-                model_control.turn_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.5);
-                model_control.return_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.5);
+                model_control.turn_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.15);
+                model_control.return_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.15);
                 printf("[SUCCESS] Red Block Found!\r\n");
                 printf("\033[1;33m[DEBUG]\033[0m model coord: (%d, %d)\n", model_control.block_y, model_control.block_x);
                 printf("\033[1;33m[DEBUG]\033[0m turn_count: %d, return_count: %d\n", model_control.turn_count, model_control.return_count);
@@ -233,8 +233,15 @@ void detect_model(void)
         model_finish_flag = true;
         printf("model output: %s; model type: %d\n", classifier.getPredictionLabel(), model_type);
     }
-    if(classifier.getFrameCount() % 10 == 0 || classifier.getFrameCount() % 10 == 5)
+    else if (i > 3 && model_finish_flag == false)
     {
+        model_type = 0;
+        model_finish_flag = true;
+        printf("model output failed; model type: %d\n", model_type);
+    }
+    if(model_finish_flag == true)
+    {
+        i = 0;
         classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
         memset(model_output, -1, sizeof(model_output));
         model_finish_flag = false;
