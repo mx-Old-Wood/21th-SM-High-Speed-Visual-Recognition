@@ -25,7 +25,7 @@
 #define  RAMP_JUDGE_END_ROW         (40)                                    // 判断坡道的结束行
 #define  RAMP_JUDGE_WIDTH           (10)                                    // (赛道宽度 - 直道宽度)的阈值
 #define  RAMP_JUDGE_TIMES           ((RAMP_JUDGE_START_ROW - RAMP_JUDGE_END_ROW)/3)     // 判断坡道的次数
-#define  RAMP_STANDER_WIDTH         (40)                                    // 单边边线的标准阈值
+#define  RAMP_STANDER_WIDTH         (42)                                    // 单边边线的标准阈值
 #define  RAMP_DIFFER_ROW            (85)                                    // 坡道计算误差行
 #define  RAMP_DISTANCE              (12000)                                 // 计算退出坡道的距离 1.2m
 /****************************** island ******************************/
