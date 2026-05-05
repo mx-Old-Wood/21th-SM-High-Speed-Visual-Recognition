@@ -24,7 +24,7 @@ int main(int, char**)
                 gray_image = uvc_dev.get_gray_image_ptr(); // 获取灰度图像指针
                 if(NULL != rgb_image && NULL != gray_image) // 检查图像指针是否有效
                 {
-                    if(stop.misjudge_flag == false)
+                    if(stop.misjudge_flag == false && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false)
                     {
                         detect_red_block(100, 190, 100, 220);
                     }
@@ -166,7 +166,7 @@ void pit_callback(void)
         {
             static uint16_t misjudge_count = 0;
             misjudge_count++;
-            if(misjudge_count > 300) // 1.5s
+            if(misjudge_count > 200) // 1.0s
             {
                 stop.misjudge_flag = false;
                 misjudge_count = 0;
