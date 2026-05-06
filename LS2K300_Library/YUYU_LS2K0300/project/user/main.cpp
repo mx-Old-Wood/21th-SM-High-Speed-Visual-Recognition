@@ -61,8 +61,8 @@ int main(int, char**)
                         obtain_middle_line();
                         // ips200.displayimage_rgb565(rgb_image, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
                         // ips200.displayimage_gray(gray_image, COL, ROW); // 显示二值化图像
-                        display_image();
-                        ips200.displayimage_gray(image_buffer[0], COL, ROW);
+                        // display_image();
+                        // ips200.displayimage_gray(image_buffer[0], COL, ROW);
                     }
                 }
                 #if USE_TCP_SERVER != 0

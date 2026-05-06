@@ -246,14 +246,14 @@ void speed_calculate_dir(void)
             float right_pulse = set_speed * DIFFER_SPEED;
             if(last_model_type == 1) // 右转
             {
-                float offset_speed = (constant_speed * 0.15) + abs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5; // 转向补偿速度
+                float offset_speed = (constant_speed * 0.2) + abs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5; // 转向补偿速度
                 offset_speed = limit_value(offset_speed, (MAX_FACTOR * constant_speed), (MIN_FACTOR * constant_speed));
                 left_speed.set = left_pulse + offset_speed;
                 right_speed.set = right_pulse - offset_speed;
             }
             else if(last_model_type == 2) // 左转
             {
-                float offset_speed = (constant_speed * 0.15) + abs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5; // 转向补偿速度
+                float offset_speed = (constant_speed * 0.2) + abs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5; // 转向补偿速度
                 offset_speed = limit_value(offset_speed, (MAX_FACTOR * constant_speed), (MIN_FACTOR * constant_speed));
                 left_speed.set = left_pulse - offset_speed;
                 right_speed.set = right_pulse + offset_speed;

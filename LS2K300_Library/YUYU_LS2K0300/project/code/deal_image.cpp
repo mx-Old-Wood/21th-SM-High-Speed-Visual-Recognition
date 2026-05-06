@@ -1465,9 +1465,9 @@ void search_left_island(void)
         }
         if(judge_island.out_island_flag == true
             && ((verge.left_first_point.flag == 0 && verge.right_first_point.flag == 1 && white_point_flag == true
-            && verge.right[verge.right_inflection.row].column > (LEFT_BOUNDARY_COLUMN + 8) && fabsf(gyro_element.island) > 2450.0f) // 2500.0f
-            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2600.0f)
-            || fabsf(gyro_element.island) > 2850.0f) // 2650.0f
+            && verge.right[verge.right_inflection.row].column > (LEFT_BOUNDARY_COLUMN + 8) && fabsf(gyro_element.island) > 2400.0f) // 2500.0f
+            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2550.0f)
+            || fabsf(gyro_element.island) > 2800.0f) // 2650.0f
             ) // || fabsf(gyro_element.island) > 2950.0f
         {
             judge_island.out_island_flag = false;
@@ -1934,9 +1934,9 @@ void search_right_island(void)
         }
         if(judge_island.out_island_flag == true
             && ((verge.left_first_point.flag == 1 && verge.right_first_point.flag == 0 && white_point_flag == true
-            && verge.left[verge.left_inflection.row].column < (RIGHT_BOUNDARY_COLUMN - 8) && fabsf(gyro_element.island) > 2450.0f) // 2500.0f
-            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2600.0f)
-            || fabsf(gyro_element.island) > 2850.0f) // 2650.0f
+            && verge.left[verge.left_inflection.row].column < (RIGHT_BOUNDARY_COLUMN - 8) && fabsf(gyro_element.island) > 2400.0f) // 2500.0f
+            || (judge_island.last_out_island_flag == true && fabsf(gyro_element.island) > 2550.0f)
+            || fabsf(gyro_element.island) > 2800.0f) // 2650.0f
             ) // || fabsf(gyro_element.island) > 2950.0f)
         {
             judge_island.out_island_flag = false;
@@ -2066,7 +2066,7 @@ void judge_element(void)
             && judge_island.left_island_type == 0 && judge_island.right_island_type == 0
             )
         {
-            search_zebra_line(); // 搜索斑马线
+            // search_zebra_line(); // 搜索斑马线
         }
         if(judge_zebra_line.flag != 2
             && judge_ramp.flag == false

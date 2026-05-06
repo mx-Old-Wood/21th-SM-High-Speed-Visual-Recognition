@@ -5,7 +5,7 @@
 
 /****************************** model ******************************/
 #define  MIN_AREA              (50.0) // 最小色块面积 70cm 50.0
-#define  MAX_AREA              (625.0) // 最大色块面积 30cm 625.0
+#define  MAX_AREA              (1800.0) // 最大色块面积 30cm 625.0
 #define  NEAR_DISTANCE         (140) // 距离较近的物体 40cm
 #define  DEAL_MODEL_AREA       (225.0) // 模型识别最小面积阈值 45cm 225.0
 #define  MAX_MODEL_AREA        (600.0) // 模型识别最大面积阈值 30cm 600.0
