@@ -31,7 +31,7 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         return;
     }
     cv::Mat rgb565_img(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, rgb_image);
-    cv::Mat bgr_img;
+    static cv::Mat bgr_img;
     cv::cvtColor(rgb565_img, bgr_img, cv::COLOR_BGR5652BGR);
     if(bgr_img.empty())
     {
@@ -57,21 +57,24 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     // 提取ROI
     cv::Rect roi_rect(cv::Rect(col_min, row_min, (col_max - col_min), (row_max - row_min)));
     cv::Mat roi = bgr_img(roi_rect);
-    // 转换到HSV空间
-    cv::Mat hsv;
+    static cv::Mat hsv;
     cv::cvtColor(roi, hsv, cv::COLOR_BGR2HSV);
-    // 定义红色的两个HSV范围
-    cv::Mat mask1, mask2, mask;
-    cv::inRange(hsv, cv::Scalar(0, 80, 60), cv::Scalar(15, 255, 255), mask1); // 低红
-    cv::inRange(hsv, cv::Scalar(165, 80, 60), cv::Scalar(180, 255, 255), mask2); // 高红
-    mask = mask1 | mask2; // 合并掩码
-    // 形态学操作去噪
-    cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
+    static cv::Mat mask1, mask2, mask;
+    cv::inRange(hsv, cv::Scalar(0, 80, 60), cv::Scalar(15, 255, 255), mask1);
+    cv::inRange(hsv, cv::Scalar(165, 80, 60), cv::Scalar(180, 255, 255), mask2);
+    mask = mask1 | mask2;
+    static cv::Mat kernel;
+    if(kernel.empty())
+    {
+        kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
+    }
     cv::morphologyEx(mask, mask, cv::MORPH_OPEN, kernel, cv::Point(-1, -1), 1); // 去除噪点
     cv::morphologyEx(mask, mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1); // 运算连接断裂的色块
     // 连通域分析
-    std::vector<std::vector<cv::Point>> contours;
-    std::vector<cv::Vec4i> hierarchy;
+    static std::vector<std::vector<cv::Point>> contours;
+    static std::vector<cv::Vec4i> hierarchy;
+    contours.clear();
+    hierarchy.clear();
     cv::findContours(mask, contours, hierarchy, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE); // 只检测最外层轮廓
     // 搜寻色块
     double max_area = 0;

@@ -523,18 +523,22 @@ void calculate_far_differ(uint8_t far_angle_line)
         angle_line.differ_far = START_MIDDLE_COLUMN - center.middle[RAMP_DIFFER_ROW].column;
         angle_line.differ_far = limit_value(angle_line.differ_far, RAMP_MAX_DIFFER, -RAMP_MAX_DIFFER);
     }
-    if(judge_roadblock.left_roadblock_flag == true) // 左避障
-    {
-        float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)((set_speed - 80)/20);
-        roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
-        angle_line.differ_far = -roadblock_max_differ;
-    }
-    else if(judge_roadblock.right_roadblock_flag == true) // 右避障
-    {
-        float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)((set_speed - 80)/20);
-        roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
-        angle_line.differ_far = roadblock_max_differ;
-    }
+    // if(judge_roadblock.left_roadblock_flag == true) // 左避障
+    // {
+    //     // float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)((set_speed - 80)/20);
+    //     // roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
+    //     // angle_line.differ_far = -roadblock_max_differ;
+    //     angle_line.differ_far = ((START_MIDDLE_COLUMN + 10) - center.middle[(judge_roadblock.left_line + 3)].column);
+    //     angle_line.differ_far = limit_value(angle_line.differ_far, ROADBLOCK_MAX_DIFFER, -ROADBLOCK_MAX_DIFFER);
+    // }
+    // else if(judge_roadblock.right_roadblock_flag == true) // 右避障
+    // {
+    //     angle_line.differ_far = ((START_MIDDLE_COLUMN - 10) - center.middle[(judge_roadblock.right_line + 3)].column);
+    //     angle_line.differ_far = limit_value(angle_line.differ_far, ROADBLOCK_MAX_DIFFER, -ROADBLOCK_MAX_DIFFER);
+    //     // float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)((set_speed - 80)/20);
+    //     // roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
+    //     // angle_line.differ_far = roadblock_max_differ;
+    // }
     else
     {
         int16_t i = 0;

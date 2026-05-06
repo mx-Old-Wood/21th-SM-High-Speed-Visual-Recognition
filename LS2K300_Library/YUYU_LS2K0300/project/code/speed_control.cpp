@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 100; // 80 100 120 140 160
+int16_t set_speed = 80; // 80 100 120 140 160
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -571,6 +571,31 @@ float lowpass_filter(low_pass_filter* flt, float input, float alpha)
  */
 int16_t speed_decision(void)
 {
+    static float speed_differ = 0.0f;
+    speed_differ = 0.2f * fabs(angle_line.differ_decision) + 0.8f * speed_differ;
+    float differ = speed_differ;
+    float radio = (differ - SPEED_DEAD_ZONE) / (float)(FAR_DIFFER_MAX - SPEED_DEAD_ZONE);
+    radio = limit_value(radio, 1.0f, 0.0f);  // 限制 [0, 1]
+    float curve = radio * radio;
+    float desire_speed;
+    if(judge_ramp.flag == true)
+    {
+        desire_speed = (float)(constant_speed * (1 -  RAMP_DECREASE_SPEED));
+    }
+    else if(judge_island.left_island_type || judge_island.right_island_type)
+    {
+        desire_speed = (float)(decision.max_speed - (decision.max_speed - constant_speed) * radio);
+    }
+    else
+    {
+        desire_speed = (float)(decision.max_speed - (decision.max_speed - decision.min_speed) * curve);
+    }
+    // 平滑速度变化
+    int16_t differ_speed = (int16_t)(desire_speed - decision.last_speed);
+    differ_speed = limit_value(differ_speed, INCREASE_MAX_SPEED, -DECREASE_MAX_SPEED);
+    decision.target_speed = decision.last_speed + differ_speed;
+    decision.last_speed = decision.target_speed;
+    return decision.target_speed;
     // float radio = fabs(angle_line.differ_decision/(FAR_DIFFER_MAX));
     // if(radio > 1.0f || judge_ramp.flag == true)
     // {
@@ -578,50 +603,5 @@ int16_t speed_decision(void)
     // }
     // decision.target_speed = (int16_t)(decision.max_speed - (decision.max_speed - decision.min_speed) * radio);
     // return decision.target_speed;
-    float desire_speed;
-    float differ = fabs(angle_line.differ_decision);
-    if(differ < SPEED_DEAD_ZONE && verge.left_last_point.row <= (WANT_END_ROW + 10) && verge.right_last_point.row <= (WANT_END_ROW + 10)
-        && verge.left_last_point.column > (START_MIDDLE_COLUMN - 40) && verge.right_last_point.column < (START_MIDDLE_COLUMN + 40))
-    {
-        // 直道全速运行
-        float radio = differ / SPEED_DEAD_ZONE;
-        radio = limit_value(radio, 1.0f, 0.0f);
-        float curve = sqrtf(radio);
-        desire_speed = (float)(decision.max_speed - (decision.max_speed - constant_speed) * curve);
-    }
-    else if(judge_ramp.flag == true)
-    {
-        // 坡道减速
-        desire_speed = (float)(constant_speed - constant_speed * RAMP_DECREASE_SPEED);
-    }
-    else if(judge_island.left_island_type || judge_island.right_island_type)
-    {
-        // 环岛一次函数减速
-        float radio = (differ - SPEED_DEAD_ZONE)/(float)(FAR_DIFFER_MAX - SPEED_DEAD_ZONE);
-        radio = limit_value(radio, 1.0f, 0.0f); // 限制最大比例，防止速度过低或负值
-        desire_speed = (float)(decision.max_speed - (decision.max_speed - constant_speed) * radio);
-    }
-    else
-    {
-        // 弯道反二次曲线减速
-        float radio = (differ - SPEED_DEAD_ZONE) /(float)(FAR_DIFFER_MAX - SPEED_DEAD_ZONE);
-        radio = limit_value(radio, 1.0f, 0.0f); // 限制最大比例，防止速度过低或负值
-        float curve = sqrtf(radio);
-        desire_speed = (float)(decision.max_speed - (decision.max_speed - decision.min_speed) * curve);
-    }
-    // 平滑速度变化
-    int16_t differ_speed = (int16_t)(desire_speed - decision.last_speed);
-    if(differ_speed > INCREASE_MAX_SPEED)
-    {
-        differ_speed = INCREASE_MAX_SPEED;
-    }
-    else if(differ_speed < -DECREASE_MAX_SPEED)
-    {
-        differ_speed = -DECREASE_MAX_SPEED;
-    }
-    decision.target_speed = decision.last_speed + differ_speed;
-    decision.target_speed = SPEED_DECISION_FILTER * decision.target_speed + (1.0f - SPEED_DECISION_FILTER) * decision.last_speed;
-    decision.last_speed = decision.target_speed;
-    return decision.target_speed;
 }
 /****************************** speed decision ******************************/
