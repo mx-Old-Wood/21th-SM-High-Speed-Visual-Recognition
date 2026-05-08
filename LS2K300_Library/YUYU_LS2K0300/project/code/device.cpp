@@ -92,6 +92,90 @@ static void draw_rect_rgb565(uint16_t* buf, int width, int height, int x, int y,
     }
 }
 
+static void draw_hline_rgb565(uint16_t* buf, int width, int height, int y, int x0, int x1, uint16_t color)
+{
+    if(buf == nullptr || width <= 0 || height <= 0 || y < 0 || y >= height)
+    {
+        return;
+    }
+
+    if(x0 > x1)
+    {
+        int temp = x0;
+        x0 = x1;
+        x1 = temp;
+    }
+    if(x0 < 0) x0 = 0;
+    if(x1 >= width) x1 = width - 1;
+    if(x0 > x1)
+    {
+        return;
+    }
+
+    for(int xx = x0; xx <= x1; xx++)
+    {
+        buf[y * width + xx] = color;
+    }
+}
+
+static void draw_vline_rgb565(uint16_t* buf, int width, int height, int x, int y0, int y1, uint16_t color)
+{
+    if(buf == nullptr || width <= 0 || height <= 0 || x < 0 || x >= width)
+    {
+        return;
+    }
+
+    if(y0 > y1)
+    {
+        int temp = y0;
+        y0 = y1;
+        y1 = temp;
+    }
+    if(y0 < 0) y0 = 0;
+    if(y1 >= height) y1 = height - 1;
+    if(y0 > y1)
+    {
+        return;
+    }
+
+    for(int yy = y0; yy <= y1; yy++)
+    {
+        buf[yy * width + x] = color;
+    }
+}
+
+static void draw_red_block_range_overlay(uint16_t* buf)
+{
+    if(buf == nullptr || !red_block_debug_overlay.valid)
+    {
+        return;
+    }
+
+    draw_rect_rgb565(
+        buf,
+        UVC_WIDTH,
+        UVC_HEIGHT,
+        red_block_debug_overlay.col_min,
+        red_block_debug_overlay.row_min,
+        red_block_debug_overlay.col_max - red_block_debug_overlay.col_min,
+        red_block_debug_overlay.row_max - red_block_debug_overlay.row_min,
+        swap_u16(0x07E0));
+
+    for(int16_t row = red_block_debug_overlay.row_min; row < red_block_debug_overlay.row_max; row++)
+    {
+        if(red_block_debug_overlay.line_valid[row] == 0)
+        {
+            continue;
+        }
+
+        const int16_t left = red_block_debug_overlay.left_bound[row];
+        const int16_t right = red_block_debug_overlay.right_bound[row];
+        draw_hline_rgb565(buf, UVC_WIDTH, UVC_HEIGHT, row, left, right, swap_u16(0x07FF));
+        draw_vline_rgb565(buf, UVC_WIDTH, UVC_HEIGHT, left, row - 1, row + 1, swap_u16(0xFFE0));
+        draw_vline_rgb565(buf, UVC_WIDTH, UVC_HEIGHT, right, row - 1, row + 1, swap_u16(0xFFE0));
+    }
+}
+
 /****************************** TCP ******************************/
 /**
  * @brief TCP发送数据
@@ -208,6 +292,10 @@ void TCP_send_data(void)
         {
             const cv::Rect r = model_roi_display_rect;
             draw_rect_rgb565((uint16_t*)rgb_image_tcp[0], UVC_WIDTH, UVC_HEIGHT, r.x, r.y, r.width, r.height, swap_u16(0xF800));
+        }
+        if(SHOW_RED_BLOCK_RANGE)
+        {
+            draw_red_block_range_overlay((uint16_t*)rgb_image_tcp[0]);
         }
         seekfree_assistant_camera_send();
     }

@@ -26,7 +26,7 @@ int main(int, char**)
                 {
                     if(stop.misjudge_flag == false && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false)
                     {
-                        detect_red_block(100, 190, 100, 220);
+                        detect_red_block(100, 190, 0, 320);
                     }
                     if(stop.detect_RGB_red == true)
                     {

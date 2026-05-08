@@ -45,6 +45,18 @@ extern uint8_t model_y; // 模型中心y坐标
 extern uint8_t model_coord_flag; // 模型坐标标志位
 extern float red_block_area; // 红色色块面积
 extern float model_area; // 模型面积
+struct RedBlockDebugOverlay
+{
+    bool valid;
+    int16_t row_min;
+    int16_t row_max;
+    int16_t col_min;
+    int16_t col_max;
+    int16_t left_bound[UVC_HEIGHT];
+    int16_t right_bound[UVC_HEIGHT];
+    uint8_t line_valid[UVC_HEIGHT];
+};
+extern RedBlockDebugOverlay red_block_debug_overlay;
 struct MajorityVoteFilter // 多数投票滤波器结构体
 {
     int16_t window_size;    // 滑动窗口大小

@@ -11,6 +11,22 @@ float model_area = 0.0f; // 模型面积
 int16_t bottom_left_x = 0, bottom_left_y = 0, red_block_w = 0, red_block_h = 0;
 int8_t model_output[5] = {-1, -1, -1, -1, -1}; // 模型输出缓冲区（根据实际模型输出调整）
 const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与train.py提示顺序一致
+RedBlockDebugOverlay red_block_debug_overlay = {};
+
+static void clear_red_block_debug_overlay(void)
+{
+    red_block_debug_overlay.valid = false;
+    red_block_debug_overlay.row_min = 0;
+    red_block_debug_overlay.row_max = 0;
+    red_block_debug_overlay.col_min = 0;
+    red_block_debug_overlay.col_max = 0;
+    for(int16_t row = 0; row < UVC_HEIGHT; row++)
+    {
+        red_block_debug_overlay.left_bound[row] = -1;
+        red_block_debug_overlay.right_bound[row] = -1;
+        red_block_debug_overlay.line_valid[row] = 0;
+    }
+}
 
 /****************************** model ******************************/
 /**
@@ -28,95 +44,145 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     bool find_block = false;
     if(rgb_image == NULL)
     {
+        clear_red_block_debug_overlay();
         stop.detect_RGB_red = false;
         return;
     }
     cv::Mat rgb565_img(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, rgb_image);
-    cv::Mat bgr_img;
+    static cv::Mat bgr_img;
     cv::cvtColor(rgb565_img, bgr_img, cv::COLOR_BGR5652BGR);
     if(bgr_img.empty())
     {
+        clear_red_block_debug_overlay();
         stop.detect_RGB_red = false;
         return;
     }
-    // 边界处理（确保min<max且在图像范围内）
+    // 边界处理
     int16_t row_min = std::min(min_row, max_row);
     int16_t row_max = std::max(min_row, max_row);
     int16_t col_min = std::min(min_col, max_col);
     int16_t col_max = std::max(min_col, max_col);
-    // 边界裁剪到图像范围内
     row_min = std::max(static_cast<int16_t>(0), row_min);
     row_max = std::min(static_cast<int16_t>(bgr_img.rows), row_max);
     col_min = std::max(static_cast<int16_t>(0), col_min);
     col_max = std::min(static_cast<int16_t>(bgr_img.cols), col_max);
-    // 检查 ROI 是否有效
     if(row_max <= row_min || col_max <= col_min)
     {
+        clear_red_block_debug_overlay();
         stop.detect_RGB_red = false;
         return;
     }
-    // 提取ROI
-    cv::Rect roi_rect(cv::Rect(col_min, row_min, (col_max - col_min), (row_max - row_min)));
+    clear_red_block_debug_overlay();
+    red_block_debug_overlay.valid = true;
+    red_block_debug_overlay.row_min = row_min;
+    red_block_debug_overlay.row_max = row_max;
+    red_block_debug_overlay.col_min = col_min;
+    red_block_debug_overlay.col_max = col_max;
+    // 提取矩形框 ROI
+    cv::Rect roi_rect(col_min, row_min, (col_max - col_min), (row_max - row_min));
     cv::Mat roi = bgr_img(roi_rect);
-    // 转换到HSV空间
-    cv::Mat hsv;
+    static cv::Mat hsv;
     cv::cvtColor(roi, hsv, cv::COLOR_BGR2HSV);
-    // 定义红色的两个HSV范围
-    cv::Mat mask1, mask2, mask;
-    cv::inRange(hsv, cv::Scalar(0, 80, 60), cv::Scalar(15, 255, 255), mask1); // 低红
-    cv::inRange(hsv, cv::Scalar(165, 80, 60), cv::Scalar(180, 255, 255), mask2); // 高红
-    mask = mask1 | mask2; // 合并掩码
-    // 形态学操作去噪
-    cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
-    cv::morphologyEx(mask, mask, cv::MORPH_OPEN, kernel, cv::Point(-1, -1), 1); // 去除噪点
-    cv::morphologyEx(mask, mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1); // 运算连接断裂的色块
+    // 红色 HSV 检测
+    static cv::Mat mask1, mask2, red_mask;
+    cv::inRange(hsv, cv::Scalar(0, 80, 60), cv::Scalar(15, 255, 255), mask1);
+    cv::inRange(hsv, cv::Scalar(165, 80, 60), cv::Scalar(180, 255, 255), mask2);
+    red_mask = mask1 | mask2;
+    // 用左右边界生成 mask, 裁剪到赛道内
+    static cv::Mat boundary_mask(red_mask.rows, red_mask.cols, CV_8UC1, cv::Scalar(0));
+    boundary_mask.setTo(cv::Scalar(0));  // 全黑
+    for(int16_t r = row_min; r < row_max; r++)
+    {
+        const int16_t local_r = r - row_min;  // 相对于 roi 的行索引
+        const int16_t verge_row = r / 2;      // 边线数据来自半分辨率灰度图
+        if(verge_row < 0 || verge_row >= ROW)
+        {
+            continue;
+        }
+
+        const bool left_valid = (verge.left[verge_row].flag == 1);
+        const bool right_valid = (verge.right[verge_row].flag == 1);
+        if(!left_valid && !right_valid)
+        {
+            continue;
+        }
+
+        int16_t left_bound = 0;
+        int16_t right_bound = 0;
+        if(left_valid && right_valid)
+        {
+            left_bound = static_cast<int16_t>(verge.left[verge_row].column * 2 + 3);
+            right_bound = static_cast<int16_t>(verge.right[verge_row].column * 2 - 3);
+        }
+        else if(left_valid)
+        {
+            left_bound = static_cast<int16_t>(verge.left[verge_row].column * 2 + 10);
+            right_bound = static_cast<int16_t>(RIGHT_BOUNDARY_COLUMN * 2 - 3);
+        }
+        else if(right_valid)
+        {
+            left_bound = static_cast<int16_t>(LEFT_BOUNDARY_COLUMN * 2 + 3);
+            right_bound = static_cast<int16_t>(verge.right[verge_row].column * 2 - 10);
+        }
+        else
+        {
+            continue;
+        }
+
+        // 与全分辨率 ROI 取交集
+        left_bound = std::max(left_bound, col_min);
+        right_bound = std::min(right_bound, col_max);
+        if(left_bound < right_bound)
+        {
+            const int16_t local_left = left_bound - col_min;
+            const int16_t local_right = right_bound - col_min;
+            boundary_mask.row(local_r).colRange(local_left, local_right).setTo(cv::Scalar(255));
+            red_block_debug_overlay.left_bound[r] = left_bound;
+            red_block_debug_overlay.right_bound[r] = right_bound - 1;
+            red_block_debug_overlay.line_valid[r] = 1;
+        }
+    }
+    // 红色 mask AND 边界 mask = 只保留赛道内的红色区域
+    static cv::Mat final_mask;
+    cv::bitwise_and(red_mask, boundary_mask, final_mask);
+    // 形态学操作
+    static cv::Mat kernel;
+    if(kernel.empty())
+    {
+        kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
+    }
+    cv::morphologyEx(final_mask, final_mask, cv::MORPH_OPEN, kernel, cv::Point(-1, -1), 1);
+    cv::morphologyEx(final_mask, final_mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1);
     // 连通域分析
-    std::vector<std::vector<cv::Point>> contours;
-    std::vector<cv::Vec4i> hierarchy;
-    cv::findContours(mask, contours, hierarchy, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE); // 只检测最外层轮廓
-    // 搜寻色块
+    static std::vector<std::vector<cv::Point>> contours;
+    static std::vector<cv::Vec4i> hierarchy;
+    contours.clear();
+    hierarchy.clear();
+    cv::findContours(final_mask, contours, hierarchy, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
     double max_area = 0;
     cv::Rect best_rect;
     for(size_t i = 0; i < contours.size(); ++i)
     {
         red_block_area = cv::contourArea(contours[i]);
-        // printf("area: %.2f\n", red_block_area);
         if(red_block_area < MIN_AREA) continue;
-        // 计算中心坐标
+        // printf("area: %.2f\n", red_block_area);
         cv::Moments m = cv::moments(contours[i]);
         if(m.m00 == 0) continue;
-        double cx = m.m10 / m.m00; // 相对于 ROI 左上角的 x 坐标
-        // 中心位置判断
-        bool box_center = (cx >= (col_max - col_min) * CENTER_TOLERANCE) && (cx <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
-        // 面积判定
-        bool box_enough = red_block_area > MIN_AREA && red_block_area < MAX_AREA; // 排除红色避障干扰
-        // 计算绝对中心坐标（相对于整个图像）
-        double absolute_x = cx + col_min;
-        // 计算色块的垂直位置（相对于整个图像）
+        double cx = m.m10 / m.m00 + col_min;  // 绝对 x
         cv::Rect current_rect = cv::boundingRect(contours[i]);
         double absolute_y = current_rect.y + row_min + current_rect.height / 2;
-        // 距离判断
-        bool near_object = (absolute_y > NEAR_DISTANCE); // 距离较近的物体
-        // 位置判断：根据距离调整位置限制
-        bool center_region;
-        if(near_object)
-        {
-            center_region = (absolute_x >= 110) && (absolute_x <= 210); // 中间100列
-        }
-        else
-        {
-            center_region = (absolute_x >= 130) && (absolute_x <= 190); // 更中心的80列
-        }
-        // printf("box_center: %d, box_enough: %d, center_region: %d, absolute_x: %.1f, absolute_y: %.1f\n", box_center, box_enough, center_region, absolute_x, absolute_y);
-        if(box_center && box_enough && center_region)
+        bool box_center = ((cx - col_min) >= (col_max - col_min) * CENTER_TOLERANCE) 
+                       && ((cx - col_min) <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
+        bool box_enough = red_block_area > MIN_AREA && red_block_area < MAX_AREA;
+        if(box_center && box_enough)
         {
             find_block = true;
             if(model_coord_flag == 0)
             {
                 model_coord_flag = 1;
-                model_x = absolute_x;
+                model_x = cx;
                 model_y = absolute_y;
-                model_control.block_x = (uint8_t)(absolute_x/2);
+                model_control.block_x = (uint8_t)(cx/2);
                 model_control.block_y = (uint8_t)(absolute_y/2);
                 model_control.turn_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.2);
                 model_control.return_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.8);
@@ -129,19 +195,15 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                 max_area = red_block_area;
                 best_rect = current_rect;
             }
-            // printf("[SUCCESS] Red Block Found! Center:(%.1f, %.1f), Y:%.1f, Area: %.2f, Near:%d\n", absolute_x, cx, absolute_y, red_block_area, near_object);
         }
     }
-    // 更新状态
     if(find_block)
     {
-        // 计算红色块左下角坐标
         bottom_left_x = best_rect.x + col_min;
         bottom_left_y = best_rect.y + row_min + best_rect.height;
         red_block_w = best_rect.width;
         red_block_h = best_rect.height;
         model_area = red_block_w * red_block_h;
-        // printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
         stop.detect_RGB_red = true;
     }
 }

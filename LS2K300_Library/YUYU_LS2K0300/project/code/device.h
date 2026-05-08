@@ -6,6 +6,7 @@
 /****************************** TCP网络配置 ******************************/
 #define  USE_TCP_SERVER      (1)              // 0：不开启TCP 1：TCP传输RGB彩色图像 2：TCP传输灰度图像 3：TCP传输赛道图像 4：示波器示数
 #define  SHOW_MODEL_ROI      (1)              // 0：不显示模型识别ROI 1：显示模型识别ROI 仅在彩色图像传输模式下有效
+#define  SHOW_RED_BLOCK_RANGE (1)             // 0：不显示红块检测有效范围 1：在彩色图像上叠加 ROI 与赛道交集
 // #define  SERVER_IP           "192.168.43.7"   // TCP服务端的IP地址
 // #define  SERVER_IP           "192.168.43.26"   // TCP服务端的IP地址
 #define  SERVER_IP           "10.244.35.180"   // TCP服务端的IP地址
