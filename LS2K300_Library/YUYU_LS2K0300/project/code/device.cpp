@@ -92,55 +92,50 @@ static void draw_rect_rgb565(uint16_t* buf, int width, int height, int x, int y,
     }
 }
 
-static void draw_hline_rgb565(uint16_t* buf, int width, int height, int y, int x0, int x1, uint16_t color)
+static void draw_pixel_rgb565(uint16_t* buf, int width, int height, int x, int y, uint16_t color)
 {
-    if(buf == nullptr || width <= 0 || height <= 0 || y < 0 || y >= height)
+    if(buf == nullptr || width <= 0 || height <= 0)
     {
         return;
     }
-
-    if(x0 > x1)
-    {
-        int temp = x0;
-        x0 = x1;
-        x1 = temp;
-    }
-    if(x0 < 0) x0 = 0;
-    if(x1 >= width) x1 = width - 1;
-    if(x0 > x1)
+    if(x < 0 || x >= width || y < 0 || y >= height)
     {
         return;
     }
-
-    for(int xx = x0; xx <= x1; xx++)
-    {
-        buf[y * width + xx] = color;
-    }
+    buf[y * width + x] = color;
 }
 
-static void draw_vline_rgb565(uint16_t* buf, int width, int height, int x, int y0, int y1, uint16_t color)
+static void draw_line_rgb565(uint16_t* buf, int width, int height, int x0, int y0, int x1, int y1, uint16_t color)
 {
-    if(buf == nullptr || width <= 0 || height <= 0 || x < 0 || x >= width)
+    if(buf == nullptr || width <= 0 || height <= 0)
     {
         return;
     }
 
-    if(y0 > y1)
-    {
-        int temp = y0;
-        y0 = y1;
-        y1 = temp;
-    }
-    if(y0 < 0) y0 = 0;
-    if(y1 >= height) y1 = height - 1;
-    if(y0 > y1)
-    {
-        return;
-    }
+    int dx = abs(x1 - x0);
+    int sx = x0 < x1 ? 1 : -1;
+    int dy = -abs(y1 - y0);
+    int sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
 
-    for(int yy = y0; yy <= y1; yy++)
+    while(true)
     {
-        buf[yy * width + x] = color;
+        draw_pixel_rgb565(buf, width, height, x0, y0, color);
+        if(x0 == x1 && y0 == y1)
+        {
+            break;
+        }
+        int e2 = 2 * err;
+        if(e2 >= dy)
+        {
+            err += dy;
+            x0 += sx;
+        }
+        if(e2 <= dx)
+        {
+            err += dx;
+            y0 += sy;
+        }
     }
 }
 
@@ -161,6 +156,9 @@ static void draw_red_block_range_overlay(uint16_t* buf)
         red_block_debug_overlay.row_max - red_block_debug_overlay.row_min,
         swap_u16(0x07E0));
 
+    int16_t prev_left = -1;
+    int16_t prev_right = -1;
+    int16_t prev_row = -1;
     for(int16_t row = red_block_debug_overlay.row_min; row < red_block_debug_overlay.row_max; row++)
     {
         if(red_block_debug_overlay.line_valid[row] == 0)
@@ -170,9 +168,16 @@ static void draw_red_block_range_overlay(uint16_t* buf)
 
         const int16_t left = red_block_debug_overlay.left_bound[row];
         const int16_t right = red_block_debug_overlay.right_bound[row];
-        draw_hline_rgb565(buf, UVC_WIDTH, UVC_HEIGHT, row, left, right, swap_u16(0x07FF));
-        draw_vline_rgb565(buf, UVC_WIDTH, UVC_HEIGHT, left, row - 1, row + 1, swap_u16(0xFFE0));
-        draw_vline_rgb565(buf, UVC_WIDTH, UVC_HEIGHT, right, row - 1, row + 1, swap_u16(0xFFE0));
+        draw_pixel_rgb565(buf, UVC_WIDTH, UVC_HEIGHT, left, row, swap_u16(0x07FF));
+        draw_pixel_rgb565(buf, UVC_WIDTH, UVC_HEIGHT, right, row, swap_u16(0x07FF));
+        if(prev_row >= 0)
+        {
+            draw_line_rgb565(buf, UVC_WIDTH, UVC_HEIGHT, prev_left, prev_row, left, row, swap_u16(0x07FF));
+            draw_line_rgb565(buf, UVC_WIDTH, UVC_HEIGHT, prev_right, prev_row, right, row, swap_u16(0x07FF));
+        }
+        prev_left = left;
+        prev_right = right;
+        prev_row = row;
     }
 }
 
