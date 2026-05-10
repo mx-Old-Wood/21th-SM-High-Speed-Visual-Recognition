@@ -178,7 +178,7 @@ void speed_calculate_dir(void)
             set_speed = speed_decision(); // 速度决策
         #endif
         // 色块识别后的转向控制
-        if(stop.detect_RGB_red == true)
+        if(stop.detect_RGB_red == true && model_control.turn_flag == false && model_control.return_flag == false)
         {
             float left_pulse = set_speed * MODEL_SPEED;
             float right_pulse = set_speed * MODEL_SPEED;
@@ -202,37 +202,54 @@ void speed_calculate_dir(void)
                 last_model_type = model_type;
                 model_type = 0;
                 model_coord_flag = 0;
-                stop.detect_RGB_red = false;
                 stop.misjudge_flag = true;
+                stop.detect_RGB_red = false;
                 model_control.turn_flag = true;
                 printf("\033[1;33m[DEBUG]\033[0m model type: %d\n", last_model_type);
             }
         }
         else if(model_control.turn_flag == true)
         {
-            float left_pulse = constant_speed * DIFFER_SPEED;
-            float right_pulse = constant_speed * DIFFER_SPEED;
-            if(last_model_type == 1) // 左转
+            if(last_model_type == 1 || last_model_type == 2)
             {
-                float offset_speed = (constant_speed * 0.05) + abs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5; // 转向补偿速度
-                offset_speed = limit_value(offset_speed, (MAX_FACTOR * constant_speed), (MIN_FACTOR * constant_speed));
-                left_speed.set = left_pulse - offset_speed;
-                right_speed.set = right_pulse + offset_speed;
+                float left_pulse = constant_speed * DIFFER_SPEED;
+                float right_pulse = constant_speed * DIFFER_SPEED;
+                if(gyro_dir_inner.actual_out > 0) // 偏右
+                {
+                    left_speed.set = left_pulse - gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
+                    right_speed.set = right_pulse;
+                }
+                else if(gyro_dir_inner.actual_out < 0) // 偏左
+                {
+                    left_speed.set = left_pulse;
+                    right_speed.set = right_pulse + gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
+                }
+                else
+                {
+                    left_speed.set = left_pulse;
+                    right_speed.set = right_pulse;
+                }
             }
-            else if(last_model_type == 2) // 右转
+            else if(last_model_type == 3)
             {
-                float offset_speed = (constant_speed * 0.05) + abs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5; // 转向补偿速度
-                offset_speed = limit_value(offset_speed, (MAX_FACTOR * constant_speed), (MIN_FACTOR * constant_speed));
-                left_speed.set = left_pulse + offset_speed;
-                right_speed.set = right_pulse - offset_speed;
+                if(gyro_dir_inner.actual_out > 0) // 偏右
+                {
+                    left_speed.set = set_speed - gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
+                    right_speed.set = set_speed;
+                }
+                else if(gyro_dir_inner.actual_out < 0) // 偏左
+                {
+                    left_speed.set = set_speed;
+                    right_speed.set = set_speed + gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
+                }
+                else
+                {
+                    left_speed.set = set_speed;
+                    right_speed.set = set_speed;
+                }
             }
-            else if(last_model_type == 3) // 直行
-            {
-                left_speed.set = left_pulse;
-                right_speed.set = right_pulse;
-            }
-            turn_count++;
-            if(last_model_type == 3 || turn_count > model_control.turn_count)
+            // 退出
+            if(++turn_count > model_control.turn_count)
             {
                 model_control.turn_flag = false;
                 model_control.return_flag = true;
@@ -242,36 +259,118 @@ void speed_calculate_dir(void)
         }
         else if(model_control.return_flag == true)
         {
-            float left_pulse = set_speed * DIFFER_SPEED;
-            float right_pulse = set_speed * DIFFER_SPEED;
-            if(last_model_type == 1) // 右转
+            // 返回控制
+            if(last_model_type == 1 || last_model_type == 2)
             {
-                float offset_speed = (constant_speed * 0.15) + abs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5; // 转向补偿速度
-                offset_speed = limit_value(offset_speed, (MAX_FACTOR * constant_speed), (MIN_FACTOR * constant_speed));
-                left_speed.set = left_pulse + offset_speed;
-                right_speed.set = right_pulse - offset_speed;
+                float left_pulse = constant_speed * DIFFER_SPEED;
+                float right_pulse = constant_speed * DIFFER_SPEED;
+                if(gyro_dir_inner.actual_out > 0) // 偏右
+                {
+                    left_speed.set = left_pulse - gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
+                    right_speed.set = right_pulse;
+                }
+                else if(gyro_dir_inner.actual_out < 0) // 偏左
+                {
+                    left_speed.set = left_pulse;
+                    right_speed.set = right_pulse + gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
+                }
+                else
+                {
+                    left_speed.set = left_pulse;
+                    right_speed.set = right_pulse;
+                }
             }
-            else if(last_model_type == 2) // 左转
+            else if(last_model_type == 3)
             {
-                float offset_speed = (constant_speed * 0.15) + abs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5; // 转向补偿速度
-                offset_speed = limit_value(offset_speed, (MAX_FACTOR * constant_speed), (MIN_FACTOR * constant_speed));
-                left_speed.set = left_pulse - offset_speed;
-                right_speed.set = right_pulse + offset_speed;
+                if(gyro_dir_inner.actual_out > 0) // 偏右
+                {
+                    left_speed.set = set_speed - gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
+                    right_speed.set = set_speed;
+                }
+                else if(gyro_dir_inner.actual_out < 0) // 偏左
+                {
+                    left_speed.set = set_speed;
+                    right_speed.set = set_speed + gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
+                }
+                else
+                {
+                    left_speed.set = set_speed;
+                    right_speed.set = set_speed;
+                }
             }
-            else if(last_model_type == 3) // 直行
-            {
-                left_speed.set = left_pulse;
-                right_speed.set = right_pulse;
-            }
-            return_count++;
+            // 退出
             // printf("\033[1;33m[DEBUG]\033[0m return count: %d left speed: %f right speed: %f\n", return_count, left_speed.set, right_speed.set);
-            if(last_model_type == 3 || return_count > model_control.return_count)
+            if(++return_count > model_control.return_count)
             {
                 model_control.return_flag = false;
                 last_model_type = 0;
                 return_count = 0;
             }
         }
+        // else if(model_control.turn_flag == true)
+        // {
+            // float left_pulse = constant_speed * DIFFER_SPEED;
+            // float right_pulse = constant_speed * DIFFER_SPEED;
+        //     if(last_model_type == 1) // 左转
+        //     {
+        //         float offset_speed = (constant_speed * 0.05) + abs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5; // 转向补偿速度
+        //         offset_speed = limit_value(offset_speed, (MAX_FACTOR * constant_speed), (MIN_FACTOR * constant_speed));
+        //         left_speed.set = left_pulse - offset_speed;
+        //         right_speed.set = right_pulse + offset_speed;
+        //     }
+        //     else if(last_model_type == 2) // 右转
+        //     {
+        //         float offset_speed = (constant_speed * 0.05) + abs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5; // 转向补偿速度
+        //         offset_speed = limit_value(offset_speed, (MAX_FACTOR * constant_speed), (MIN_FACTOR * constant_speed));
+        //         left_speed.set = left_pulse + offset_speed;
+        //         right_speed.set = right_pulse - offset_speed;
+        //     }
+        //     else if(last_model_type == 3) // 直行
+        //     {
+        //         left_speed.set = left_pulse;
+        //         right_speed.set = right_pulse;
+        //     }
+        //     turn_count++;
+            // if(last_model_type == 3 || turn_count > model_control.turn_count)
+            // {
+            //     model_control.turn_flag = false;
+            //     model_control.return_flag = true;
+            //     turn_count = 0;
+            // }
+            // // printf("\033[1;33m[DEBUG]\033[0m turn count: %d left speed: %f right speed: %f\n", turn_count, left_speed.set, right_speed.set);
+        // }
+        // else if(model_control.return_flag == true)
+        // {
+        //     float left_pulse = set_speed * DIFFER_SPEED;
+        //     float right_pulse = set_speed * DIFFER_SPEED;
+        //     if(last_model_type == 1) // 右转
+        //     {
+        //         float offset_speed = (constant_speed * 0.15) + abs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5; // 转向补偿速度
+        //         offset_speed = limit_value(offset_speed, (MAX_FACTOR * constant_speed), (MIN_FACTOR * constant_speed));
+        //         left_speed.set = left_pulse + offset_speed;
+        //         right_speed.set = right_pulse - offset_speed;
+        //     }
+        //     else if(last_model_type == 2) // 左转
+        //     {
+        //         float offset_speed = (constant_speed * 0.15) + abs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5; // 转向补偿速度
+        //         offset_speed = limit_value(offset_speed, (MAX_FACTOR * constant_speed), (MIN_FACTOR * constant_speed));
+        //         left_speed.set = left_pulse - offset_speed;
+        //         right_speed.set = right_pulse + offset_speed;
+        //     }
+        //     else if(last_model_type == 3) // 直行
+        //     {
+        //         left_speed.set = left_pulse;
+        //         right_speed.set = right_pulse;
+        //     }
+        //     return_count++;
+            // // printf("\033[1;33m[DEBUG]\033[0m return count: %d left speed: %f right speed: %f\n", return_count, left_speed.set, right_speed.set);
+            // if(last_model_type == 3 || return_count > model_control.return_count)
+            // {
+            //     model_control.return_flag = false;
+            //     last_model_type = 0;
+            //     return_count = 0;
+            // }
+        // }
         else
         {
             if(gyro_dir_inner.actual_out > 0) // 偏右

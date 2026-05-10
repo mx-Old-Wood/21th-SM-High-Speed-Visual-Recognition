@@ -24,11 +24,26 @@ int main(int, char**)
                 gray_image = uvc_dev.get_gray_image_ptr(); // 获取灰度图像指针
                 if(NULL != rgb_image && NULL != gray_image) // 检查图像指针是否有效
                 {
+                    // 检测红色色块
                     if(stop.misjudge_flag == false && judge_ramp.flag == false
                         && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false)
                     {
-                        // detect_red_block(100, 190, 100, 220);
+                        static uint8_t detect_red_block_count = 0;
+                        if(stop.detect_RGB_red == false)
+                        {
+                            if(++detect_red_block_count >= 4)
+                            {
+                                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+                                detect_red_block_count = 0;
+                            }
+                        }
+                        else
+                        {
+                            detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+                            detect_red_block_count = 0;
+                        }
                     }
+                    // 模型识别
                     if(stop.detect_RGB_red == true)
                     {
                         /********模型识别调用********/
@@ -40,26 +55,23 @@ int main(int, char**)
                         // 识别模型
                         detect_model();
                     }
-                    else
+                    // 压缩灰度图像存储到image_buffer中
+                    cv::Mat gray_original(ROW, COL, CV_8UC1, gray_image); // 包装灰度图像
+                    float OTSU_threshold = cv::threshold(gray_original, gray_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU); // 使用OTSU算法计算阈值
+                    float adjusted_threshold = OTSU_threshold - adaption_threshold; // 调整阈值
+                    cv::threshold(gray_original, gray_original, adjusted_threshold, 255, cv::THRESH_BINARY); // 使用调整后的阈值进行二值化
+                    memcpy(image_buffer[0], gray_original.data, COL * ROW * sizeof(uint8_t)); // 复制到image_buffer
+                    if(stop.misjudge_flag == false)
                     {
-                        // 压缩灰度图像存储到image_buffer中
-                        cv::Mat gray_original(ROW, COL, CV_8UC1, gray_image); // 包装灰度图像
-                        float OTSU_threshold = cv::threshold(gray_original, gray_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU); // 使用OTSU算法计算阈值
-                        float adjusted_threshold = OTSU_threshold - adaption_threshold; // 调整阈值
-                        cv::threshold(gray_original, gray_original, adjusted_threshold, 255, cv::THRESH_BINARY); // 使用调整后的阈值进行二值化
-                        memcpy(image_buffer[0], gray_original.data, COL * ROW * sizeof(uint8_t)); // 复制到image_buffer
-                        if(stop.misjudge_flag == false)
-                        {
-                            motor_control_stop();
-                            // printf("[SUCCESS]STOP.\r\n");
-                        }
-                        search_image_edge(); // 搜索图像边界
-                        obtain_middle_line(); // 获取中线
-                        // ips200.displayimage_rgb565(rgb_image, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
-                        // ips200.displayimage_gray(gray_image, COL, ROW); // 显示二值化图像
-                        display_image();
-                        ips200.displayimage_gray(image_buffer[0], COL, ROW);
+                        motor_control_stop();
+                        // printf("[SUCCESS]STOP.\r\n");
                     }
+                    search_image_edge(); // 搜索图像边界
+                    obtain_middle_line(); // 获取中线
+                    // display_image();
+                    // ips200.displayimage_gray(image_buffer[0], COL, ROW);
+                    // ips200.displayimage_rgb565(rgb_image, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
+                    // ips200.displayimage_gray(gray_image, COL, ROW); // 显示二值化图像
                 }
                 #if USE_TCP_SERVER != 0
                 static uint8_t TCP_count = 0;
@@ -71,20 +83,20 @@ int main(int, char**)
                 }
                 #endif
                 // crossroad & island
-                ips200.show_string(0, 120, "lose line:");
-                ips200.show_string(110, 120, "flag:");ips200.show_int(160, 120, verge.left_lose_line.flag, 1);ips200.show_int(180, 120, verge.right_lose_line.flag, 1);
-                ips200.show_string(0, 140, "row:");ips200.show_int(60, 140, verge.left_lose_line.row, 3);ips200.show_int(100, 140, verge.right_lose_line.row, 3);
-                ips200.show_string(0, 160, "first point:");
-                ips200.show_string(110, 160, "flag:");ips200.show_int(160, 160, verge.left_first_point.flag, 1);ips200.show_int(180, 160, verge.right_first_point.flag, 1);
-                ips200.show_int(0, 180, verge.left_first_point.row, 3);ips200.show_int(40, 180, verge.left[verge.left_first_point.row].column, 3);
-                ips200.show_int(90, 180, verge.right_first_point.row, 3);ips200.show_int(130, 180, verge.right[verge.right_first_point.row].column, 3);
-                ips200.show_string(0, 200, "inflection point:");
-                ips200.show_int(0, 220, verge.left_inflection.row, 3);ips200.show_int(40, 220, verge.left[verge.left_inflection.row].column, 3);
-                ips200.show_int(90, 220, verge.right_inflection.row, 3);ips200.show_int(130, 220, verge.right[verge.right_inflection.row].column, 3);
-                ips200.show_string(0, 240, "last point:");
-                ips200.show_int(0, 260, verge.left_last_point.row, 3);ips200.show_int(40, 260, verge.left[verge.left_last_point.row].column, 3);
-                ips200.show_int(90, 260, verge.right_last_point.row, 3);ips200.show_int(130, 260, verge.right[verge.right_last_point.row].column, 3);
-                ips200.show_string(0, 280, "angle:");ips200.show_float(50, 280, gyro_element.island, 5,2);
+                // ips200.show_string(0, 120, "lose line:");
+                // ips200.show_string(110, 120, "flag:");ips200.show_int(160, 120, verge.left_lose_line.flag, 1);ips200.show_int(180, 120, verge.right_lose_line.flag, 1);
+                // ips200.show_string(0, 140, "row:");ips200.show_int(60, 140, verge.left_lose_line.row, 3);ips200.show_int(100, 140, verge.right_lose_line.row, 3);
+                // ips200.show_string(0, 160, "first point:");
+                // ips200.show_string(110, 160, "flag:");ips200.show_int(160, 160, verge.left_first_point.flag, 1);ips200.show_int(180, 160, verge.right_first_point.flag, 1);
+                // ips200.show_int(0, 180, verge.left_first_point.row, 3);ips200.show_int(40, 180, verge.left[verge.left_first_point.row].column, 3);
+                // ips200.show_int(90, 180, verge.right_first_point.row, 3);ips200.show_int(130, 180, verge.right[verge.right_first_point.row].column, 3);
+                // ips200.show_string(0, 200, "inflection point:");
+                // ips200.show_int(0, 220, verge.left_inflection.row, 3);ips200.show_int(40, 220, verge.left[verge.left_inflection.row].column, 3);
+                // ips200.show_int(90, 220, verge.right_inflection.row, 3);ips200.show_int(130, 220, verge.right[verge.right_inflection.row].column, 3);
+                // ips200.show_string(0, 240, "last point:");
+                // ips200.show_int(0, 260, verge.left_last_point.row, 3);ips200.show_int(40, 260, verge.left[verge.left_last_point.row].column, 3);
+                // ips200.show_int(90, 260, verge.right_last_point.row, 3);ips200.show_int(130, 260, verge.right[verge.right_last_point.row].column, 3);
+                // ips200.show_string(0, 280, "angle:");ips200.show_float(50, 280, gyro_element.island, 5,2);
 
                 // // ramp
                 // ips200.show_int(0, 120, verge.left[verge.left_last_point.row + 10].column - verge.left[verge.left_first_point.row - 10].column, 3);
