@@ -83,6 +83,54 @@ void display_image(void)
     {
         image_buffer[i][longest_white_column.column] = WHITE; // 显示 longest_white_column.column
     }
+    // 色块检测 ROI 区域矩形框
+    #if USE_GRAY_DETECT == 1
+    int16_t roi_top = DETECT_MIN_ROW/2;
+    int16_t roi_bottom = DETECT_MAX_ROW/2;
+    int16_t roi_left = DETECT_MIN_COLUMN/2;
+    int16_t roi_right = DETECT_MAX_COLUMN/2;
+    roi_top = roi_top < 0 ? 0 : (roi_top >= ROW ? ROW - 1 : roi_top);
+    roi_bottom = roi_bottom < 0 ? 0 : (roi_bottom >= ROW ? ROW - 1 : roi_bottom);
+    roi_left = roi_left < 0 ? 0 : (roi_left >= COL ? COL - 1 : roi_left);
+    roi_right = roi_right < 0 ? 0 : (roi_right >= COL ? COL - 1 : roi_right);
+    for(int16_t c = roi_left; c <= roi_right; c++)
+    {
+        image_buffer[roi_top][c] = WHITE;
+        image_buffer[roi_bottom][c] = WHITE;
+    }
+    for(int16_t r = roi_top; r <= roi_bottom; r++)
+    {
+        image_buffer[r][roi_left] = WHITE;
+        image_buffer[r][roi_right] = WHITE;
+    }
+    // 绘制红色色块矩形框 (灰度坐标)
+    if(stop.detect_RGB_red == true)
+    {
+        int16_t bx = bottom_left_x/2;
+        int16_t by = bottom_left_y/2;
+        int16_t bw = red_block_w/2;
+        int16_t bh = red_block_h/2;
+        int16_t block_top = by - bh;
+        int16_t block_bottom = by;
+        int16_t block_left = bx;
+        int16_t block_right = bx + bw;
+        block_top = block_top < 0 ? 0 : (block_top >= ROW ? ROW - 1 : block_top);
+        block_bottom = block_bottom < 0 ? 0 : (block_bottom >= ROW ? ROW - 1 : block_bottom);
+        block_left = block_left < 0 ? 0 : (block_left >= COL ? COL - 1 : block_left);
+        block_right = block_right < 0 ? 0 : (block_right >= COL ? COL - 1 : block_right);
+        for(int16_t c = block_left; c <= block_right; c++)
+        {
+            image_buffer[block_top][c] = WHITE;
+            image_buffer[block_bottom][c] = WHITE;
+        }
+        for(int16_t r = block_top; r <= block_bottom; r++)
+        {
+            image_buffer[r][block_left] = WHITE;
+            image_buffer[r][block_right] = WHITE;
+        }
+        image_buffer[model_control.block_y][model_control.block_x] = WHITE;
+    }
+    #endif
 }
 /****************************** display image ******************************/
 
@@ -522,7 +570,7 @@ void calculate_far_differ(uint8_t far_angle_line)
     {
         angle_line.differ_far = START_MIDDLE_COLUMN - center.middle[RAMP_DIFFER_ROW].column;
         angle_line.differ_far = limit_value(angle_line.differ_far, RAMP_MAX_DIFFER, -RAMP_MAX_DIFFER);
-    }
+    } 
     // if(judge_roadblock.left_roadblock_flag == true) // 左避障
     // {
     //     // float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)((set_speed - 80)/20);
@@ -539,6 +587,68 @@ void calculate_far_differ(uint8_t far_angle_line)
     //     // roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
     //     // angle_line.differ_far = roadblock_max_differ;
     // }
+    else if(last_model_type == 1) // 左转弯
+    {
+        float prevent_differ = 0.0f;
+        if(model_control.turn_flag == true)
+        {
+            uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
+            if(i <= center.middle_end_row)
+            {
+                prevent_differ = LEFT_MIDDLE_COLUMN - center.middle[center.middle_end_row].column;
+            }
+            else
+            {
+                prevent_differ = LEFT_MIDDLE_COLUMN - center.middle[i].column;
+            }
+        }
+        else if(model_control.return_flag == true)
+        {
+            uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
+            if(i <= center.middle_end_row)
+            {
+                prevent_differ = RIGHT_MIDDLE_COLUMN - center.middle[center.middle_end_row].column;
+            }
+            else
+            {
+                prevent_differ = RIGHT_MIDDLE_COLUMN - center.middle[i].column;
+            }
+        }
+        angle_line.differ_far = 0.7 * prevent_differ + 0.3 * angle_line.last_differ_far;
+        angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
+        angle_line.last_differ_far = angle_line.differ_far;
+    }
+    else if(last_model_type == 2) // 右转弯
+    {
+        float prevent_differ = 0.0f;
+        if(model_control.turn_flag == true)
+        {
+            uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
+            if(i <= center.middle_end_row)
+            {
+                prevent_differ = RIGHT_MIDDLE_COLUMN - center.middle[center.middle_end_row].column;
+            }
+            else
+            {
+                prevent_differ = RIGHT_MIDDLE_COLUMN - center.middle[i].column;
+            }
+        }
+        else if(model_control.return_flag == true)
+        {
+            uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
+            if(i <= center.middle_end_row)
+            {
+                prevent_differ = LEFT_MIDDLE_COLUMN - center.middle[center.middle_end_row].column;
+            }
+            else
+            {
+                prevent_differ = LEFT_MIDDLE_COLUMN - center.middle[i].column;
+            }
+        }
+        angle_line.differ_far = 0.7 * prevent_differ + 0.3 * angle_line.last_differ_far;
+        angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
+        angle_line.last_differ_far = angle_line.differ_far;
+    }
     else
     {
         int16_t i = 0;

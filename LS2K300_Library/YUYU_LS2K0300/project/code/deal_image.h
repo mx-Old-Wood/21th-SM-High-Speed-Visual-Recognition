@@ -84,7 +84,6 @@ struct island // 环岛
     uint8_t range_row;
     uint8_t range_column;
     bool out_island_flag;
-    bool last_out_island_flag;
     uint8_t left_island_type;
     bool left_type1_flag;
     float left_type2_k;

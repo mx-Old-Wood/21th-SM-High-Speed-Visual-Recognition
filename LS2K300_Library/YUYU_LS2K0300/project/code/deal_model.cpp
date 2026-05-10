@@ -3,8 +3,6 @@
 // model
 uint8_t model_type = 0; // Weapon(left):1;Supplies(right):2;Vehicle:3
 uint8_t last_model_type = 0;
-uint8_t model_x = 0;
-uint8_t model_y = 0;
 uint8_t model_coord_flag = 0; // 0:未获取坐标 1:已获取坐标
 float red_block_area = 0.0f; // 红色色块面积
 float model_area = 0.0f; // 模型面积
@@ -24,104 +22,138 @@ const char* class_labels[] = {"fire_engine", "flashlight", "motorcycle"}; // 需
  */
 void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
 {
+    if(model_control.turn_flag == true || model_control.return_flag == true)
+    {
+        return;
+    }
     bool find_block = false;
     if(rgb_image == NULL)
     {
         stop.detect_RGB_red = false;
         return;
     }
-    cv::Mat rgb565_img(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, rgb_image);
-    static cv::Mat bgr_img;
-    cv::cvtColor(rgb565_img, bgr_img, cv::COLOR_BGR5652BGR);
-    if(bgr_img.empty())
-    {
-        stop.detect_RGB_red = false;
-        return;
-    }
-    // 边界处理（确保min<max且在图像范围内）
+    // 边界处理
     int16_t row_min = std::min(min_row, max_row);
     int16_t row_max = std::max(min_row, max_row);
     int16_t col_min = std::min(min_col, max_col);
     int16_t col_max = std::max(min_col, max_col);
-    // 边界裁剪到图像范围内
     row_min = std::max(static_cast<int16_t>(0), row_min);
-    row_max = std::min(static_cast<int16_t>(bgr_img.rows), row_max);
+    row_max = std::min(static_cast<int16_t>(UVC_HEIGHT), row_max);
     col_min = std::max(static_cast<int16_t>(0), col_min);
-    col_max = std::min(static_cast<int16_t>(bgr_img.cols), col_max);
-    // 检查 ROI 是否有效
+    col_max = std::min(static_cast<int16_t>(UVC_WIDTH), col_max);
     if(row_max <= row_min || col_max <= col_min)
     {
         stop.detect_RGB_red = false;
         return;
     }
-    // 提取ROI
-    cv::Rect roi_rect(cv::Rect(col_min, row_min, (col_max - col_min), (row_max - row_min)));
-    cv::Mat roi = bgr_img(roi_rect);
+    // 提取矩形框 ROI
+    int16_t roi_w = col_max - col_min;
+    int16_t roi_h = row_max - row_min;
+    cv::Mat roi_rgb565(roi_h, roi_w, CV_8UC2);
+    for(int16_t r = 0; r < roi_h; r++)
+    {
+        memcpy(roi_rgb565.ptr(r), rgb_image + (row_min + r) * UVC_WIDTH + col_min, roi_w * 2);
+    }
+    static cv::Mat roi_bgr;
+    cv::cvtColor(roi_rgb565, roi_bgr, cv::COLOR_BGR5652BGR);
     static cv::Mat hsv;
-    cv::cvtColor(roi, hsv, cv::COLOR_BGR2HSV);
-    static cv::Mat mask1, mask2, mask;
-    cv::inRange(hsv, cv::Scalar(0, 80, 60), cv::Scalar(15, 255, 255), mask1);
-    cv::inRange(hsv, cv::Scalar(165, 80, 60), cv::Scalar(180, 255, 255), mask2);
-    mask = mask1 | mask2;
+    cv::cvtColor(roi_bgr, hsv, cv::COLOR_BGR2HSV);
+    // 红色 HSV 检测
+    static cv::Mat mask1, mask2, mask3, mask4, red_mask;
+    cv::inRange(hsv, cv::Scalar(0, 125, 143), cv::Scalar(179, 255, 255), mask1);
+    cv::inRange(hsv, cv::Scalar(144, 136, 109), cv::Scalar(179, 255, 255), mask2);
+    cv::inRange(hsv, cv::Scalar(0, 114, 138), cv::Scalar(93, 255, 255), mask3);
+    cv::inRange(hsv, cv::Scalar(163, 46, 94), cv::Scalar(179, 255, 189), mask4);
+    red_mask = mask1 | mask2 | mask3 | mask4;
+    // 无红色像素直接返回
+    if(cv::countNonZero(red_mask) == 0)
+    {
+        return;
+    }
+    // 用左右边界生成 mask, 裁剪到赛道内
+    static cv::Mat boundary_mask(red_mask.rows, red_mask.cols, CV_8UC1, cv::Scalar(0));
+    int16_t valid_row_count = 0;
+    boundary_mask.setTo(cv::Scalar(0));  // 全黑
+    for(int16_t r = row_min; r < row_max; r++)
+    {
+        int16_t local_r = r - row_min;  // 相对于 roi 的行索引
+        int16_t gray_r = r / 2; // 相对于 gray_img 的行索引
+        int16_t left_bound = col_min;
+        int16_t right_bound = col_max;
+        if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 1)
+        {
+            left_bound = (verge.left[gray_r].column * 2) + 4;
+            right_bound = (verge.right[gray_r].column * 2) - 4;
+        }
+        else if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 0)
+        {
+            left_bound = (verge.left[gray_r].column * 2) + 4;
+            right_bound = (RIGHT_BOUNDARY_COLUMN * 2) - 4;
+        }
+        else if(verge.left[gray_r].flag == 0 && verge.right[gray_r].flag == 1)
+        {
+            left_bound = (LEFT_BOUNDARY_COLUMN * 2) + 4;
+            right_bound = (verge.right[gray_r].column * 2) - 4;
+        }
+        else
+        {
+            left_bound = (LEFT_BOUNDARY_COLUMN * 2) + 4;
+            right_bound = (RIGHT_BOUNDARY_COLUMN * 2) - 4;
+        }
+        // 与矩形框取交集
+        left_bound = std::max(left_bound, col_min);
+        right_bound = std::min(right_bound, col_max);
+        if(left_bound < right_bound)
+        {
+            int16_t local_left = left_bound - col_min;
+            int16_t local_right = right_bound - col_min;
+            boundary_mask.row(local_r).colRange(local_left, local_right).setTo(cv::Scalar(255));
+            valid_row_count++;
+        }
+    }
+    // printf("\033[1;33m[DEBUG]\033[0m boundary rows: %d / %d\n", valid_row_count, row_max - row_min);
+    // 红色 mask AND 边界 mask = 只保留赛道内的红色区域
+    static cv::Mat final_mask;
+    cv::bitwise_and(red_mask, boundary_mask, final_mask);
+    // 形态学操作
     static cv::Mat kernel;
     if(kernel.empty())
     {
         kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
     }
-    cv::morphologyEx(mask, mask, cv::MORPH_OPEN, kernel, cv::Point(-1, -1), 1); // 去除噪点
-    cv::morphologyEx(mask, mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1); // 运算连接断裂的色块
+    cv::morphologyEx(final_mask, final_mask, cv::MORPH_OPEN, kernel, cv::Point(-1, -1), 1);
+    cv::morphologyEx(final_mask, final_mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1);
     // 连通域分析
     static std::vector<std::vector<cv::Point>> contours;
     static std::vector<cv::Vec4i> hierarchy;
     contours.clear();
     hierarchy.clear();
-    cv::findContours(mask, contours, hierarchy, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE); // 只检测最外层轮廓
-    // 搜寻色块
+    cv::findContours(final_mask, contours, hierarchy, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
     double max_area = 0;
     cv::Rect best_rect;
     for(size_t i = 0; i < contours.size(); ++i)
     {
         red_block_area = cv::contourArea(contours[i]);
-        // printf("area: %.2f\n", red_block_area);
         if(red_block_area < MIN_AREA) continue;
-        // 计算中心坐标
+        // printf("area: %.2f\n", red_block_area);
         cv::Moments m = cv::moments(contours[i]);
         if(m.m00 == 0) continue;
-        double cx = m.m10 / m.m00; // 相对于 ROI 左上角的 x 坐标
-        // 中心位置判断
-        bool box_center = (cx >= (col_max - col_min) * CENTER_TOLERANCE) && (cx <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
-        // 面积判定
-        bool box_enough = red_block_area > MIN_AREA && red_block_area < MAX_AREA; // 排除红色避障干扰
-        // 计算绝对中心坐标（相对于整个图像）
-        double absolute_x = cx + col_min;
-        // 计算色块的垂直位置（相对于整个图像）
+        double cx = m.m10 / m.m00 + col_min;  // 绝对 x
         cv::Rect current_rect = cv::boundingRect(contours[i]);
         double absolute_y = current_rect.y + row_min + current_rect.height / 2;
-        // 距离判断
-        bool near_object = (absolute_y > NEAR_DISTANCE); // 距离较近的物体
-        // 位置判断：根据距离调整位置限制
-        bool center_region;
-        if(near_object)
-        {
-            center_region = (absolute_x >= 110) && (absolute_x <= 210); // 中间100列
-        }
-        else
-        {
-            center_region = (absolute_x >= 130) && (absolute_x <= 190); // 更中心的80列
-        }
-        // printf("box_center: %d, box_enough: %d, center_region: %d, absolute_x: %.1f, absolute_y: %.1f\n", box_center, box_enough, center_region, absolute_x, absolute_y);
-        if(box_center && box_enough && center_region)
+        bool box_center = ((cx - col_min) >= (col_max - col_min) * CENTER_TOLERANCE) 
+                       && ((cx - col_min) <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
+        bool box_enough = red_block_area > MIN_AREA && red_block_area < MAX_AREA;
+        if(box_center && box_enough)
         {
             find_block = true;
             if(model_coord_flag == 0)
             {
                 model_coord_flag = 1;
-                model_x = absolute_x;
-                model_y = absolute_y;
-                model_control.block_x = (uint8_t)(absolute_x/2);
+                model_control.block_x = (uint8_t)(cx/2);
                 model_control.block_y = (uint8_t)(absolute_y/2);
-                model_control.turn_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.2);
-                model_control.return_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.8);
+                model_control.turn_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.8);
+                model_control.return_count = (int16_t)(MODEL_STANDER_COUNT - abs(WANT_START_ROW - model_control.block_y) * 0.8);
                 printf("[SUCCESS] Red Block Found!\r\n");
                 printf("\033[1;33m[DEBUG]\033[0m model coord: (%d, %d)\n", model_control.block_y, model_control.block_x);
                 printf("\033[1;33m[DEBUG]\033[0m turn_count: %d, return_count: %d\n", model_control.turn_count, model_control.return_count);
@@ -131,19 +163,15 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                 max_area = red_block_area;
                 best_rect = current_rect;
             }
-            // printf("[SUCCESS] Red Block Found! Center:(%.1f, %.1f), Y:%.1f, Area: %.2f, Near:%d\n", absolute_x, cx, absolute_y, red_block_area, near_object);
         }
     }
-    // 更新状态
     if(find_block)
     {
-        // 计算红色块左下角坐标
         bottom_left_x = best_rect.x + col_min;
         bottom_left_y = best_rect.y + row_min + best_rect.height;
         red_block_w = best_rect.width;
         red_block_h = best_rect.height;
         model_area = red_block_w * red_block_h;
-        // printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
         stop.detect_RGB_red = true;
     }
 }
@@ -162,7 +190,7 @@ void detect_model(void)
     i++;
     if(i >= 2)
     {
-        model_type = 3;
+        model_type = 1;
     }
     if(i >= 4) // 假设0.03s识别完模型
     {

@@ -4,31 +4,44 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** direction pid ******************************/
-#define  GYRO_SCALE_FACTOR          (16.4) // 28.6 57.1
+#define  ACC_SCALE_FACTOR           (4096.0f) // 加速度计缩放因子
+#define  GYRO_SCALE_FACTOR          (14.35f) // 陀螺仪缩放因子
 /****************************** gyroscope ******************************/
-#define  STANDARD_DATA              (8.0) // 标准数据
-#define  GYROSCOPE_FILTER_ALPHA     (0.3) // 低通滤波系数
+#define  GYROSCOPE_INIT_COUNT       (500) // 初始化速度采样次数
+#define  ACC_STANDARD_DATA          (12.0) // 角加速度计标准数据
+#define  GYRO_STANDARD_DATA         (10.0) // 角速度计标准数据
+#define  GYROSCOPE_FILTER_ALPHA     (0.7f) // 低通滤波系数
 #define  MY_PI                      (3.1415926f) // π
 #define  delta_T                    (0.01f) // 时间间隔
 /****************************** POS PID ******************************/
 #define  SET_DIFFER_TYPE            (0) // set_speed以80为基础，每次增加20
 
 /****************************** gyroscope ******************************/
-struct dir // 陀螺仪数据结构体
+struct dir // 陀螺仪姿态角结构体
 {
     float roll;
     float pitch;
     float yaw;
 };
+struct data // 陀螺仪数据结构体
+{
+    float acc_roll;
+    float acc_pitch;
+    float acc_yaw;
+    float gyro_roll;
+    float gyro_pitch;
+    float gyro_yaw;
+};
 struct gyroscope // 陀螺仪数据结构体
 {
-    dir init_velocity;          // 零漂
+    data init_velocity;         // 零漂
     dir angular_acceleration;   // 角加速度
     dir angular_velocity;       // 角速度
     dir magnetometer;           // 磁力计
     dir angle;                  // 角度
 };
-extern gyroscope gyro;
+extern struct gyroscope gyro;
+extern float imu_acc_x, imu_acc_y, imu_acc_z;
 extern float imu_gyro_x, imu_gyro_y, imu_gyro_z;
 struct quaternion_solution // 四元数参数结构体
 {
@@ -43,14 +56,14 @@ struct quaternion_solution // 四元数参数结构体
     float q2;
     float q3;
 };
-extern quaternion_solution gyro_quaternion;
+extern struct quaternion_solution gyro_quaternion;
 struct gyro_deal_element // 陀螺仪处理元素结构体
 {
     float island;
 };
-extern gyro_deal_element gyro_element;
+extern struct gyro_deal_element gyro_element;
 /****************************** POS PID ******************************/
-typedef struct PID_positional // 位置式PID
+struct PID_Pos // 位置式PID
 {
     float Kp;                       // Kp
     float Ki;                       // Ki
@@ -68,8 +81,8 @@ typedef struct PID_positional // 位置式PID
     float limit_actual_out;         // 输出限幅
     float out;                      // PID输出
     float actual_out;               // 实际输出
-}PID_Pos;
-extern PID_Pos gyro_dir_inner, differ_dir_outer;
+};
+extern struct PID_Pos gyro_dir_inner, differ_dir_outer;
 extern float angle_Kp; // 角度环Kp
 extern float angle_Ki; // 角度环Ki
 extern float angle_Kd; // 角度环Kd
