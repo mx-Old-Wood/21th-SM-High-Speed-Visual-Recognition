@@ -298,10 +298,6 @@ void TCP_send_data(void)
             const cv::Rect r = model_roi_display_rect;
             draw_rect_rgb565((uint16_t*)rgb_image_tcp[0], UVC_WIDTH, UVC_HEIGHT, r.x, r.y, r.width, r.height, swap_u16(0xF800));
         }
-        if(SHOW_RED_BLOCK_RANGE)
-        {
-            draw_red_block_range_overlay((uint16_t*)rgb_image_tcp[0]);
-        }
         seekfree_assistant_camera_send();
     }
     else if(2 == USE_TCP_SERVER)
@@ -330,23 +326,14 @@ void TCP_send_data(void)
  */
 void wifi_send_data(void)
 {
-    // 写入需要发送的数据，有几个通道就写多少个数据
-    // seekfree_assistant_oscilloscope_data.data[0] = encoder.left;
-    // seekfree_assistant_oscilloscope_data.data[1] = encoder.right;
-    // seekfree_assistant_oscilloscope_data.data[2] = set_speed;
-    seekfree_assistant_oscilloscope_data.data[0] = angle_line.differ_far;
-    seekfree_assistant_oscilloscope_data.data[1] = gyro_dir_inner.set;
-    seekfree_assistant_oscilloscope_data.data[2] = gyro_dir_inner.actual;
-    seekfree_assistant_oscilloscope_data.data[3] = gyro_dir_inner.err;
-    seekfree_assistant_oscilloscope_data.data[4] = encoder.left;
-    seekfree_assistant_oscilloscope_data.data[5] = encoder.right;
-    // seekfree_assistant_oscilloscope_data.data[0] = angle_line.differ_decision;
-    // seekfree_assistant_oscilloscope_data.data[1] = angle_line.differ_far;
-    // seekfree_assistant_oscilloscope_data.data[2] = decision.target_speed;
-    // seekfree_assistant_oscilloscope_data.data[3] = left_speed.set;
-    // seekfree_assistant_oscilloscope_data.data[4] = right_speed.set;
-    // seekfree_assistant_oscilloscope_data.data[5] = encoder.left;
-    // seekfree_assistant_oscilloscope_data.data[6] = encoder.right;
+    // [诊断模式] 完整PID数据采集
+    seekfree_assistant_oscilloscope_data.data[0] = gyro_dir_inner.set;           // ① 设定值(40)
+    seekfree_assistant_oscilloscope_data.data[1] = gyro_dir_inner.actual;        // ② 实际值(滤波后)
+    seekfree_assistant_oscilloscope_data.data[2] = gyro.angular_velocity.yaw;     // ③ 原始陀螺仪数据(未滤波)
+    seekfree_assistant_oscilloscope_data.data[3] = gyro_dir_inner.err;            // ④ 误差(set-actual)
+    seekfree_assistant_oscilloscope_data.data[4] = gyro_dir_inner.out;            // ⑤ PID原始输出(未限幅)
+    seekfree_assistant_oscilloscope_data.data[5] = gyro_dir_inner.actual_out;     // ⑥ PID最终输出(已限幅)
+    seekfree_assistant_oscilloscope_data.data[6] = differ_dir_outer.actual_out;   // ⑦ 外环输出(应该≈0)
     // 设置本次需要发送几个通道的数据, 最大支持8通道
     seekfree_assistant_oscilloscope_data.channel_num = 7;
     seekfree_assistant_oscilloscope_send(&seekfree_assistant_oscilloscope_data);     

@@ -3,30 +3,12 @@
 // model
 uint8_t model_type = 0; // Weapon(left):1;Supplies(right):2;Vehicle:3
 uint8_t last_model_type = 0;
-uint8_t model_x = 0;
-uint8_t model_y = 0;
 uint8_t model_coord_flag = 0; // 0:未获取坐标 1:已获取坐标
 float red_block_area = 0.0f; // 红色色块面积
 float model_area = 0.0f; // 模型面积
 int16_t bottom_left_x = 0, bottom_left_y = 0, red_block_w = 0, red_block_h = 0;
 int8_t model_output[5] = {-1, -1, -1, -1, -1}; // 模型输出缓冲区（根据实际模型输出调整）
 const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与train.py提示顺序一致
-RedBlockDebugOverlay red_block_debug_overlay = {};
-
-static void clear_red_block_debug_overlay(void)
-{
-    red_block_debug_overlay.valid = false;
-    red_block_debug_overlay.row_min = 0;
-    red_block_debug_overlay.row_max = 0;
-    red_block_debug_overlay.col_min = 0;
-    red_block_debug_overlay.col_max = 0;
-    for(int16_t row = 0; row < UVC_HEIGHT; row++)
-    {
-        red_block_debug_overlay.left_bound[row] = -1;
-        red_block_debug_overlay.right_bound[row] = -1;
-        red_block_debug_overlay.line_valid[row] = 0;
-    }
-}
 
 /****************************** model ******************************/
 /**
@@ -41,19 +23,13 @@ static void clear_red_block_debug_overlay(void)
  */
 void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
 {
+    if(model_control.turn_flag == true || model_control.return_flag == true)
+    {
+        return;
+    }
     bool find_block = false;
     if(rgb_image == NULL)
     {
-        clear_red_block_debug_overlay();
-        stop.detect_RGB_red = false;
-        return;
-    }
-    cv::Mat rgb565_img(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, rgb_image);
-    static cv::Mat bgr_img;
-    cv::cvtColor(rgb565_img, bgr_img, cv::COLOR_BGR5652BGR);
-    if(bgr_img.empty())
-    {
-        clear_red_block_debug_overlay();
         stop.detect_RGB_red = false;
         return;
     }
@@ -63,85 +39,84 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     int16_t col_min = std::min(min_col, max_col);
     int16_t col_max = std::max(min_col, max_col);
     row_min = std::max(static_cast<int16_t>(0), row_min);
-    row_max = std::min(static_cast<int16_t>(bgr_img.rows), row_max);
+    row_max = std::min(static_cast<int16_t>(UVC_HEIGHT), row_max);
     col_min = std::max(static_cast<int16_t>(0), col_min);
-    col_max = std::min(static_cast<int16_t>(bgr_img.cols), col_max);
+    col_max = std::min(static_cast<int16_t>(UVC_WIDTH), col_max);
     if(row_max <= row_min || col_max <= col_min)
     {
-        clear_red_block_debug_overlay();
         stop.detect_RGB_red = false;
         return;
     }
-    clear_red_block_debug_overlay();
-    red_block_debug_overlay.valid = true;
-    red_block_debug_overlay.row_min = row_min;
-    red_block_debug_overlay.row_max = row_max;
-    red_block_debug_overlay.col_min = col_min;
-    red_block_debug_overlay.col_max = col_max;
     // 提取矩形框 ROI
-    cv::Rect roi_rect(col_min, row_min, (col_max - col_min), (row_max - row_min));
-    cv::Mat roi = bgr_img(roi_rect);
+    int16_t roi_w = col_max - col_min;
+    int16_t roi_h = row_max - row_min;
+    cv::Mat roi_rgb565(roi_h, roi_w, CV_8UC2);
+    for(int16_t r = 0; r < roi_h; r++)
+    {
+        memcpy(roi_rgb565.ptr(r), rgb_image + (row_min + r) * UVC_WIDTH + col_min, roi_w * 2);
+    }
+    static cv::Mat roi_bgr;
+    cv::cvtColor(roi_rgb565, roi_bgr, cv::COLOR_BGR5652BGR);
     static cv::Mat hsv;
-    cv::cvtColor(roi, hsv, cv::COLOR_BGR2HSV);
+    cv::cvtColor(roi_bgr, hsv, cv::COLOR_BGR2HSV);
     // 红色 HSV 检测
-    static cv::Mat mask1, mask2, red_mask;
-    cv::inRange(hsv, cv::Scalar(0, 80, 60), cv::Scalar(15, 255, 255), mask1);
-    cv::inRange(hsv, cv::Scalar(165, 80, 60), cv::Scalar(180, 255, 255), mask2);
-    red_mask = mask1 | mask2;
+    static cv::Mat mask1, mask2, mask3, mask4, red_mask;
+    cv::inRange(hsv, cv::Scalar(0, 125, 143), cv::Scalar(179, 255, 255), mask1);
+    cv::inRange(hsv, cv::Scalar(144, 136, 109), cv::Scalar(179, 255, 255), mask2);
+    cv::inRange(hsv, cv::Scalar(0, 114, 138), cv::Scalar(93, 255, 255), mask3);
+    cv::inRange(hsv, cv::Scalar(163, 46, 94), cv::Scalar(179, 255, 189), mask4);
+    red_mask = mask1 | mask2 | mask3 | mask4;
+    // 无红色像素直接返回
+    if(cv::countNonZero(red_mask) == 0)
+    {
+        return;
+    }
     // 用左右边界生成 mask, 裁剪到赛道内
     static cv::Mat boundary_mask(red_mask.rows, red_mask.cols, CV_8UC1, cv::Scalar(0));
+    int16_t valid_row_count = 0;
     boundary_mask.setTo(cv::Scalar(0));  // 全黑
     for(int16_t r = row_min; r < row_max; r++)
     {
-        const int16_t local_r = r - row_min;  // 相对于 roi 的行索引
-        const int16_t verge_row = r / 2;      // 边线数据来自半分辨率灰度图
-        if(verge_row < 0 || verge_row >= ROW)
+        int16_t local_r = r - row_min;  // 相对于 roi 的行索引
+        int16_t gray_r = r / 2; // 相对于 gray_img 的行索引
+        int16_t left_bound = col_min;
+        int16_t right_bound = col_max;
+        if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 1)
         {
-            continue;
+            left_bound = (verge.left[gray_r].column * 2) + 4;
+            right_bound = (verge.right[gray_r].column * 2) - 4;
         }
-
-        const bool left_valid = (verge.left[verge_row].flag == 1);
-        const bool right_valid = (verge.right[verge_row].flag == 1);
-        if(!left_valid && !right_valid)
+        else if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 0)
         {
-            continue;
+            left_bound = (verge.left[gray_r].column * 2) + 4;
+            right_bound = (RIGHT_BOUNDARY_COLUMN * 2) - 4;
         }
-
-        int16_t left_bound = 0;
-        int16_t right_bound = 0;
-        if(left_valid && right_valid)
+        else if(verge.left[gray_r].flag == 0 && verge.right[gray_r].flag == 1)
         {
-            left_bound = static_cast<int16_t>(verge.left[verge_row].column * 2 + 3);
-            right_bound = static_cast<int16_t>(verge.right[verge_row].column * 2 - 3);
-        }
-        else if(left_valid)
-        {
-            left_bound = static_cast<int16_t>(verge.left[verge_row].column * 2 + 10);
-            right_bound = static_cast<int16_t>(RIGHT_BOUNDARY_COLUMN * 2 - 3);
-        }
-        else if(right_valid)
-        {
-            left_bound = static_cast<int16_t>(LEFT_BOUNDARY_COLUMN * 2 + 3);
-            right_bound = static_cast<int16_t>(verge.right[verge_row].column * 2 - 10);
+            left_bound = (LEFT_BOUNDARY_COLUMN * 2) + 4;
+            right_bound = (verge.right[gray_r].column * 2) - 4;
         }
         else
         {
-            continue;
+            if(gray_r < center.middle_end_row)
+            {
+                break;
+            }
+            left_bound = (LEFT_BOUNDARY_COLUMN * 2) + 4;
+            right_bound = (RIGHT_BOUNDARY_COLUMN * 2) - 4;
         }
-
-        // 与全分辨率 ROI 取交集
+        // 与矩形框取交集
         left_bound = std::max(left_bound, col_min);
         right_bound = std::min(right_bound, col_max);
         if(left_bound < right_bound)
         {
-            const int16_t local_left = left_bound - col_min;
-            const int16_t local_right = right_bound - col_min;
+            int16_t local_left = left_bound - col_min;
+            int16_t local_right = right_bound - col_min;
             boundary_mask.row(local_r).colRange(local_left, local_right).setTo(cv::Scalar(255));
-            red_block_debug_overlay.left_bound[r] = left_bound;
-            red_block_debug_overlay.right_bound[r] = right_bound - 1;
-            red_block_debug_overlay.line_valid[r] = 1;
+            valid_row_count++;
         }
     }
+    // printf("\033[1;33m[DEBUG]\033[0m boundary rows: %d / %d\n", valid_row_count, row_max - row_min);
     // 红色 mask AND 边界 mask = 只保留赛道内的红色区域
     static cv::Mat final_mask;
     cv::bitwise_and(red_mask, boundary_mask, final_mask);
@@ -180,12 +155,10 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             if(model_coord_flag == 0)
             {
                 model_coord_flag = 1;
-                model_x = cx;
-                model_y = absolute_y;
                 model_control.block_x = (uint8_t)(cx/2);
                 model_control.block_y = (uint8_t)(absolute_y/2);
-                model_control.turn_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.2);
-                model_control.return_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.8);
+                model_control.turn_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) * 0.8);
+                model_control.return_count = (int16_t)(MODEL_STANDER_COUNT - abs(WANT_START_ROW - model_control.block_y) * 2.0);
                 printf("[SUCCESS] Red Block Found!\r\n");
                 printf("\033[1;33m[DEBUG]\033[0m model coord: (%d, %d)\n", model_control.block_y, model_control.block_x);
                 printf("\033[1;33m[DEBUG]\033[0m turn_count: %d, return_count: %d\n", model_control.turn_count, model_control.return_count);
