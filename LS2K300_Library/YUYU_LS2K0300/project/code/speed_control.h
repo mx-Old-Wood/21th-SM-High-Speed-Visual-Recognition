@@ -12,7 +12,7 @@
 /****************************** model speed ******************************/
 #define  MODEL_SPEED                (0.5f) // 红色色块减速速度系数
 #define  DIFFER_SPEED               (0.8f) // 转向基础速度系数
-#define  MODEL_STANDER_COUNT        (120) // 模型转向计时次数
+#define  MODEL_STANDER_COUNT        (150) // 模型转向计时次数
 #define  MIN_FACTOR                 (0.4f) // 最小转弯系数
 #define  MAX_FACTOR                 (1.6f) // 最大转弯系数
 /****************************** speed decision ******************************/
