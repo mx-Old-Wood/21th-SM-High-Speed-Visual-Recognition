@@ -6,9 +6,14 @@
 /****************************** image size ******************************/
 #define ROW                        UVC_HEIGHT/2     // 图像行数
 #define COL                        UVC_WIDTH/2      // 图像列数
+#define DETECT_MIN_ROW             (100)            // 色块检测最小行
+#define DETECT_MAX_ROW             (200)            // 色块检测最大行   
+#define DETECT_MIN_COLUMN          (20)             // 色块检测最小列
+#define DETECT_MAX_COLUMN          (300)            // 色块检测最大列
 #define WHITE                      (255)            // 白色
 #define GRAY                       (100)            // 灰色
 #define BLACK                      (0)              // 黑色
+/****************************** verge size ******************************/
 #define LEFT_BOUNDARY_COLUMN       (2)              // 左边界列
 #define RIGHT_BOUNDARY_COLUMN      (158)            // 右边界列
 #define WANT_START_ROW             (110)            // 起始行
@@ -17,6 +22,8 @@
 #define CBH_THRESHOLD              (6)              // CBH阈值
 #define LONGEST_END_ROW            (ROW/2)          // 最长白列的结束行
 #define START_MIDDLE_COLUMN        (COL/2)          // 中间列
+#define LEFT_MIDDLE_COLUMN         (COL/2 + 30)     // 左中间列
+#define RIGHT_MIDDLE_COLUMN        (COL/2 - 30)     // 右中间列
 #define MIDDLE_LINE_FILTER         (0.7)            // 中线滤波系数
 /****************************** calculate image differ ******************************/
 #define FAR_DIFFER_MAX             (60.0)           // 60.0 远端放大偏差最大
@@ -25,7 +32,7 @@
 #define BLDC_DIFFER_MAX            (20.0)           // 20.0 BLDC偏差最大
 #define PID_DIFFER_MAX             (500.0)          // 500.0 PID图像偏差最大
 #define RAMP_MAX_DIFFER            (24.0)           // 坡道偏差最大值
-#define ROADBLOCK_MAX_DIFFER       (30.0)           // 避障偏差最大值
+#define ROADBLOCK_MAX_DIFFER       (20.0)           // 避障偏差最大值
 
 /****************************** basic image ******************************/
 extern uint16_t* rgb_image;                         // RGB图像指针
