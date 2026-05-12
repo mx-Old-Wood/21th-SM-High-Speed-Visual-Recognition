@@ -26,7 +26,8 @@ int main(int, char**)
                 {
                     // 检测红色色块
                     if(stop.misjudge_flag == false && judge_ramp.flag == false
-                        && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false)
+                        && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false
+                        && judge_island.left_island_type == 0 && judge_island.right_island_type == 0)
                     {
                         static uint8_t detect_red_block_count = 0;
                         if(stop.detect_RGB_red == false)
@@ -173,7 +174,7 @@ void pit_callback(void)
         {
             static uint16_t misjudge_count = 0;
             misjudge_count++;
-            if(misjudge_count > 200) // 1.0s
+            if(misjudge_count > 400) // 2.0s
             {
                 stop.misjudge_flag = false;
                 misjudge_count = 0;
