@@ -5,11 +5,10 @@
 
 /****************************** model ******************************/
 #define  MIN_AREA              (50.0) // 最小色块面积 70cm 50.0
-#define  MAX_AREA              (1800.0) // 最大色块面积 30cm 625.0
-#define  NEAR_DISTANCE         (140) // 距离较近的物体 40cm
+#define  MAX_AREA              (925.0) // 最大色块面积 15cm 625.0
 #define  DEAL_MODEL_AREA       (225.0) // 模型识别最小面积阈值 45cm 225.0
 #define  MAX_MODEL_AREA        (600.0) // 模型识别最大面积阈值 30cm 600.0
-#define  CENTER_TOLERANCE      (0.2) // 中心色块位置容差
+#define  CENTER_TOLERANCE      (0.1) // 中心色块位置容差 10% 0.1
 enum image_category
 {
     Supplies = 0,                  //物资
@@ -39,12 +38,12 @@ enum image_category
 extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3
 extern uint8_t last_model_type; // 上一次模型类型
 extern const char* class_labels[]; // 模型类别标签数组（根据实际模型调整）
-extern int16_t bottom_left_x, bottom_left_y; // 红色色块左下角坐标
 extern uint8_t model_x; // 模型中心x坐标
 extern uint8_t model_y; // 模型中心y坐标
 extern uint8_t model_coord_flag; // 模型坐标标志位
 extern float red_block_area; // 红色色块面积
 extern float model_area; // 模型面积
+extern int16_t bottom_left_x, bottom_left_y, red_block_w, red_block_h;
 struct MajorityVoteFilter // 多数投票滤波器结构体
 {
     int16_t window_size;    // 滑动窗口大小
