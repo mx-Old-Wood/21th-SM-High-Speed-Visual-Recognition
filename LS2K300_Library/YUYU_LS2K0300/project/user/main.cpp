@@ -31,7 +31,7 @@ int main(int, char**)
                         static uint8_t detect_red_block_count = 0;
                         if(stop.detect_RGB_red == false)
                         {
-                            if(++detect_red_block_count >= 4)
+                            if(++detect_red_block_count >= 2)
                             {
                                 detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
                                 detect_red_block_count = 0;
@@ -81,7 +81,7 @@ int main(int, char**)
                 #if USE_TCP_SERVER != 0
                 static uint8_t TCP_count = 0;
                 TCP_count++;
-                if(TCP_count > 4)
+                if(TCP_count > 0)
                 {
                     TCP_send_data();
                     TCP_count = 0;
@@ -178,7 +178,7 @@ void pit_callback(void)
         {
             static uint16_t misjudge_count = 0;
             misjudge_count++;
-            if(misjudge_count > 200) // 1.0s
+            if(misjudge_count > 400) // 1.0s
             {
                 stop.misjudge_flag = false;
                 misjudge_count = 0;

@@ -23,7 +23,7 @@ const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与trai
  */
 void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
 {
-    if(model_control.turn_flag == true || model_control.return_flag == true)
+    if(model_control.return_flag == true)
     {
         return;
     }
