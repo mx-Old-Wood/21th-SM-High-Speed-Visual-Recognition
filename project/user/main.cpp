@@ -19,9 +19,7 @@ int main(int, char**)
         else
         {
             #if 1 == USE_BLDC
-            esc_set_duty(600);
-
-            
+            esc_set_duty(600); // 开启BLDC
             #endif
             if(uvc_dev.wait_image_refresh() == 0) // 阻塞等待摄像头完成新一帧图像的采集和刷新
             {
