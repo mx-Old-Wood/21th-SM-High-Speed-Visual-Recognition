@@ -14,6 +14,8 @@ int main(int, char**)
             UI_menu_display(); // 显示菜单系统
             #if 1 == USE_WECHAT_APP // 微信小程序
             
+
+            
             #endif
         }
         else
