@@ -21,17 +21,17 @@ const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与trai
  * @note 搜索红色色块，返回其左下角坐标和宽度高度
  * @author YuYu
  */
-void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
+bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
 {
     if(model_control.return_flag == true)
     {
-        return;
+        return false;
     }
     bool find_block = false;
     if(rgb_image == NULL)
     {
         stop.detect_RGB_red = false;
-        return;
+        return false;
     }
     // 边界处理
     int16_t row_min = std::min(min_row, max_row);
@@ -45,7 +45,7 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     if(row_max <= row_min || col_max <= col_min)
     {
         stop.detect_RGB_red = false;
-        return;
+        return false;
     }
     // 提取矩形框 ROI
     int16_t roi_w = col_max - col_min;
@@ -69,7 +69,8 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     // 无红色像素直接返回
     if(cv::countNonZero(red_mask) == 0)
     {
-        return;
+        model_coord_flag = 0; // 无红色像素，重置坐标标志以便下次重新获取
+        return false;
     }
     // 用左右边界生成 mask, 裁剪到赛道内
     static cv::Mat boundary_mask(red_mask.rows, red_mask.cols, CV_8UC1, cv::Scalar(0));
@@ -179,6 +180,11 @@ void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         model_area = red_block_w * red_block_h;
         stop.detect_RGB_red = true;
     }
+    else
+    {
+        model_coord_flag = 0; // 未找到有效色块，重置坐标标志
+    }
+    return find_block;
 }
 
 uint8_t model_index_categorize(void)
@@ -270,9 +276,9 @@ void detect_model(void)
     }
     else if (i > 3 && model_finish_flag == false)
     {
-        model_type = 0;
+        model_type = 3; // 识别失败时默认为载具(直行)，避免卡在低速状态
         model_finish_flag = true;
-        printf("model output failed; model type: %d\n", model_type);
+        printf("model output failed; model type: %d (default Vehicle)\n", model_type);
     }
     if(model_finish_flag == true)
     {

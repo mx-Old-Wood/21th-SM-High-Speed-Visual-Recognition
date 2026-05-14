@@ -24,7 +24,20 @@ int main(int, char**)
                 gray_image = uvc_dev.get_gray_image_ptr(); // 获取灰度图像指针
                 if(NULL != rgb_image && NULL != gray_image) // 检查图像指针是否有效
                 {
-                    // 检测红色色块
+                    // 压缩灰度图像存储到image_buffer中
+                    cv::Mat gray_original(ROW, COL, CV_8UC1, gray_image); // 包装灰度图像
+                    float OTSU_threshold = cv::threshold(gray_original, gray_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU); // 使用OTSU算法计算阈值
+                    float adjusted_threshold = OTSU_threshold - adaption_threshold; // 调整阈值
+                    cv::threshold(gray_original, gray_original, adjusted_threshold, 255, cv::THRESH_BINARY); // 使用调整后的阈值进行二值化
+                    memcpy(image_buffer[0], gray_original.data, COL * ROW * sizeof(uint8_t)); // 复制到image_buffer
+                    if(stop.misjudge_flag == false)
+                    {
+                        motor_control_stop();
+                        // printf("[SUCCESS]STOP.\r\n");
+                    }
+                    search_image_edge(); // 搜索图像边界
+                    obtain_middle_line(); // 获取中线
+                    // 检测红色色块(放在边缘搜索之后，确保边界数据为当前帧)
                     if(stop.misjudge_flag == false && judge_ramp.flag == false
                         && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false)
                     {
@@ -39,40 +52,34 @@ int main(int, char**)
                         }
                         else
                         {
-                            detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
-                            detect_red_block_count = 0;
+                            if(detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN))
+                            {
+                                detect_red_block_count = 0;
+                            }
+                            else
+                            {
+                                // 连续未检测到红色色块时清除状态，避免卡在低速
+                                static uint8_t red_miss_count = 0;
+                                red_miss_count++;
+                                if(red_miss_count >= 10)
+                                {
+                                    stop.detect_RGB_red = false;
+                                    model_coord_flag = 0;
+                                    red_miss_count = 0;
+                                    printf("[WARN] Red block lost, reset state.\r\n");
+                                }
+                            }
                         }
                     }
                     // 模型识别
                     if(stop.detect_RGB_red == true)
                     {
-                        // /********模型识别调用********/
-                        // if (model_area < DEAL_MODEL_AREA || model_area > MAX_MODEL_AREA || !classifier.captureFrame())
-                        //     continue;
-                        // classifier.runInference();
-                        // /********模型识别调用********/
-                        // // 识别模型
-                        // detect_model();
-                        
                         if (model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA && classifier.captureFrame())
                         {
                             classifier.runInference();
                             detect_model();
                         }
                     }
-                    // 压缩灰度图像存储到image_buffer中
-                    cv::Mat gray_original(ROW, COL, CV_8UC1, gray_image); // 包装灰度图像
-                    float OTSU_threshold = cv::threshold(gray_original, gray_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU); // 使用OTSU算法计算阈值
-                    float adjusted_threshold = OTSU_threshold - adaption_threshold; // 调整阈值
-                    cv::threshold(gray_original, gray_original, adjusted_threshold, 255, cv::THRESH_BINARY); // 使用调整后的阈值进行二值化
-                    memcpy(image_buffer[0], gray_original.data, COL * ROW * sizeof(uint8_t)); // 复制到image_buffer
-                    if(stop.misjudge_flag == false)
-                    {
-                        motor_control_stop();
-                        // printf("[SUCCESS]STOP.\r\n");
-                    }
-                    search_image_edge(); // 搜索图像边界
-                    obtain_middle_line(); // 获取中线
                     // display_image();
                     // ips200.displayimage_gray(image_buffer[0], COL, ROW);
                     // ips200.displayimage_rgb565(rgb_image, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
