@@ -1,37 +1,75 @@
-# Loongson
+# Loongson LS2K0300 Project
 
-#### 介绍
-Loongson LS2K0300 走马观碑
+## 项目简介
 
-#### 软件架构
-软件架构说明
+本项目是基于龙芯 LS2K0300 芯片的自动驾驶小车项目，实现了图像处理、模型识别、速度控制和方向控制等功能。
 
+## 项目结构
 
-#### 安装教程
+```
+.
+├── libraries/          # 库文件目录
+│   ├── zf_common/      # 通用库
+│   ├── zf_components/  # 组件库
+│   ├── zf_device/      # 设备驱动
+│   └── zf_driver/      # 底层驱动
+├── project/            # 项目代码目录
+│   ├── code/           # 源代码文件
+│   │   ├── main.cpp           # 主程序
+│   │   ├── device.cpp         # 设备管理
+│   │   ├── direction.cpp      # 方向控制
+│   │   ├── speed_control.cpp  # 速度控制
+│   │   ├── deal_image.cpp     # 图像处理
+│   │   ├── deal_model.cpp     # 模型识别
+│   │   ├── get_image.cpp      # 图像获取
+│   │   └── menu.cpp           # 菜单界面
+│   ├── model/          # 模型文件
+│   └── user/           # 用户代码
+└── README.md           # 项目说明文档
+```
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+## 主要功能
 
-#### 使用说明
-111
-1.  xxxx
-2.  xxxx
-3.  xxxx
+### 1. 图像处理
+- 图像二值化处理
+- 边界搜索与中线提取
+- 赛道元素识别（十字路口、斑马线、障碍物、坡道、环岛等）
 
-#### 参与贡献
+### 2. 模型识别
+- TFLite 模型分类器
+- 多数投票过滤
+- 红色色块检测
 
-1.  Fork 本仓库
-2.  新建 Feat_xxx 分支
-3.  提交代码
-4.  新建 Pull Request
+### 3. 速度控制
+- 增量式 PID 电机速度控制
+- 基于赛道曲率的速度决策
+- 启停控制
 
+### 4. 方向控制
+- 双环 PID 控制（偏差环+转向环）
+- 陀螺仪数据处理
+- 姿态角解算与低通滤波
 
-#### 特技
+## 编译说明
 
-1.  使用 Readme\_XXX.md 来支持不同的语言，例如 Readme\_en.md, Readme\_zh.md
-2.  Gitee 官方博客 [blog.gitee.com](https://blog.gitee.com)
-3.  你可以 [https://gitee.com/explore](https://gitee.com/explore) 这个地址来了解 Gitee 上的优秀开源项目
-4.  [GVP](https://gitee.com/gvp) 全称是 Gitee 最有价值开源项目，是综合评定出的优秀开源项目
-5.  Gitee 官方提供的使用手册 [https://gitee.com/help](https://gitee.com/help)
-6.  Gitee 封面人物是一档用来展示 Gitee 会员风采的栏目 [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+```bash
+cd project/user
+./build.sh
+```
+
+## 分支说明
+
+- **YUYU**: 主开发分支
+- **mx**: 备用分支
+- **Safe_Life**: 安全功能分支
+
+## 硬件平台
+
+- 芯片: 龙芯 LS2K0300
+- 摄像头: UVC 摄像头
+- 陀螺仪: IMU 模块
+- 电机: BLDC 电机
+
+## 许可证
+
+本项目仅供学习和研究使用。
