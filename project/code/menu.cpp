@@ -127,8 +127,16 @@ void UI_menu_init(void)
         }
         if(obstacle != NULL) // Obstacle 目录
         {
-            creat_UI_menu_parameter(obstacle, "Left Roadblock Flag", &judge_roadblock.left_roadblock_flag, bool_data);
-            creat_UI_menu_parameter(obstacle, "Right Roadblock Flag", &judge_roadblock.right_roadblock_flag, bool_data);
+            UI_menu *left_obstacle = creat_UI_menu_folder(obstacle, "Left Obstacle");
+            UI_menu *right_obstacle = creat_UI_menu_folder(obstacle, "Right Obstacle");
+            if(left_obstacle != NULL)
+            {
+                creat_UI_menu_parameter(left_obstacle, "Flag", &judge_roadblock.left_roadblock_flag, bool_data);
+            }
+            if(right_obstacle != NULL)
+            {
+                creat_UI_menu_parameter(right_obstacle, "Flag", &judge_roadblock.right_roadblock_flag, bool_data);
+            }
         }
         if(ramp != NULL) // Ramp 目录
         {
@@ -138,8 +146,16 @@ void UI_menu_init(void)
         }
         if(island != NULL) // Island 目录
         {
-            creat_UI_menu_parameter(island, "Left Island Type", &judge_island.left_island_type, uint8_data);
-            creat_UI_menu_parameter(island, "Right Island Type", &judge_island.right_island_type, uint8_data);
+            UI_menu *left_island = creat_UI_menu_folder(island, "Left Island");
+            UI_menu *right_island = creat_UI_menu_folder(island, "Right Island");
+            if(left_island != NULL)
+            {
+                creat_UI_menu_parameter(left_island, "Left Type", &judge_island.left_island_type, uint8_data);
+            }
+            if(right_island != NULL)
+            {
+                creat_UI_menu_parameter(right_island, "Right Type", &judge_island.right_island_type, uint8_data);
+            }
         }
     }
     if(repository_fifth != NULL) // Model Parameter 目录
@@ -379,6 +395,10 @@ void display_title(void)
     {
         return;
     }
+    if(arrow_lock)
+    {
+        ips200.show_float(0, 0, step_unit[step_index], 1, 2);
+    }
     const char *title = "UI MENU";
     if(arrow != NULL && arrow->totalnode != NULL)
     {
@@ -387,6 +407,28 @@ void display_title(void)
     int16_t length = calculate_string_width(title);
     int8_t x = (SCREEN_WIDTH - length) / 2;
     ips200.show_string(x, (0 * SCREEN_FONT_SIZE), title);
+    // 标题分隔线
+    ips200.draw_line(0, (SCREEN_FONT_SIZE + 1), SCREEN_WIDTH, (SCREEN_FONT_SIZE + 1), DEFAULT_PENCOLOR);
+    ips200.draw_line(0, (SCREEN_FONT_SIZE + 2), SCREEN_WIDTH, (SCREEN_FONT_SIZE + 2), DEFAULT_PENCOLOR);
+}
+
+/**
+ * @brief 填充矩形
+ * @param x 矩形左上角 x 坐标
+ * @param y 矩形左上角 y 坐标
+ * @param w 矩形宽度
+ * @param h 矩形高度
+ * @param color 埫充颜色
+ * @return void
+ * @note 填充矩形，包括边框和内部
+ * @author YuYu
+ */
+static void fill_rect(uint16 x, uint16 y, uint16 w, uint16 h, uint16 color)
+{
+    for(uint16 row = y; row < y + h; row++)
+    {
+        ips200.draw_line(x, row, x + w - 1, row, color);
+    }
 }
 
 /**
@@ -410,9 +452,27 @@ void display_menu(void)
         {
             break;
         }
-        int16_t y_pos = (i + 1) * SCREEN_FONT_SIZE;
+        int16_t y_pos = (i + 1) * SCREEN_FONT_SIZE + 4;
+        if(s == arrow)
+        {
+            int16_t name_width = calculate_string_width(s->name);
+            int16_t highlight_left = 25;
+            if(highlight_left < 0) 
+            {
+                highlight_left = 0;
+            }
+            int16_t highlight_right = 35 + name_width;
+            fill_rect(highlight_left, y_pos + 1, highlight_right - highlight_left, 18, RGB565_WHITE);
+            ips200.set_pen_color(RGB565_BLACK);
+            ips200.set_background_color(RGB565_WHITE);
+        }
         // 显示菜单项名称
         ips200.show_string(30, y_pos + 2, s->name);
+        if(s == arrow)
+        {
+            ips200.set_pen_color(DEFAULT_PENCOLOR);
+            ips200.set_background_color(DEFAULT_BGCOLOR);
+        }
         // 显示选中标记
         if(s->select)
         {
@@ -462,6 +522,22 @@ void display_menu(void)
             ips200.show_string(0, y_pos + 2, "  ");
         }
         s = s->nextnode; // 移动到下一个节点
+    }
+    int16_t bottom_line_y = (h->member + 1) * SCREEN_FONT_SIZE + 6;
+    ips200.draw_line(0, bottom_line_y + 1, SCREEN_WIDTH, bottom_line_y + 1, DEFAULT_PENCOLOR);
+    ips200.draw_line(0, bottom_line_y + 2, SCREEN_WIDTH, bottom_line_y + 2, DEFAULT_PENCOLOR);
+    int16_t help_y = bottom_line_y + 6;
+    if(arrow_lock)
+    {
+        ips200.show_string(90, help_y, "+Value");
+        ips200.show_string(40, help_y + 18, "Step   Start   Exit");
+        ips200.show_string(90, help_y + 36, "-Value");
+    }
+    else
+    {
+        ips200.show_string(95, help_y, "+Move");
+        ips200.show_string(40, help_y + 18, "Into   Start   Back");
+        ips200.show_string(95, help_y + 36, "-Move");
     }
     last_arrow = arrow;
     last_totalnode = h;  // 记录当前菜单层级
@@ -588,10 +664,21 @@ void arrow_scan(void)
         {
             arrow_enter();
         }
-        else if(arrow->type != bool_data) 
+        else if(arrow->type != bool_data)
         {
-            arrow->select = false;
-            arrow_lock = false;
+            if(arrow_lock == false)
+            {
+                arrow->select = true;
+                arrow_lock = true;
+            }
+            else
+            {
+                step_index++;
+                if(step_index >= STEP_LENGTH)
+                {
+                    step_index = 0;
+                }
+            }
         }
     }
     if(key_num == 5) // Right Button
