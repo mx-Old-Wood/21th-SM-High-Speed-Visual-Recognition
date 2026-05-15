@@ -96,10 +96,13 @@ int main(int, char**)
 
         // 修改duty的值，可以修改无刷电调转速
 
-        duty++;
-        if(650 < duty)
+        if(900 <= duty)
         {
-            duty = 500;
+            duty = 900;
+        }
+        else
+        {
+            duty++;
         }
 
         esc_pwm.set_duty(duty);
