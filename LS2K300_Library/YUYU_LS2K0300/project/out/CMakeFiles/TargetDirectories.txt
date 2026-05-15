@@ -1,3 +1,0 @@
-/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/out/CMakeFiles/project.dir
-/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/out/CMakeFiles/edit_cache.dir
-/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/out/CMakeFiles/rebuild_cache.dir
