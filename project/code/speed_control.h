@@ -11,9 +11,8 @@
 #define  ERROR_INTEGRAL             (40)
 /****************************** model speed ******************************/
 #define  MODEL_SPEED                (0.6f) // 红色色块减速速度系数
-#define  DIFFER_SPEED               (0.8f) // 转向基础速度系数
-#define  MODEL_STANDER_COUNT        (140) // 模型转向计时次数 150
-#define  MODEL_MAX_COUNT            (190) // 模型转向计时最大次数
+#define  MODEL_STANDER_COUNT        (100) // 模型转向计时次数 120
+#define  MODEL_MAX_COUNT            (160) // 模型转向计时最大次数
 #define  MODEL_MIN_COUNT            (40) // 模型转向计时最小次数
 /****************************** speed decision ******************************/
 #define  USE_BLDC                   (0) // 是否使用BLDC控制
@@ -66,6 +65,7 @@ struct model_control_speed // 模型控制速度结构体
     bool return_flag;
     int16_t turn_count;
     int16_t return_count;
+    int16_t differ_middle_line;
 };
 extern model_control_speed model_control;
 // INC PID

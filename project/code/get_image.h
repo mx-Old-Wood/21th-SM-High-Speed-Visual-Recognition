@@ -22,8 +22,9 @@
 #define CBH_THRESHOLD              (6)              // CBH阈值
 #define LONGEST_END_ROW            (ROW/2)          // 最长白列的结束行
 #define START_MIDDLE_COLUMN        (COL/2)          // 中间列
-#define LEFT_MIDDLE_COLUMN         (COL/2 + 35)     // 左中间列
-#define RIGHT_MIDDLE_COLUMN        (COL/2 - 35)     // 右中间列
+#define LEFT_MIDDLE_COLUMN         (COL/2 + 30)     // 左中间列
+#define RIGHT_MIDDLE_COLUMN        (COL/2 - 30)     // 右中间列
+#define DIFFER_THRESHOLD           (10.0)           // 10.0 偏差阈值
 #define MIDDLE_LINE_FILTER         (0.7)            // 中线滤波系数
 /****************************** calculate image differ ******************************/
 #define FAR_DIFFER_MAX             (60.0)           // 60.0 远端放大偏差最大
