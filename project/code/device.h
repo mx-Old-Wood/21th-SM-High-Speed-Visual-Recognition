@@ -50,7 +50,6 @@ void wifi_send_data(void); // WIFI发送数据
 /****************************** device initial ******************************/
 int8_t device_self_detect(void); // 自检
 void beep_enable(bool enable); // 蜂鸣器使能
-uint8_t key_scan(void); // 按键扫描
 void esc_init(void); // 电调初始化
 void esc_set_duty(uint16_t duty); // 电调设置占空比
 void pit_callback(void); // PIT回调函数
