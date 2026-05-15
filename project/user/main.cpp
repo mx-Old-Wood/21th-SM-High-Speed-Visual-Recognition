@@ -14,14 +14,12 @@ int main(int, char**)
             UI_menu_display(); // 显示菜单系统
             #if 1 == USE_WECHAT_APP // 微信小程序
             
-
-            
             #endif
         }
         else
         {
             #if 1 == USE_BLDC
-            esc_set_duty(600); // 开启BLDC
+            esc_set_duty(600);
             #endif
             if(uvc_dev.wait_image_refresh() == 0) // 阻塞等待摄像头完成新一帧图像的采集和刷新
             {
