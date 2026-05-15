@@ -104,7 +104,7 @@ void display_image(void)
         image_buffer[r][roi_right] = WHITE;
     }
     // 绘制红色色块矩形框 (灰度坐标)
-    if(stop.detect_RGB_red == true)
+    if(stop.detect_RGB_red == true || model_control.turn_flag == true || model_control.return_flag == true)
     {
         int16_t bx = bottom_left_x/2;
         int16_t by = bottom_left_y/2;

@@ -10,6 +10,8 @@ zf_device_dl1x dl1x_dev;                    // DL1X设备对象
 enum dl1x_device_type_enum dl1x_dev_type;   // DL1X设备类型
 pwm_info drv8701e_pwm_1_info;
 pwm_info drv8701e_pwm_2_info;
+struct pwm_info esc_info;
+zf_driver_pwm esc_pwm(ESC_PATH);
 // TCP
 uint16_t rgb_image_tcp[UVC_HEIGHT][UVC_WIDTH];
 uint8_t gray_image_tcp[ROW][COL];
@@ -303,6 +305,10 @@ int8_t device_self_detect(void)
     #if 1 == USE_WECHAT_APP
     WeChat_UDP_init();
     #endif
+    #if 1 == USE_BLDC
+    // 电调初始化
+    esc_init();
+    #endif
     // 定时器初始化
     pit_timer.init_ms(5, pit_callback);
     return 0;
@@ -326,5 +332,32 @@ void beep_enable(bool enable)
             beep.set_level(0);
             break;
     }
+}
+
+/**
+ * @brief 电调初始化
+ * @param void
+ * @return void
+ * @note 初始化电调，获取电调PWM引脚信息
+ * @author YuYu
+ */
+void esc_init(void)
+{
+    esc_pwm.get_dev_info(&esc_info);
+    printf("esc pwm freq = %d Hz\r\n", esc_info.freq);
+    printf("esc pwm duty_max = %d\r\n", esc_info.duty_max);
+    printf("[SUCCESS]ESC Init ok.\r\n");
+}
+
+/**
+ * @brief 电调设置占空比
+ * @param duty 占空比
+ * @return void
+ * @note 设置电调占空比，根据duty参数设置占空比
+ * @author YuYu
+ */
+void esc_set_duty(uint16_t duty)
+{
+    esc_pwm.set_duty(duty);
 }
 /****************************** device initial ******************************/

@@ -91,7 +91,7 @@ private:
 };
 
 /****************************** model ******************************/
-void detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 搜索红色色块
+bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 搜索红色色块
 void detect_model(void); // 搜索模型
 void majority_vote_free(MajorityVoteFilter *filter); // 释放多数投票滤波器内存
 
