@@ -57,10 +57,10 @@ RM = /usr/bin/cmake -E rm -f
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = /home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/user
+CMAKE_SOURCE_DIR = /home/mx/桌面/YUYU_LS2K0300/project/user
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = /home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/out
+CMAKE_BINARY_DIR = /home/mx/桌面/YUYU_LS2K0300/project/out
 
 #=============================================================================
 # Targets provided globally by CMake.
@@ -87,9 +87,9 @@ rebuild_cache/fast: rebuild_cache
 
 # The main all target
 all: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/out/CMakeFiles /home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/out//CMakeFiles/progress.marks
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/mx/桌面/YUYU_LS2K0300/project/out/CMakeFiles /home/mx/桌面/YUYU_LS2K0300/project/out//CMakeFiles/progress.marks
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 all
-	$(CMAKE_COMMAND) -E cmake_progress_start /home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/out/CMakeFiles 0
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/mx/桌面/YUYU_LS2K0300/project/out/CMakeFiles 0
 .PHONY : all
 
 # The main clean target
@@ -129,701 +129,701 @@ project/fast:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/build
 .PHONY : project/fast
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.o: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.o
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.i: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.i
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.s: home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.s
+home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.o
+home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.o: home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.cpp.o
+home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.i
+home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.i: home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.cpp.i
+home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.s
+home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.s: home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.cpp.s
+home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.o
+home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.o: home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.cpp.o
+home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.i
+home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.i: home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.cpp.i
+home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.s
+home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.s: home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.cpp.s
+home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.o
+home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.o: home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.cpp.o
+home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.i
+home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.i: home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.cpp.i
+home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.s
+home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.s: home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.cpp.s
+home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.o
+home/mx/桌面/YUYU_LS2K0300/project/code/device.o: home/mx/桌面/YUYU_LS2K0300/project/code/device.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/device.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.cpp.o
+home/mx/桌面/YUYU_LS2K0300/project/code/device.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/device.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/device.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.i
+home/mx/桌面/YUYU_LS2K0300/project/code/device.i: home/mx/桌面/YUYU_LS2K0300/project/code/device.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/device.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.cpp.i
+home/mx/桌面/YUYU_LS2K0300/project/code/device.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/device.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/device.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.s
+home/mx/桌面/YUYU_LS2K0300/project/code/device.s: home/mx/桌面/YUYU_LS2K0300/project/code/device.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/device.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.cpp.s
+home/mx/桌面/YUYU_LS2K0300/project/code/device.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/device.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/device.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.o
+home/mx/桌面/YUYU_LS2K0300/project/code/direction.o: home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/direction.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.cpp.o
+home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.i
+home/mx/桌面/YUYU_LS2K0300/project/code/direction.i: home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/direction.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.cpp.i
+home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.s
+home/mx/桌面/YUYU_LS2K0300/project/code/direction.s: home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/direction.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.cpp.s
+home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.o
+home/mx/桌面/YUYU_LS2K0300/project/code/get_image.o: home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/get_image.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.cpp.o
+home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.i
+home/mx/桌面/YUYU_LS2K0300/project/code/get_image.i: home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/get_image.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.cpp.i
+home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.s
+home/mx/桌面/YUYU_LS2K0300/project/code/get_image.s: home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/get_image.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.cpp.s
+home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.o
+home/mx/桌面/YUYU_LS2K0300/project/code/menu.o: home/mx/桌面/YUYU_LS2K0300/project/code/menu.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/menu.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.cpp.o
+home/mx/桌面/YUYU_LS2K0300/project/code/menu.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/menu.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/menu.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.i
+home/mx/桌面/YUYU_LS2K0300/project/code/menu.i: home/mx/桌面/YUYU_LS2K0300/project/code/menu.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/menu.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.cpp.i
+home/mx/桌面/YUYU_LS2K0300/project/code/menu.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/menu.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/menu.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.s
+home/mx/桌面/YUYU_LS2K0300/project/code/menu.s: home/mx/桌面/YUYU_LS2K0300/project/code/menu.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/menu.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.cpp.s
+home/mx/桌面/YUYU_LS2K0300/project/code/menu.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/menu.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/menu.cpp.s
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.o: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.o
+home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.o: home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.o
 
 # target to build an object file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.cpp.o
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.cpp.o
+home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.cpp.o
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.i: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.i
+home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.i: home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.i
 
 # target to preprocess a source file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.cpp.i
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.cpp.i
+home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.cpp.i
 
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.s: home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.s
+home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.s: home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.s
 
 # target to generate assembly for a file
-home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.cpp.s
-.PHONY : home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.cpp.s
+home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.cpp.s
 
 main.o: main.cpp.o
 .PHONY : main.o
@@ -858,93 +858,93 @@ help:
 	@echo "... edit_cache"
 	@echo "... rebuild_cache"
 	@echo "... project"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_font.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_common/zf_common_function.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/WeChat_APP.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_image.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/deal_model.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/device.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/direction.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/get_image.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/menu.s"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.o"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.i"
-	@echo "... home/yuyu/Loongson/LS2K300_Library/YUYU_LS2K0300/project/code/speed_control.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_fifo.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_font.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_common/zf_common_function.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_components/seekfree_assistant/seekfree_assistant_interface.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_dl1x.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_imu.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_ips200_fb.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_tft180_fb.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_device/zf_device_uvc.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_adc.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_delay.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_encoder.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_buffer.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_file_string.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_gpio.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pit_fd.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_pwm.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_tcp_client.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/libraries/zf_driver/zf_driver_udp.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/WeChat_APP.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/deal_image.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/device.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/device.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/device.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/direction.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/direction.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/direction.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/get_image.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/get_image.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/get_image.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/menu.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/menu.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/menu.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/speed_control.s"
 	@echo "... main.o"
 	@echo "... main.i"
 	@echo "... main.s"
