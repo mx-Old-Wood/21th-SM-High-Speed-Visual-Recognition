@@ -13,7 +13,7 @@
 #define  MODEL_SPEED                (0.6f) // 红色色块减速速度系数
 #define  MODEL_STANDER_COUNT        (100) // 模型转向计时次数 120
 #define  MODEL_MAX_COUNT            (160) // 模型转向计时最大次数
-#define  MODEL_MIN_COUNT            (40) // 模型转向计时最小次数
+#define  MODEL_MIN_COUNT            (50) // 模型转向计时最小次数
 /****************************** speed decision ******************************/
 #define  USE_BLDC                   (0) // 是否使用BLDC控制
 /****************************** speed decision ******************************/

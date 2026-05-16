@@ -175,42 +175,6 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             }
         }
     }
-    if(find_block) // 与红色避障区分，在灰度图像中判断
-    {
-        int16_t block_center_row = best_rect.y + row_min + best_rect.height/2;
-        int16_t gray_row = block_center_row/2;
-        if(gray_row < ROW)
-        {
-            int16_t block_left = (best_rect.x + col_min)/2;
-            int16_t block_right = (best_rect.x + best_rect.width + col_min)/2;
-            int16_t left_bound = -1;
-            int16_t right_bound = -1;
-            if(verge.left[gray_row].flag == 1)
-            {
-                left_bound = verge.left[gray_row].column;
-            }
-            else if(verge.left_lose_line.flag == 1 && verge.left_lose_line.row <= gray_row)
-            {
-                left_bound = verge.left[verge.left_lose_line.row].column;
-            }
-            if(verge.right[gray_row].flag == 1)
-            {
-                right_bound = verge.right[gray_row].column;
-            }
-            else if(verge.right_lose_line.flag == 1 && verge.right_lose_line.row <= gray_row)
-            {
-                right_bound = verge.right[verge.right_lose_line.row].column;
-            }
-            if(left_bound > 0 && abs(block_left - left_bound) < 18)
-            {
-                find_block = false;
-            }
-            if(right_bound > 0 && abs(block_right - right_bound) < 18)
-            {
-                find_block = false;
-            }
-        }
-    }
     if(find_block)
     {
         bottom_left_x = best_rect.x + col_min;

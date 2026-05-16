@@ -534,14 +534,14 @@ void deal_image_differ(void)
     // calculate differ far
     calculate_far_differ(angle_line.far); // far
     calculate_BLDC_differ(angle_line.BLDC); // BLDC
-    if(judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
-    {
-        angle_line.differ_far = angle_line.differ_far > 20 ? angle_line.differ_far : 20;
-    }
-    else if(judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4)
-    {
-        angle_line.differ_far = angle_line.differ_far < -20 ? angle_line.differ_far : -20;
-    }
+    // if(judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
+    // {
+    //     angle_line.differ_far = angle_line.differ_far > 20 ? angle_line.differ_far : 20;
+    // }
+    // else if(judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4)
+    // {
+    //     angle_line.differ_far = angle_line.differ_far < -20 ? angle_line.differ_far : -20;
+    // }
     // calculate decision differ
     angle_line.differ_decision = angle_line.differ_far;
     // image differ PID
@@ -653,6 +653,14 @@ void calculate_far_differ(uint8_t far_angle_line)
         // 计算远端误差
         float now_differ = far_sum_differ/far_count;
         angle_line.differ_far = 0.8 * now_differ + 0.2 * angle_line.last_differ_far; // 互补滤波
+        if(judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
+        {
+            angle_line.differ_far = angle_line.differ_far > 16 ? angle_line.differ_far : 16;
+        }
+        else if(judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4)
+        {
+            angle_line.differ_far = angle_line.differ_far < -16 ? angle_line.differ_far : -16;
+        }
         angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
         angle_line.last_differ_far = angle_line.differ_far;
     }

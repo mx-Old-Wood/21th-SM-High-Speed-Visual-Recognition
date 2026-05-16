@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 80; // 80 100 120 140 160
+int16_t set_speed = 100; // 80 100 120 140 160
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -69,7 +69,7 @@ void motor_init(void)
     moving_filter_init(&filter_left, 0);
     moving_filter_init(&filter_right, 0);
     #if 1 == USE_SPEED_DECISION // 速度决策初始化
-    decision.last_speed = 0;
+    decision.last_speed = constant_speed;
     decision.max_speed = (int16_t)(constant_speed * MAX_SPEED_COEFFICIENT);
     decision.min_speed = (int16_t)(constant_speed * MIN_SPEED_COEFFICIENT);
     #endif
