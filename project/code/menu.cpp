@@ -18,6 +18,7 @@ UI_menu *last_arrow; // 上一次选中的菜单项
 static bool arrow_lock = false; // 箭头是否处于“编辑”状态 = arrow->select
 static uint8 step_index = STEP_DEFAULT_NUMBER; // 当前步进值索引
 static float step_unit[STEP_LENGTH] = {0.02, 0.05, 0.1, 1.0, 2.0, 5.0, 10.0}; // 可调节的步进值
+const char* menu_action_name = NULL; // 菜单动作名称
 // Flash initial
 static UI_menu menu_array[MENU_MAX_SIZE]; // 存储菜单节点
 uint8_t Flash_Page; // 当前使用FLASH的页号
@@ -67,10 +68,10 @@ void UI_menu_init(void)
     }
     if(repository_second != NULL) // Image Parameter 目录
     {
-        // UI_menu *color_image = creat_UI_menu_folder(repository_second, "Color Image");
-        // UI_menu *gray_image = creat_UI_menu_folder(repository_second, "Gray Image");
-        // UI_menu *binary_image = creat_UI_menu_folder(repository_second, "Binary Image");
-        // UI_menu *customized_image = creat_UI_menu_folder(repository_second, "Customized Image");
+        creat_UI_menu_folder(repository_second, "Color Image");
+        creat_UI_menu_folder(repository_second, "Gray Image");
+        creat_UI_menu_folder(repository_second, "Binary Image");
+        creat_UI_menu_folder(repository_second, "Customized Image");
     }
     if(repository_third != NULL) // PID Parameter 目录
     {
@@ -209,6 +210,54 @@ void UI_menu_display(void)
             ips200.full(RGB565_BLACK); // 黑色背景
             break;
         }
+        if(menu_action_name != NULL) // 图像显示模式
+        {
+            if(uvc_dev.wait_image_refresh() == 0)
+            {
+                uint16_t* rgb_img = uvc_dev.get_rgb_image_ptr();
+                uint8_t* gray_img = uvc_dev.get_gray_image_ptr(); // 获取灰度图像指针
+                uint8_t binary_img[ROW * COL];
+                if(strcmp(menu_action_name, "Color Image") == 0 && rgb_img != NULL)
+                {
+                    ips200.displayimage_rgb565(rgb_img, UVC_WIDTH, UVC_HEIGHT);
+                }
+                else if(strcmp(menu_action_name, "Gray Image") == 0 && gray_img != NULL)
+                {
+                    ips200.displayimage_gray(gray_img, COL, ROW);
+                }
+                else if(strcmp(menu_action_name, "Binary Image") == 0 && gray_img != NULL)
+                {
+                    memcpy(binary_img, gray_img, COL * ROW * sizeof(uint8_t));
+                    cv::Mat menu_binary_original(ROW, COL, CV_8UC1, binary_img);
+                    float OTSU_threshold = cv::threshold(menu_binary_original, menu_binary_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
+                    float adjusted_threshold = OTSU_threshold - adaption_threshold;
+                    cv::threshold(menu_binary_original, menu_binary_original, adjusted_threshold, 255, cv::THRESH_BINARY);
+                    ips200.displayimage_gray(binary_img, COL, ROW);
+                }
+                else if(strcmp(menu_action_name, "Customized Image") == 0 && gray_img != NULL)
+                {
+                    memcpy(image_buffer[0], gray_img, COL * ROW * sizeof(uint8_t));
+                    cv::Mat menu_customized_original(ROW, COL, CV_8UC1, image_buffer[0]);
+                    cv::threshold(menu_customized_original, menu_customized_original,
+                    cv::threshold(menu_customized_original, menu_customized_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU) - adaption_threshold, 255, cv::THRESH_BINARY);
+                    gray_image = gray_img; // 更新灰度图像指针
+                    search_image_edge();
+                    obtain_middle_line();
+                    display_image();
+                    ips200.displayimage_gray(image_buffer[0], COL, ROW);
+                }
+            }
+            uint8_t key = key_scan();
+            if(key == 5)
+            {
+                menu_action_name = NULL;
+                ips200.full(RGB565_BLACK);
+                display_title();
+                display_menu();
+            }
+            system_delay_ms(20);
+            continue;
+        }
         if(!arrow || !arrow->totalnode) // 回退到根菜单系统
         {
             arrow = first_totalnode.subnode;
@@ -227,6 +276,10 @@ void UI_menu_display(void)
         if(key_num != 0) // 有按键按下
         {
             arrow_scan(); // 扫描方向键
+            if(menu_action_name != NULL)
+            {
+                continue;
+            }
             ips200.full(RGB565_BLACK); // 黑色背景
             display_title(); // 显示当前菜单标题
             display_menu(); // 显示当前菜单
@@ -662,7 +715,17 @@ void arrow_scan(void)
     {
         if(arrow->type == menu_folder)
         {
-            arrow_enter();
+            if(strcmp(arrow->name, "Color Image") == 0
+                || strcmp(arrow->name, "Gray Image") == 0
+                || strcmp(arrow->name, "Binary Image") == 0
+                || strcmp(arrow->name, "Customized Image") == 0)
+            {
+                menu_action_name = arrow->name;
+            }
+            else
+            {
+                arrow_enter();
+            }
         }
         else if(arrow->type != bool_data)
         {
