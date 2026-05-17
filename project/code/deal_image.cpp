@@ -1330,9 +1330,9 @@ void search_left_island(void)
         {
             k = (RIGHT_BOUNDARY_COLUMN - lefth2_shangjiandian_column) * 1.0f/(WANT_START_ROW - lefth2_shangjiandian_row);
             b = RIGHT_BOUNDARY_COLUMN - k * WANT_START_ROW;
-            if(fabs(k) < 1.4)
+            if(fabs(k) < 1.3)
             {
-                judge_island.left_type2_k = 1.4;
+                judge_island.left_type2_k = 1.3;
                 judge_island.left_type2_b = RIGHT_BOUNDARY_COLUMN - judge_island.left_type2_k * WANT_START_ROW;
             }
             else 
@@ -1793,9 +1793,9 @@ void search_right_island(void)
         {
             k = (LEFT_BOUNDARY_COLUMN - righth2_shangjiandian_column) * 1.0f/(WANT_START_ROW - (righth2_shangjiandian_row));
             b = LEFT_BOUNDARY_COLUMN - k * WANT_START_ROW;
-            if(abs(k) < 1.4)
+            if(abs(k) < 1.3)
             {
-                judge_island.right_type2_k = -1.4;
+                judge_island.right_type2_k = -1.3;
                 judge_island.right_type2_b = LEFT_BOUNDARY_COLUMN - judge_island.right_type2_k * WANT_START_ROW;
             }
             else
