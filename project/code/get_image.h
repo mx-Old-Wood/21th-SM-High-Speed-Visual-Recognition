@@ -22,18 +22,15 @@
 #define CBH_THRESHOLD              (6)              // CBH阈值
 #define LONGEST_END_ROW            (ROW/2)          // 最长白列的结束行
 #define START_MIDDLE_COLUMN        (COL/2)          // 中间列
-#define LEFT_MIDDLE_COLUMN         (COL/2 + 30)     // 左中间列
-#define RIGHT_MIDDLE_COLUMN        (COL/2 - 30)     // 右中间列
-#define DIFFER_THRESHOLD           (10.0)           // 10.0 偏差阈值
 #define MIDDLE_LINE_FILTER         (0.7)            // 中线滤波系数
 /****************************** calculate image differ ******************************/
 #define FAR_DIFFER_MAX             (60.0)           // 60.0 远端放大偏差最大
-#define MODEL_MAX_DIFFER           (30.0)           // 20.0 模型最大偏差
+#define MAX_DIFFER_BIAS            (40.0)           // 40.0 基础转向偏差阈值
 #define IMAGE_DIFFER_MAX           (180.0)          // 180.0 远端放大偏差最大
 #define BLDC_DIFFER_MAX            (20.0)           // 20.0 BLDC偏差最大
 #define PID_DIFFER_MAX             (500.0)          // 500.0 PID图像偏差最大
 #define RAMP_MAX_DIFFER            (24.0)           // 坡道偏差最大值
-#define ROADBLOCK_MAX_DIFFER       (20.0)           // 避障偏差最大值
+#define ROADBLOCK_MAX_DIFFER       (16.0)           // 避障偏差最大值
 
 /****************************** basic image ******************************/
 extern uint16_t* rgb_image;                         // RGB图像指针

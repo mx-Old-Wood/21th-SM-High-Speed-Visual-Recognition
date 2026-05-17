@@ -44,7 +44,9 @@ float param_Kp = 0.17; // 0.17
 float param_Ki = 0.004; // 0.004
 struct gyro_deal_element gyro_element =
 {
-    .island = 0.0f
+    .island = 0.0f,
+    .model_turn_angle = 0.0f,
+    .model_return_angle = 0.0f,
 };
 
 /****************************** direction pid ******************************/
@@ -362,6 +364,15 @@ void gyroscope_deal_element(void)
         }
         last_yaw = gyro.angle.yaw;
         gyro_element.island += delta_angle;
+    }
+    // 转向积分
+    if(model_control.turn_flag == true)
+    {
+        gyro_element.model_turn_angle += gyro.angular_velocity.yaw * 0.01f;
+    }
+    else if(model_control.return_flag == true)
+    {
+        gyro_element.model_return_angle += gyro.angular_velocity.yaw * 0.01f;
     }
 }
 

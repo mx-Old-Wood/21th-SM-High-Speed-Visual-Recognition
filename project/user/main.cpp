@@ -201,7 +201,7 @@ void pit_callback(void)
         {
             static uint16_t misjudge_count = 0;
             misjudge_count++;
-            if(misjudge_count > 400) // 2.0s
+            if(misjudge_count > 300) // 1.5s
             {
                 stop.misjudge_flag = false;
                 misjudge_count = 0;

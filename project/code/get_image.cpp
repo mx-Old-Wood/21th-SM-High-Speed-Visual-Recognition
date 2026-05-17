@@ -575,29 +575,13 @@ void calculate_far_differ(uint8_t far_angle_line)
         float prevent_differ = 0.0f;
         if(model_control.turn_flag == true)
         {
-            uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
-            if(i <= center.middle_end_row)
-            {
-                prevent_differ = (LEFT_MIDDLE_COLUMN - model_control.differ_middle_line) - center.middle[center.middle_end_row].column;
-            }
-            else
-            {
-                prevent_differ = (LEFT_MIDDLE_COLUMN - model_control.differ_middle_line) - center.middle[i].column;
-            }
+            prevent_differ = MAX_DIFFER_BIAS;
         }
         else if(model_control.return_flag == true)
         {
-            uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
-            if(i <= center.middle_end_row)
-            {
-                prevent_differ = (RIGHT_MIDDLE_COLUMN - model_control.differ_middle_line) - center.middle[center.middle_end_row].column;
-            }
-            else
-            {
-                prevent_differ = (RIGHT_MIDDLE_COLUMN - model_control.differ_middle_line) - center.middle[i].column;
-            }
+            prevent_differ = -MAX_DIFFER_BIAS;
         }
-        angle_line.differ_far = 0.7 * prevent_differ + 0.3 * angle_line.last_differ_far;
+        angle_line.differ_far = 0.9f * prevent_differ + 0.1f * angle_line.last_differ_far;
         angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
         angle_line.last_differ_far = angle_line.differ_far;
     }
@@ -606,29 +590,13 @@ void calculate_far_differ(uint8_t far_angle_line)
         float prevent_differ = 0.0f;
         if(model_control.turn_flag == true)
         {
-            uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
-            if(i <= center.middle_end_row)
-            {
-                prevent_differ = (RIGHT_MIDDLE_COLUMN + model_control.differ_middle_line) - center.middle[center.middle_end_row].column;
-            }
-            else
-            {
-                prevent_differ = (RIGHT_MIDDLE_COLUMN + model_control.differ_middle_line) - center.middle[i].column;
-            }
+            prevent_differ = -MAX_DIFFER_BIAS;
         }
         else if(model_control.return_flag == true)
         {
-            uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
-            if(i <= center.middle_end_row)
-            {
-                prevent_differ = (LEFT_MIDDLE_COLUMN + model_control.differ_middle_line) - center.middle[center.middle_end_row].column;
-            }
-            else
-            {
-                prevent_differ = (LEFT_MIDDLE_COLUMN + model_control.differ_middle_line) - center.middle[i].column;
-            }
+            prevent_differ = MAX_DIFFER_BIAS;
         }
-        angle_line.differ_far = 0.7 * prevent_differ + 0.3 * angle_line.last_differ_far;
+        angle_line.differ_far = 0.9f * prevent_differ + 0.1f * angle_line.last_differ_far;
         angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
         angle_line.last_differ_far = angle_line.differ_far;
     }

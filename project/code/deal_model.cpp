@@ -155,18 +155,10 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             if(model_coord_flag == 0)
             {
                 model_coord_flag = 1;
-                model_control.block_x = (uint8_t)(cx/2);
-                model_control.block_y = (uint8_t)(absolute_y/2);
-                model_control.turn_count = (int16_t)(MODEL_STANDER_COUNT + abs(WANT_START_ROW - model_control.block_y) - (set_speed - 80)/2);
-                model_control.turn_count = limit_value(model_control.turn_count, MODEL_MAX_COUNT, MODEL_MIN_COUNT);
-                model_control.return_count = (int16_t)(MODEL_STANDER_COUNT - abs(WANT_START_ROW - model_control.block_y));
-                model_control.return_count = limit_value(model_control.return_count, MODEL_MAX_COUNT, MODEL_MIN_COUNT);
-                model_control.differ_middle_line = (int16_t)((model_control.block_x - START_MIDDLE_COLUMN) * 20.0/80.0);
-                model_control.differ_middle_line = limit_value(model_control.differ_middle_line, DIFFER_THRESHOLD, -DIFFER_THRESHOLD);
+                model_control.block_x = (uint8_t)(cx/2); // y 轴坐标
+                model_control.block_y = (uint8_t)(absolute_y/2); // x 轴坐标
                 printf("[SUCCESS] Red Block Found!\r\n");
                 printf("\033[1;33m[DEBUG]\033[0m model coord: (%d, %d)\n", model_control.block_y, model_control.block_x);
-                printf("\033[1;33m[DEBUG]\033[0m turn_count: %d, return_count: %d\n", model_control.turn_count, model_control.return_count);
-                printf("\033[1;33m[DEBUG]\033[0m differ_middle_line: %d\n", model_control.differ_middle_line);
             }
             if(red_block_area > max_area)
             {

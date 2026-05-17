@@ -36,10 +36,7 @@ model_control_speed model_control =
     .block_x = 0,
     .block_y = 0,
     .turn_flag = false,
-    .return_flag = false,
-    .turn_count = 0,
-    .return_count = 0,
-    .differ_middle_line = START_MIDDLE_COLUMN
+    .return_flag = false
 };
 // prevent motor over speed
 int16_t duzhuan_count = 0; // prevent motor over speed
@@ -149,8 +146,6 @@ void motor_departure(int16_t max_acc_pwm)
  */
 void speed_calculate_dir(void)
 {
-    static int16_t turn_count = 0;
-    static int16_t return_count = 0;
     if(stop.stop_flag == 2 && stop.finish_stop_flag == 0) // 紧急状况下停车
     {
         static int16_t stop_count = 0;
@@ -219,22 +214,22 @@ void speed_calculate_dir(void)
             if(model_control.turn_flag == true)
             {
                 // 退出转向
-                if(++turn_count > model_control.turn_count)
+                if(fabs(gyro_element.model_turn_angle) > 30.0f)
                 {
                     model_control.turn_flag = false;
                     model_control.return_flag = true;
-                    turn_count = 0;
+                    gyro_element.model_turn_angle = 0.0f;
                 }
-                // printf("\033[1;33m[DEBUG]\033[0m turn count: %d left speed: %f right speed: %f\n", turn_count, left_speed.set, right_speed.set);
+                // printf("\033[1;33m[DEBUG]\033[0m turn_count, left_speed.set, right_speed.set);
             }
             else if(model_control.return_flag == true)
             {
                 // 退出转向返回
-                if(++return_count > model_control.return_count)
+                if(fabs(gyro_element.model_return_angle) > 30.0f)
                 {
                     model_control.return_flag = false;
+                    gyro_element.model_return_angle = 0.0f;
                     last_model_type = 0;
-                    return_count = 0;
                 }
                 // printf("\033[1;33m[DEBUG]\033[0m return count: %d left speed: %f right speed: %f\n", return_count, left_speed.set, right_speed.set);
             }
