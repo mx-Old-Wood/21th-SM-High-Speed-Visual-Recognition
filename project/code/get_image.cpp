@@ -104,7 +104,7 @@ void display_image(void)
         image_buffer[r][roi_right] = WHITE;
     }
     // 绘制红色色块矩形框 (灰度坐标)
-    if(stop.detect_RGB_red == true)
+    if(stop.detect_RGB_red == true || model_control.turn_flag == true || model_control.return_flag == true)
     {
         int16_t bx = bottom_left_x/2;
         int16_t by = bottom_left_y/2;
@@ -534,15 +534,6 @@ void deal_image_differ(void)
     // calculate differ far
     calculate_far_differ(angle_line.far); // far
     calculate_BLDC_differ(angle_line.BLDC); // BLDC
-
-    if(judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
-    {
-        angle_line.differ_far = angle_line.differ_far > 20 ? angle_line.differ_far : 20;
-    }
-    else if(judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4)
-    {
-        angle_line.differ_far = angle_line.differ_far < -20 ? angle_line.differ_far : -20;
-    }
     // calculate decision differ
     angle_line.differ_decision = angle_line.differ_far;
     // image differ PID
@@ -570,23 +561,7 @@ void calculate_far_differ(uint8_t far_angle_line)
     {
         angle_line.differ_far = START_MIDDLE_COLUMN - center.middle[RAMP_DIFFER_ROW].column;
         angle_line.differ_far = limit_value(angle_line.differ_far, RAMP_MAX_DIFFER, -RAMP_MAX_DIFFER);
-    } 
-    // if(judge_roadblock.left_roadblock_flag == true) // 左避障
-    // {
-    //     // float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)((set_speed - 80)/20);
-    //     // roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
-    //     // angle_line.differ_far = -roadblock_max_differ;
-    //     angle_line.differ_far = ((START_MIDDLE_COLUMN + 10) - center.middle[(judge_roadblock.left_line + 3)].column);
-    //     angle_line.differ_far = limit_value(angle_line.differ_far, ROADBLOCK_MAX_DIFFER, -ROADBLOCK_MAX_DIFFER);
-    // }
-    // else if(judge_roadblock.right_roadblock_flag == true) // 右避障
-    // {
-    //     angle_line.differ_far = ((START_MIDDLE_COLUMN - 10) - center.middle[(judge_roadblock.right_line + 3)].column);
-    //     angle_line.differ_far = limit_value(angle_line.differ_far, ROADBLOCK_MAX_DIFFER, -ROADBLOCK_MAX_DIFFER);
-    //     // float roadblock_max_differ = ROADBLOCK_MAX_DIFFER - (float)((set_speed - 80)/20);
-    //     // roadblock_max_differ = (roadblock_max_differ < 6.0) ? 6.0 : roadblock_max_differ;
-    //     // angle_line.differ_far = roadblock_max_differ;
-    // }
+    }
     else if(last_model_type == 1) // 左转弯
     {
         float prevent_differ = 0.0f;
@@ -595,11 +570,11 @@ void calculate_far_differ(uint8_t far_angle_line)
             uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
             if(i <= center.middle_end_row)
             {
-                prevent_differ = LEFT_MIDDLE_COLUMN - center.middle[center.middle_end_row].column;
+                prevent_differ = (LEFT_MIDDLE_COLUMN - model_control.differ_middle_line) - center.middle[center.middle_end_row].column;
             }
             else
             {
-                prevent_differ = LEFT_MIDDLE_COLUMN - center.middle[i].column;
+                prevent_differ = (LEFT_MIDDLE_COLUMN - model_control.differ_middle_line) - center.middle[i].column;
             }
         }
         else if(model_control.return_flag == true)
@@ -607,11 +582,11 @@ void calculate_far_differ(uint8_t far_angle_line)
             uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
             if(i <= center.middle_end_row)
             {
-                prevent_differ = RIGHT_MIDDLE_COLUMN - center.middle[center.middle_end_row].column;
+                prevent_differ = (RIGHT_MIDDLE_COLUMN - model_control.differ_middle_line) - center.middle[center.middle_end_row].column;
             }
             else
             {
-                prevent_differ = RIGHT_MIDDLE_COLUMN - center.middle[i].column;
+                prevent_differ = (RIGHT_MIDDLE_COLUMN - model_control.differ_middle_line) - center.middle[i].column;
             }
         }
         angle_line.differ_far = 0.7 * prevent_differ + 0.3 * angle_line.last_differ_far;
@@ -626,11 +601,11 @@ void calculate_far_differ(uint8_t far_angle_line)
             uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
             if(i <= center.middle_end_row)
             {
-                prevent_differ = RIGHT_MIDDLE_COLUMN - center.middle[center.middle_end_row].column;
+                prevent_differ = (RIGHT_MIDDLE_COLUMN + model_control.differ_middle_line) - center.middle[center.middle_end_row].column;
             }
             else
             {
-                prevent_differ = RIGHT_MIDDLE_COLUMN - center.middle[i].column;
+                prevent_differ = (RIGHT_MIDDLE_COLUMN + model_control.differ_middle_line) - center.middle[i].column;
             }
         }
         else if(model_control.return_flag == true)
@@ -638,11 +613,11 @@ void calculate_far_differ(uint8_t far_angle_line)
             uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
             if(i <= center.middle_end_row)
             {
-                prevent_differ = LEFT_MIDDLE_COLUMN - center.middle[center.middle_end_row].column;
+                prevent_differ = (LEFT_MIDDLE_COLUMN + model_control.differ_middle_line) - center.middle[center.middle_end_row].column;
             }
             else
             {
-                prevent_differ = LEFT_MIDDLE_COLUMN - center.middle[i].column;
+                prevent_differ = (LEFT_MIDDLE_COLUMN + model_control.differ_middle_line) - center.middle[i].column;
             }
         }
         angle_line.differ_far = 0.7 * prevent_differ + 0.3 * angle_line.last_differ_far;
@@ -670,6 +645,14 @@ void calculate_far_differ(uint8_t far_angle_line)
         // 计算远端误差
         float now_differ = far_sum_differ/far_count;
         angle_line.differ_far = 0.8 * now_differ + 0.2 * angle_line.last_differ_far; // 互补滤波
+        if(judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
+        {
+            angle_line.differ_far = angle_line.differ_far > 12 ? angle_line.differ_far : 12;
+        }
+        else if(judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4)
+        {
+            angle_line.differ_far = angle_line.differ_far < -12 ? angle_line.differ_far : -12;
+        }
         angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
         angle_line.last_differ_far = angle_line.differ_far;
     }

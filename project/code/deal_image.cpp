@@ -1330,9 +1330,9 @@ void search_left_island(void)
         {
             k = (RIGHT_BOUNDARY_COLUMN - lefth2_shangjiandian_column) * 1.0f/(WANT_START_ROW - lefth2_shangjiandian_row);
             b = RIGHT_BOUNDARY_COLUMN - k * WANT_START_ROW;
-            if(fabs(k) < 1.4)
+            if(fabs(k) < 1.3)
             {
-                judge_island.left_type2_k = 1.4;
+                judge_island.left_type2_k = 1.3;
                 judge_island.left_type2_b = RIGHT_BOUNDARY_COLUMN - judge_island.left_type2_k * WANT_START_ROW;
             }
             else 
@@ -1488,7 +1488,8 @@ void search_left_island(void)
                 }
             }
             if(judge_island.out_island_flag == true && verge.right_first_point.row > (WANT_START_ROW - 10)
-                && lefth4_shangjiandian_row > (WANT_END_ROW + 18) && lefth4_shangjiandian_column > (LEFT_BOUNDARY_COLUMN + 16)) // (48, 18)
+                && lefth4_shangjiandian_row > (WANT_END_ROW + 18) && lefth4_shangjiandian_column > (LEFT_BOUNDARY_COLUMN + 16) // (48, 18)
+                && lefth4_shangjiandian_column < (START_MIDDLE_COLUMN - 20))
             {
                 judge_island.out_island_flag = false;
                 max_row = 0;
@@ -1511,13 +1512,9 @@ void search_left_island(void)
             verge.left[lrow].column = LEFT_BOUNDARY_COLUMN;
             verge.left[lrow].flag = 0;
         }
-        // if(judge_island.out_island_flag == true
-        //     && verge.right_first_point.flag == 1 && verge.right_first_point.row > (WANT_START_ROW - 10) && verge.right_first_point.column > (RIGHT_BOUNDARY_COLUMN - 18)
-        //     && verge.right_lose_line.row < (WANT_END_ROW + 20) && verge.right_inflection.row < (WANT_END_ROW + 20) && verge.right_inflection.column > (LEFT_BOUNDARY_COLUMN + 8)
-        //     && verge.right_inflection.column < (START_MIDDLE_COLUMN - 40))
         if(judge_island.out_island_flag == true && verge.right_inflection.row < (WANT_END_ROW + 20) 
-            && verge.right_inflection.column > (LEFT_BOUNDARY_COLUMN + 8) && verge.right_inflection.column < (START_MIDDLE_COLUMN - 40)
-            && abs(verge.left_inflection.column - verge.right_inflection.column) > 10)
+            && verge.right_inflection.column > (LEFT_BOUNDARY_COLUMN + 8) && verge.right_inflection.column < (START_MIDDLE_COLUMN - 30)
+            && abs(verge.left_inflection.column - verge.right_inflection.column) > 8)
         {
             judge_island.out_island_flag = false;
             max_row = 0;
@@ -1796,9 +1793,9 @@ void search_right_island(void)
         {
             k = (LEFT_BOUNDARY_COLUMN - righth2_shangjiandian_column) * 1.0f/(WANT_START_ROW - (righth2_shangjiandian_row));
             b = LEFT_BOUNDARY_COLUMN - k * WANT_START_ROW;
-            if(abs(k) < 1.4)
+            if(abs(k) < 1.3)
             {
-                judge_island.right_type2_k = -1.4;
+                judge_island.right_type2_k = -1.3;
                 judge_island.right_type2_b = LEFT_BOUNDARY_COLUMN - judge_island.right_type2_k * WANT_START_ROW;
             }
             else
@@ -1952,7 +1949,8 @@ void search_right_island(void)
                 }
             }
             if(judge_island.out_island_flag == true && verge.left_first_point.row > (WANT_START_ROW - 10)
-                && righth4_shangjiandian_row > (WANT_END_ROW + 18) && righth4_shangjiandian_column < RIGHT_BOUNDARY_COLUMN - 16) // (48, 142)
+                && righth4_shangjiandian_row > (WANT_END_ROW + 18) && righth4_shangjiandian_column < (RIGHT_BOUNDARY_COLUMN - 16) // (48, 142)
+                && righth4_shangjiandian_column > (START_MIDDLE_COLUMN + 20))
             {
                 judge_island.out_island_flag = false;
                 max_row = 0;
@@ -1976,8 +1974,8 @@ void search_right_island(void)
             verge.right[rrow].flag = 0;
         }
         if(judge_island.out_island_flag == true && verge.left_inflection.row < (WANT_END_ROW + 20) 
-            && verge.left_inflection.column < (RIGHT_BOUNDARY_COLUMN - 8) && verge.left_inflection.column > (START_MIDDLE_COLUMN + 40)
-            && abs(verge.left_inflection.column - verge.right_inflection.column) > 10)
+            && verge.left_inflection.column < (RIGHT_BOUNDARY_COLUMN - 8) && verge.left_inflection.column > (START_MIDDLE_COLUMN + 30)
+            && abs(verge.left_inflection.column - verge.right_inflection.column) > 8)
         {
             judge_island.out_island_flag = false;
             max_row = 0;

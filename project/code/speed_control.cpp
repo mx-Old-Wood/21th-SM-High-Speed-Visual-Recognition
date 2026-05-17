@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 80; // 80 100 120 140 160
+int16_t set_speed = 120; // 80 100 120 140 160
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -38,7 +38,8 @@ model_control_speed model_control =
     .turn_flag = false,
     .return_flag = false,
     .turn_count = 0,
-    .return_count = 0
+    .return_count = 0,
+    .differ_middle_line = START_MIDDLE_COLUMN
 };
 // prevent motor over speed
 int16_t duzhuan_count = 0; // prevent motor over speed
@@ -109,7 +110,7 @@ void speed_control(void)
  * @brief 发车
  * @param max_acc_pwm 最大加速度PWM
  * @return void
- * @note 发车
+ * @note 发车，根据最大加速度PWM和当前速度计算PWM变化
  * @author YuYu
  */
 void motor_departure(int16_t max_acc_pwm)
@@ -140,10 +141,10 @@ void motor_departure(int16_t max_acc_pwm)
 }
 
 /**
- * @brief 速度决策
+ * @brief 设定速度控制
  * @param void
  * @return void
- * @note 速度决策
+ * @note 设定速度控制
  * @author YuYu
  */
 void speed_calculate_dir(void)
@@ -205,110 +206,38 @@ void speed_calculate_dir(void)
                 stop.misjudge_flag = true;
                 stop.detect_RGB_red = false;
                 model_control.turn_flag = true;
+                // 清零 PID 积分项，保证每次转向起点一致
+                gyro_dir_inner.integral = 0.0f;
+                gyro_dir_inner.last_err = 0.0f;
+                differ_dir_outer.integral = 0.0f;
+                differ_dir_outer.last_err = 0.0f;
                 printf("\033[1;33m[DEBUG]\033[0m model type: %d\n", last_model_type);
-            }
-        }
-        else if(model_control.turn_flag == true)
-        {
-            if(last_model_type == 1 || last_model_type == 2)
-            {
-                float left_pulse = constant_speed * DIFFER_SPEED;
-                float right_pulse = constant_speed * DIFFER_SPEED;
-                if(gyro_dir_inner.actual_out > 0) // 偏右
-                {
-                    left_speed.set = left_pulse - gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
-                    right_speed.set = right_pulse;
-                }
-                else if(gyro_dir_inner.actual_out < 0) // 偏左
-                {
-                    left_speed.set = left_pulse;
-                    right_speed.set = right_pulse + gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
-                }
-                else
-                {
-                    left_speed.set = left_pulse;
-                    right_speed.set = right_pulse;
-                }
-            }
-            else if(last_model_type == 3)
-            {
-                if(gyro_dir_inner.actual_out > 0) // 偏右
-                {
-                    left_speed.set = set_speed - gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
-                    right_speed.set = set_speed;
-                }
-                else if(gyro_dir_inner.actual_out < 0) // 偏左
-                {
-                    left_speed.set = set_speed;
-                    right_speed.set = set_speed + gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
-                }
-                else
-                {
-                    left_speed.set = set_speed;
-                    right_speed.set = set_speed;
-                }
-            }
-            // 退出
-            if(++turn_count > model_control.turn_count)
-            {
-                model_control.turn_flag = false;
-                model_control.return_flag = true;
-                turn_count = 0;
-            }
-            // printf("\033[1;33m[DEBUG]\033[0m turn count: %d left speed: %f right speed: %f\n", turn_count, left_speed.set, right_speed.set);
-        }
-        else if(model_control.return_flag == true)
-        {
-            // 返回控制
-            if(last_model_type == 1 || last_model_type == 2)
-            {
-                float left_pulse = constant_speed * DIFFER_SPEED;
-                float right_pulse = constant_speed * DIFFER_SPEED;
-                if(gyro_dir_inner.actual_out > 0) // 偏右
-                {
-                    left_speed.set = left_pulse - gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
-                    right_speed.set = right_pulse;
-                }
-                else if(gyro_dir_inner.actual_out < 0) // 偏左
-                {
-                    left_speed.set = left_pulse;
-                    right_speed.set = right_pulse + gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
-                }
-                else
-                {
-                    left_speed.set = left_pulse;
-                    right_speed.set = right_pulse;
-                }
-            }
-            else if(last_model_type == 3)
-            {
-                if(gyro_dir_inner.actual_out > 0) // 偏右
-                {
-                    left_speed.set = set_speed - gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
-                    right_speed.set = set_speed;
-                }
-                else if(gyro_dir_inner.actual_out < 0) // 偏左
-                {
-                    left_speed.set = set_speed;
-                    right_speed.set = set_speed + gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
-                }
-                else
-                {
-                    left_speed.set = set_speed;
-                    right_speed.set = set_speed;
-                }
-            }
-            // 退出
-            // printf("\033[1;33m[DEBUG]\033[0m return count: %d left speed: %f right speed: %f\n", return_count, left_speed.set, right_speed.set);
-            if(++return_count > model_control.return_count)
-            {
-                model_control.return_flag = false;
-                last_model_type = 0;
-                return_count = 0;
             }
         }
         else
         {
+            if(model_control.turn_flag == true)
+            {
+                // 退出转向
+                if(++turn_count > model_control.turn_count)
+                {
+                    model_control.turn_flag = false;
+                    model_control.return_flag = true;
+                    turn_count = 0;
+                }
+                // printf("\033[1;33m[DEBUG]\033[0m turn count: %d left speed: %f right speed: %f\n", turn_count, left_speed.set, right_speed.set);
+            }
+            else if(model_control.return_flag == true)
+            {
+                // 退出转向返回
+                if(++return_count > model_control.return_count)
+                {
+                    model_control.return_flag = false;
+                    last_model_type = 0;
+                    return_count = 0;
+                }
+                // printf("\033[1;33m[DEBUG]\033[0m return count: %d left speed: %f right speed: %f\n", return_count, left_speed.set, right_speed.set);
+            }
             if(gyro_dir_inner.actual_out > 0) // 偏右
             {
                 left_speed.set = (float)(set_speed - gyro_dir_inner.actual_out); // gyro_dir_inner.actual_out differ_dir_outer.actual_out
