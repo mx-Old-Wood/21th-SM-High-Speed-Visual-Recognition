@@ -4,16 +4,19 @@
 struct PID_Pos gyro_dir_inner;
 struct PID_Pos differ_dir_outer;
 // 角速度环 set_speed = 80时gyro_Kp = 0.32，gyro_Ki = 0.0，gyro_Kd = 0.1
-float gyro_Kp = 1.24;
-float gyro_Ki = 0.005;
-float gyro_Kd = 1.2;
+float gyro_Kp = 1.24; // 1.24
+float gyro_Ki = 0.005; // 0.005
+float gyro_Kd = 1.2; // 1.2
 // 角度环 set_speed38 80时a1.8Ki = 0.0，angle_Kd = 16.0
-float angle_Kp = 2.4;
+float angle_Kp = 2.5; // 2.4
 float angle_Ki = 0.0;
-float angle_Kd = 2.0;
+float angle_Kd = 2.0; // 2.0
+float angle_island_Kp = 2.6; // 2.4
+float angle_island_Ki = 0.0;
+float angle_island_Kd = 2.0; // 2.0
 // 偏差环 set_speed = 80时differ_Kp1 = 0.0，differ_Kp2 = 1.0，differ_Kd = 0.0
 #if 0 == USE_SPEED_DECISION
-float differ_Kp1[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+float differ_Kp1[10] = {0.0, 0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0};
 float differ_Kp2[10] = {1.0, 1.2, 1.4, 1.5, 1.8, 1.0, 1.0, 1.0, 1.0, 1.0};
 float differ_Kd[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 #elif 1 == USE_SPEED_DECISION
@@ -126,6 +129,18 @@ void differ_outer_init(void)
  */
 void differ_outer_pid(void)
 {
+    if(judge_island.left_island_type != 0 || judge_island.right_island_type != 0)
+    {
+        differ_dir_outer.Kp = angle_island_Kp;
+        differ_dir_outer.Ki = angle_island_Ki;
+        differ_dir_outer.Kd = angle_island_Kd;
+    }
+    else
+    {
+        differ_dir_outer.Kp = angle_Kp;
+        differ_dir_outer.Ki = angle_Ki;
+        differ_dir_outer.Kd = angle_Kd;
+    }
     differ_dir_outer.err = angle_line.differ_far;
     differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;
     differ_dir_outer.integral += differ_dir_outer.Ki * differ_dir_outer.err;

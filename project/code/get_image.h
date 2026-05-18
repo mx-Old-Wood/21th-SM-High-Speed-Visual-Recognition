@@ -22,7 +22,8 @@
 #define CBH_THRESHOLD              (6)              // CBH阈值
 #define LONGEST_END_ROW            (ROW/2)          // 最长白列的结束行
 #define START_MIDDLE_COLUMN        (COL/2)          // 中间列
-#define MIDDLE_LINE_FILTER         (0.7)            // 中线滤波系数
+#define EXTRA_ROWS                 (3)              // 边界外推行数
+#define BLEND_ROWS                 (4)              // 渐变混合行数
 /****************************** calculate image differ ******************************/
 #define FAR_DIFFER_MAX             (60.0)           // 60.0 远端放大偏差最大
 #define MAX_DIFFER_BIAS            (40.0)           // 40.0 基础转向偏差阈值

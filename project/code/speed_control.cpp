@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 100; // 80 100 120 140 160
+int16_t set_speed = 120; // 80 100 120 140 160
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -444,7 +444,7 @@ void PID_increment(PID_Inc *PID)
     PID->differential = PID->Kd * (PID->err - 2 * PID->last_err + PID -> llast_err);            // 微分 = Kd * (误差 - 2 * 上次误差 + 上上次误差)
     // 前馈控制
     float forward_increment = (PID->set - PID->last_set) * PID->pin;                            // 前馈增量
-    forward_increment = limit_value(forward_increment, 200, -200);                              // 前馈限幅
+    forward_increment = limit_value(forward_increment, 600, -600);                              // 前馈限幅
     // 总体增量
     PID->increment = PID->proportion + PID->differential + PID->integral + forward_increment;   // 增量 = 比例 + 微分 + 积分 + 前馈增量
     PID->out += PID->increment;                                                                 // 输出 = 增量
