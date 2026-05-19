@@ -16,12 +16,11 @@ enum image_category
     Weapon = 2,                    //武器
 };
 
-
 /****************************** filter ******************************/
 #define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小
 /****************************** tensorflow ******************************/
-#define  MODEL_INPUT_WIDTH          64 // 模型输入图像宽度（根据实际模型调整）
-#define  MODEL_INPUT_HEIGHT         64 // 模型输入图像高度（根据实际模型调整）
+#define  MODEL_INPUT_WIDTH          32 // 模型输入图像宽度（根据实际模型调整）
+#define  MODEL_INPUT_HEIGHT         32 // 模型输入图像高度（根据实际模型调整）
 #define  MODEL_INPUT_CHANNEL        3 // 模型输入图像通道数（RGB=3）
 #define  MODEL_OUTPUT_CLASS_NUM     3 // 模型输出类别数（根据实际任务调整）
 #define  MODEL_INPUT_SIZE           (MODEL_INPUT_WIDTH * MODEL_INPUT_HEIGHT * MODEL_INPUT_CHANNEL) // 输入总元素数
@@ -85,6 +84,11 @@ private:
     long long last_inference_time_us_; // 上次推理耗时（微秒，用于性能监控）
     int16_t max_index_; // 模型输出的最大置信度类别索引
     float max_confidence_; // 模型输出的最大置信度值
+    bool is_quantized_; // 模型是否使用int8量化
+    float input_scale_; // 输入张量量化scale
+    int32_t input_zero_point_; // 输入张量量化zero_point
+    float output_scale_; // 输出张量量化scale
+    int32_t output_zero_point_; // 输出张量量化zero_point
     bool preprocessImage(); // 图像预处理函数：从原始图像到模型输入格式的转换
     void parseOutput(); // 模型输出解析函数：从模型输出到预测结果的转换
     MajorityVoteFilter* majority_filter_; // 多数投票滤波器指针

@@ -452,10 +452,15 @@ TFLiteCameraClassifier::TFLiteCameraClassifier()
       last_inference_time_us_(0),
       max_index_(-1),
       max_confidence_(0.0f),
+      is_quantized_(false),
+      input_scale_(1.0f),
+      input_zero_point_(0),
+      output_scale_(1.0f),
+      output_zero_point_(0),
       majority_filter_(nullptr)
 {
-    
-}
+
+ }
 
 /**
  * @brief 释放TFLite相机分类器资源
@@ -521,6 +526,7 @@ bool TFLiteCameraClassifier::init(zf_device_uvc* uvc)
     resolver_.AddTranspose();
     resolver_.AddStridedSlice();
     resolver_.AddPack();
+    resolver_.AddMean();
     // 创建解释器
     interpreter_ = new tflite::MicroInterpreter(model_, resolver_, tensor_arena_, TENSOR_ARENA_SIZE);
     if(interpreter_ == nullptr)
@@ -528,11 +534,25 @@ bool TFLiteCameraClassifier::init(zf_device_uvc* uvc)
         printf("解释器创建失败！\n");
         return false;
     }
-    interpreter_->AllocateTensors();
     if(interpreter_->AllocateTensors() != kTfLiteOk)
     {
         printf("AllocateTensors failed, tensor arena too small!\n");
         return false;
+    }
+    // 检测输入张量类型，保存量化参数
+    TfLiteTensor* input_tensor = interpreter_->input(0);
+    TfLiteTensor* output_tensor = interpreter_->output(0);
+    if (input_tensor->type == kTfLiteInt8) {
+        is_quantized_ = true;
+        input_scale_ = input_tensor->params.scale;
+        input_zero_point_ = input_tensor->params.zero_point;
+        output_scale_ = output_tensor->params.scale;
+        output_zero_point_ = output_tensor->params.zero_point;
+        printf("模型量化: int8, input scale=%.6f zp=%d, output scale=%.6f zp=%d\n",
+               input_scale_, input_zero_point_, output_scale_, output_zero_point_);
+    } else {
+        is_quantized_ = false;
+        printf("模型量化: float32\n");
     }
     printf("===== 模型初始化成功 =====\n");
     return true;
@@ -688,8 +708,18 @@ bool TFLiteCameraClassifier::runInference()
     {
         return false;
     }
-    float* input_data = interpreter_->input(0)->data.f;
-    memcpy(input_data, float_img_.ptr<float>(0), MODEL_INPUT_SIZE * sizeof(float));
+    if (is_quantized_) {
+        int8_t* input_data = interpreter_->input(0)->data.int8;
+        float* float_data = float_img_.ptr<float>(0);
+        for (int i = 0; i < MODEL_INPUT_SIZE; ++i) {
+            float val = roundf(float_data[i] / input_scale_ + input_zero_point_);
+            val = std::max(-128.0f, std::min(127.0f, val));
+            input_data[i] = static_cast<int8_t>(val);
+        }
+    } else {
+        float* input_data = interpreter_->input(0)->data.f;
+        memcpy(input_data, float_img_.ptr<float>(0), MODEL_INPUT_SIZE * sizeof(float));
+    }
     auto start = std::chrono::high_resolution_clock::now();
     interpreter_->Invoke();
     auto end = std::chrono::high_resolution_clock::now();
@@ -713,7 +743,17 @@ bool TFLiteCameraClassifier::runInference()
  */
 void TFLiteCameraClassifier::parseOutput()
 {
-    float* output = interpreter_->output(0)->data.f;
+    float dequant_output[MODEL_OUTPUT_CLASS_NUM];
+    float* output;
+    if (is_quantized_) {
+        int8_t* int8_output = interpreter_->output(0)->data.int8;
+        for (int i = 0; i < MODEL_OUTPUT_CLASS_NUM; ++i) {
+            dequant_output[i] = (int8_output[i] - output_zero_point_) * output_scale_;
+        }
+        output = dequant_output;
+    } else {
+        output = interpreter_->output(0)->data.f;
+    }
     int current_class = 0;
     float current_confidence = output[0];
     max_index_ = 0;
