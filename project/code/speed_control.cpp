@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 80; // 80 100 120 140 160
+int16_t set_speed = 120; // 80 100 120 140 160
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -36,10 +36,7 @@ model_control_speed model_control =
     .block_x = 0,
     .block_y = 0,
     .turn_flag = false,
-    .return_flag = false,
-    .turn_count = 0,
-    .return_count = 0,
-    .differ_middle_line = START_MIDDLE_COLUMN
+    .return_flag = false
 };
 // prevent motor over speed
 int16_t duzhuan_count = 0; // prevent motor over speed
@@ -69,7 +66,7 @@ void motor_init(void)
     moving_filter_init(&filter_left, 0);
     moving_filter_init(&filter_right, 0);
     #if 1 == USE_SPEED_DECISION // 速度决策初始化
-    decision.last_speed = 0;
+    decision.last_speed = constant_speed;
     decision.max_speed = (int16_t)(constant_speed * MAX_SPEED_COEFFICIENT);
     decision.min_speed = (int16_t)(constant_speed * MIN_SPEED_COEFFICIENT);
     #endif
@@ -149,8 +146,6 @@ void motor_departure(int16_t max_acc_pwm)
  */
 void speed_calculate_dir(void)
 {
-    static int16_t turn_count = 0;
-    static int16_t return_count = 0;
     if(stop.stop_flag == 2 && stop.finish_stop_flag == 0) // 紧急状况下停车
     {
         static int16_t stop_count = 0;
@@ -219,22 +214,22 @@ void speed_calculate_dir(void)
             if(model_control.turn_flag == true)
             {
                 // 退出转向
-                if(++turn_count > model_control.turn_count)
+                if(fabs(gyro_element.model_turn_angle) > 30.0f)
                 {
                     model_control.turn_flag = false;
                     model_control.return_flag = true;
-                    turn_count = 0;
+                    gyro_element.model_turn_angle = 0.0f;
                 }
-                // printf("\033[1;33m[DEBUG]\033[0m turn count: %d left speed: %f right speed: %f\n", turn_count, left_speed.set, right_speed.set);
+                // printf("\033[1;33m[DEBUG]\033[0m turn_count, left_speed.set, right_speed.set);
             }
             else if(model_control.return_flag == true)
             {
                 // 退出转向返回
-                if(++return_count > model_control.return_count)
+                if(fabs(gyro_element.model_return_angle) > 30.0f)
                 {
                     model_control.return_flag = false;
+                    gyro_element.model_return_angle = 0.0f;
                     last_model_type = 0;
-                    return_count = 0;
                 }
                 // printf("\033[1;33m[DEBUG]\033[0m return count: %d left speed: %f right speed: %f\n", return_count, left_speed.set, right_speed.set);
             }
@@ -449,7 +444,7 @@ void PID_increment(PID_Inc *PID)
     PID->differential = PID->Kd * (PID->err - 2 * PID->last_err + PID -> llast_err);            // 微分 = Kd * (误差 - 2 * 上次误差 + 上上次误差)
     // 前馈控制
     float forward_increment = (PID->set - PID->last_set) * PID->pin;                            // 前馈增量
-    forward_increment = limit_value(forward_increment, 200, -200);                              // 前馈限幅
+    forward_increment = limit_value(forward_increment, 600, -600);                              // 前馈限幅
     // 总体增量
     PID->increment = PID->proportion + PID->differential + PID->integral + forward_increment;   // 增量 = 比例 + 微分 + 积分 + 前馈增量
     PID->out += PID->increment;                                                                 // 输出 = 增量

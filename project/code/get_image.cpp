@@ -450,47 +450,97 @@ int16_t calc_diff(int16_t x, int16_t y) // 约放大128倍
 void obtain_middle_line(void)
 {
     uint8_t row;
+    int16_t left_val = 0, right_val = 0;
+    int16_t left_prev1 = 0, left_prev2 = 0;
+    int16_t right_prev1 = 0, right_prev2 = 0;
+    uint8_t left_lost = 0;
+    uint8_t right_lost = 0;
     center.middle_end_row = (uint8_t)find_min(verge.left_last_point.row, verge.right_last_point.row);
-    // 从 WANT_START_ROW 开始查找中线
     for(row = WANT_START_ROW; row >= center.middle_end_row; row--)
     {
-        // 左右边界都有效
         if(verge.left[row].flag == 1 && verge.right[row].flag == 1)
         {
             center.middle[row].column = (uint8_t)((verge.left[row].column + verge.right[row].column) >> 1);
             center.middle[row].flag = 1;
+            left_prev2 = left_prev1;
+            left_prev1 = verge.left[row].column;
+            right_prev2 = right_prev1;
+            right_prev1 = verge.right[row].column;
+            left_lost = 0;
+            right_lost = 0;
         }
-        // 只有左边界有效
         else if(verge.left[row].flag == 1)
         {
-            center.middle[row].column = (uint8_t)((verge.left[row].column + RIGHT_BOUNDARY_COLUMN) >> 1);
+            right_lost++;
+            if(right_lost <= EXTRA_ROWS && right_prev1 > 0)
+            {
+                right_val = right_prev1 + (right_prev1 - right_prev2);
+                right_val = limit_value(right_val, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                center.middle[row].column = (uint8_t)((verge.left[row].column + right_val) >> 1);
+            }
+            else if(right_lost <= EXTRA_ROWS + BLEND_ROWS && right_prev1 > 0)
+            {
+                right_val = right_prev1 + (right_prev1 - right_prev2);
+                right_val = limit_value(right_val, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                uint8_t step = right_lost - EXTRA_ROWS;
+                float weight = 1.0f - (float)step / (float)(BLEND_ROWS + 1);
+                float extra_center = (verge.left[row].column + right_val) / 2.0f;
+                float fallback_center = (verge.left[row].column + RIGHT_BOUNDARY_COLUMN) / 2.0f;
+                center.middle[row].column = (uint8_t)(weight * extra_center + (1.0f - weight) * fallback_center + 0.5f);
+            }
+            else
+            {
+                center.middle[row].column = (uint8_t)((verge.left[row].column + RIGHT_BOUNDARY_COLUMN) >> 1);
+            }
             center.middle[row].flag = 1;
+            left_prev2 = left_prev1;
+            left_prev1 = verge.left[row].column;
+            left_lost = 0;
         }
-        // 只有右边界有效
         else if(verge.right[row].flag == 1)
         {
-            center.middle[row].column = (uint8_t)((verge.right[row].column + LEFT_BOUNDARY_COLUMN) >> 1);
+            left_lost++;
+            if(left_lost <= EXTRA_ROWS && left_prev1 > 0)
+            {
+                left_val = left_prev1 + (left_prev1 - left_prev2);
+                left_val = limit_value(left_val, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                center.middle[row].column = (uint8_t)((left_val + verge.right[row].column) >> 1);
+            }
+            else if(left_lost <= EXTRA_ROWS + BLEND_ROWS && left_prev1 > 0)
+            {
+                left_val = left_prev1 + (left_prev1 - left_prev2);
+                left_val = limit_value(left_val, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                uint8_t step = left_lost - EXTRA_ROWS;
+                float weight = 1.0f - (float)step / (float)(BLEND_ROWS + 1);
+                float extra_center = (left_val + verge.right[row].column) / 2.0f;
+                float fallback_center = (LEFT_BOUNDARY_COLUMN + verge.right[row].column) / 2.0f;
+                center.middle[row].column = (uint8_t)(weight * extra_center + (1.0f - weight) * fallback_center + 0.5f);
+            }
+            else
+            {
+                center.middle[row].column = (uint8_t)((verge.right[row].column + LEFT_BOUNDARY_COLUMN) >> 1);
+            }
             center.middle[row].flag = 1;
+            right_prev2 = right_prev1;
+            right_prev1 = verge.right[row].column;
+            right_lost = 0;
         }
         center.middle[row].column = limit_value(center.middle[row].column, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
     }
-    // 平滑中线
     smooth_middle_line();
-    // 计算图像误差
     deal_image_differ();
 }
 
 /**
- * @brief 平滑中线
+ * @brief Savitzky-Golay多项式平滑中线
  * @param void
  * @return void
- * @note 使用一阶低通滤波平滑中线，响应速度更快
+ * @note 使用5点2阶Savitzky-Golay滤波平滑中线，响应速度更快
  * @author YuYu
  */
 void smooth_middle_line(void)
 {
     uint8_t row;
-    // 保存原始中线值
     uint8_t original_middle[ROW];
     // 保存原始中线值
     for(row = 0; row < ROW; row++)
@@ -500,24 +550,34 @@ void smooth_middle_line(void)
     // 从 center.middle_end_row 开始平滑中线
     for(row = center.middle_end_row; row <= WANT_START_ROW; row++)
     {
-        if(center.middle[row].flag == 1)
+        if(center.middle[row].flag != 1)
         {
-            // 对当前行应用低通滤波
-            if(row == center.middle_end_row)
-            {
-                // 第一行直接使用原始值
-                center.middle[row].column = original_middle[row];
-            }
-            else if(center.middle[row-1].flag == 1)
-            {
-                // 一阶低通滤波
-                center.middle[row].column = (uint8_t)(MIDDLE_LINE_FILTER * original_middle[row] + (1 - MIDDLE_LINE_FILTER) * center.middle[row - 1].column);
-            }
-            else
-            {
-                // 如果上一行无效，直接使用当前值
-                center.middle[row].column = original_middle[row];
-            }
+            continue;
+        }
+        // 5点2阶Savitzky-Golay系数: [-3, 12, 17, 12, -3] / 35
+        if(row - 2 >= center.middle_end_row && row + 2 <= WANT_START_ROW &&
+           center.middle[row - 2].flag == 1 && center.middle[row - 1].flag == 1 &&
+           center.middle[row + 1].flag == 1 && center.middle[row + 2].flag == 1)
+        {
+            float smoothed = (-3.0f * original_middle[row - 2] +
+                              12.0f * original_middle[row - 1] +
+                              17.0f * original_middle[row] +
+                              12.0f * original_middle[row + 1] +
+                              -3.0f * original_middle[row + 2]) / 35.0f;
+            center.middle[row].column = (uint8_t)(smoothed + 0.5f);
+        }
+        // 边界3点平均平滑
+        else if(row - 1 >= center.middle_end_row && row + 1 <= WANT_START_ROW &&
+                center.middle[row - 1].flag == 1 && center.middle[row + 1].flag == 1)
+        {
+            float smoothed = (original_middle[row - 1] + 
+                             original_middle[row] + 
+                             original_middle[row + 1]) / 3.0f;
+            center.middle[row].column = (uint8_t)(smoothed + 0.5f);
+        }
+        else
+        {
+            center.middle[row].column = original_middle[row];
         }
     }
 }
@@ -567,29 +627,13 @@ void calculate_far_differ(uint8_t far_angle_line)
         float prevent_differ = 0.0f;
         if(model_control.turn_flag == true)
         {
-            uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
-            if(i <= center.middle_end_row)
-            {
-                prevent_differ = (LEFT_MIDDLE_COLUMN - model_control.differ_middle_line) - center.middle[center.middle_end_row].column;
-            }
-            else
-            {
-                prevent_differ = (LEFT_MIDDLE_COLUMN - model_control.differ_middle_line) - center.middle[i].column;
-            }
+            prevent_differ = MAX_DIFFER_BIAS;
         }
         else if(model_control.return_flag == true)
         {
-            uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
-            if(i <= center.middle_end_row)
-            {
-                prevent_differ = (RIGHT_MIDDLE_COLUMN - model_control.differ_middle_line) - center.middle[center.middle_end_row].column;
-            }
-            else
-            {
-                prevent_differ = (RIGHT_MIDDLE_COLUMN - model_control.differ_middle_line) - center.middle[i].column;
-            }
+            prevent_differ = -MAX_DIFFER_BIAS;
         }
-        angle_line.differ_far = 0.7 * prevent_differ + 0.3 * angle_line.last_differ_far;
+        angle_line.differ_far = 0.9f * prevent_differ + 0.1f * angle_line.last_differ_far;
         angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
         angle_line.last_differ_far = angle_line.differ_far;
     }
@@ -598,29 +642,13 @@ void calculate_far_differ(uint8_t far_angle_line)
         float prevent_differ = 0.0f;
         if(model_control.turn_flag == true)
         {
-            uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
-            if(i <= center.middle_end_row)
-            {
-                prevent_differ = (RIGHT_MIDDLE_COLUMN + model_control.differ_middle_line) - center.middle[center.middle_end_row].column;
-            }
-            else
-            {
-                prevent_differ = (RIGHT_MIDDLE_COLUMN + model_control.differ_middle_line) - center.middle[i].column;
-            }
+            prevent_differ = -MAX_DIFFER_BIAS;
         }
         else if(model_control.return_flag == true)
         {
-            uint8_t i = (far_angle_line - (2 * SET_DIFFER_TYPE));
-            if(i <= center.middle_end_row)
-            {
-                prevent_differ = (LEFT_MIDDLE_COLUMN + model_control.differ_middle_line) - center.middle[center.middle_end_row].column;
-            }
-            else
-            {
-                prevent_differ = (LEFT_MIDDLE_COLUMN + model_control.differ_middle_line) - center.middle[i].column;
-            }
+            prevent_differ = MAX_DIFFER_BIAS;
         }
-        angle_line.differ_far = 0.7 * prevent_differ + 0.3 * angle_line.last_differ_far;
+        angle_line.differ_far = 0.9f * prevent_differ + 0.1f * angle_line.last_differ_far;
         angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
         angle_line.last_differ_far = angle_line.differ_far;
     }
@@ -647,11 +675,11 @@ void calculate_far_differ(uint8_t far_angle_line)
         angle_line.differ_far = 0.8 * now_differ + 0.2 * angle_line.last_differ_far; // 互补滤波
         if(judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
         {
-            angle_line.differ_far = angle_line.differ_far > 12 ? angle_line.differ_far : 12;
+            angle_line.differ_far = angle_line.differ_far > 16 ? angle_line.differ_far : 16;
         }
         else if(judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4)
         {
-            angle_line.differ_far = angle_line.differ_far < -12 ? angle_line.differ_far : -12;
+            angle_line.differ_far = angle_line.differ_far < -16 ? angle_line.differ_far : -16;
         }
         angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
         angle_line.last_differ_far = angle_line.differ_far;

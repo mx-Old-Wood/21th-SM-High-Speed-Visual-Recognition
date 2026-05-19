@@ -49,6 +49,7 @@ struct UI_menu // 菜单节点结构体
     struct UI_menu *nextnode;   // 下一个兄弟节点
     struct UI_menu *lastnode;   // 上一个兄弟节点
 };
+extern const char* menu_action_name; // 菜单动作名称
 /****************************** Button Config ******************************/
 extern uint8_t key_num; // 按键数量
 extern zf_driver_gpio key_1, key_2, key_3, key_4, key_5; // 按键引脚
