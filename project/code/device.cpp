@@ -61,7 +61,7 @@ static void update_model_roi_display_state(void)
     prev_last_model_type_for_display = last_model_type;
 }
 
-static void draw_rect_rgb565(uint16_t* buf, int width, int height, int x, int y, int w, int h, uint16_t color)
+void draw_rect_rgb565(uint16_t* buf, int width, int height, int x, int y, int w, int h, uint16_t color)
 {
     if(buf == nullptr || width <= 0 || height <= 0 || w <= 0 || h <= 0)
     {

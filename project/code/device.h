@@ -40,6 +40,7 @@ extern pwm_info esc_info;
 extern bool system_self_lock;
 class TFLiteCameraClassifier;
 extern TFLiteCameraClassifier classifier;
+void draw_rect_rgb565(uint16_t* buf, int width, int height, int x, int y, int w, int h, uint16_t color);
 
 /****************************** TCP ******************************/
 uint32_t tcp_send_wrap(const uint8_t *buf, uint32_t len); // TCP发送数据

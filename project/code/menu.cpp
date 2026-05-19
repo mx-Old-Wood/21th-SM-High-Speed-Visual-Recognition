@@ -31,6 +31,10 @@ zf_driver_gpio  key_4(KEY_4_PATH, O_RDWR);
 zf_driver_gpio  key_5(KEY_5_PATH, O_RDWR);
 zf_driver_gpio *keys[5] = {&key_1, &key_2, &key_3, &key_4, &key_5}; // 按键指针数组
 
+// 前向声明，供 UI_menu_display() 中 Model ROI 显示使用
+static int16_t calculate_string_width(const char *string);
+static void fill_rect(uint16 x, uint16 y, uint16 w, uint16 h, uint16 color);
+
 /**
  * @brief 初始化菜单系统
  * @param void
@@ -72,6 +76,7 @@ void UI_menu_init(void)
         creat_UI_menu_folder(repository_second, "Gray Image");
         creat_UI_menu_folder(repository_second, "Binary Image");
         creat_UI_menu_folder(repository_second, "Customized Image");
+        creat_UI_menu_folder(repository_second, "Model ROI");
     }
     if(repository_third != NULL) // PID Parameter 目录
     {
@@ -245,6 +250,81 @@ void UI_menu_display(void)
                     obtain_middle_line();
                     display_image();
                     ips200.displayimage_gray(image_buffer[0], COL, ROW);
+                }
+                else if(strcmp(menu_action_name, "Model ROI") == 0 && rgb_img != NULL)
+                {
+                    bool roi_valid = false;
+                    if(gray_img != NULL)
+                    {
+                        // 保存关键状态，避免影响主循环的模型识别逻辑
+                        bool saved_detect = stop.detect_RGB_red;
+                        int16_t saved_blx = bottom_left_x, saved_bly = bottom_left_y;
+                        int16_t saved_brw = red_block_w, saved_brh = red_block_h;
+                        float saved_area = model_area;
+                        uint8_t saved_coord_flag = model_coord_flag;
+                        uint8_t saved_block_x = model_control.block_x;
+                        uint8_t saved_block_y = model_control.block_y;
+                        bool saved_return_flag = model_control.return_flag;
+                        // 处理灰度图像：二值化 + 边界搜索 + 中线提取
+                        memcpy(image_buffer[0], gray_img, COL * ROW * sizeof(uint8_t));
+                        cv::Mat menu_binary(ROW, COL, CV_8UC1, image_buffer[0]);
+                        float OTSU_threshold = cv::threshold(menu_binary, menu_binary, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
+                        cv::threshold(menu_binary, menu_binary, OTSU_threshold - adaption_threshold, 255, cv::THRESH_BINARY);
+                        gray_image = gray_img;
+                        rgb_image = rgb_img;
+                        search_image_edge();
+                        obtain_middle_line();
+                        // 检测红色色块并计算模型ROI区域
+                        model_control.return_flag = false;
+                        if(detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN))
+                        {
+                            if(model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA
+                                && classifier.captureFrame())
+                            {
+                                classifier.runInference();
+                                roi_valid = true;
+                            }
+                        }
+                        // 恢复关键状态
+                        stop.detect_RGB_red = saved_detect;
+                        bottom_left_x = saved_blx; bottom_left_y = saved_bly;
+                        red_block_w = saved_brw; red_block_h = saved_brh;
+                        model_area = saved_area;
+                        model_coord_flag = saved_coord_flag;
+                        model_control.block_x = saved_block_x;
+                        model_control.block_y = saved_block_y;
+                        model_control.return_flag = saved_return_flag;
+                    }
+                    // 显示彩色图像并叠加ROI矩形框
+                    ips200.displayimage_rgb565(rgb_img, UVC_WIDTH, UVC_HEIGHT);
+                    if(roi_valid && classifier.hasRoiRect())
+                    {
+                        cv::Rect r = classifier.getRoiRect();
+                        int x0 = r.x, y0 = r.y, x1 = r.x + r.width - 1, y1 = r.y + r.height - 1;
+                        ips200.draw_line(x0, y0, x1, y0, RGB565_RED);
+                        ips200.draw_line(x0, y1, x1, y1, RGB565_RED);
+                        ips200.draw_line(x0, y0, x0, y1, RGB565_RED);
+                        ips200.draw_line(x1, y0, x1, y1, RGB565_RED);
+                        // 在ROI框上方绘制标签（类似YOLO识别框）
+                        char label_text[32];
+                        snprintf(label_text, sizeof(label_text), "%s %.2f",
+                            classifier.getPredictionLabel(), classifier.getPredictionConfidence());
+                        int16_t label_w = calculate_string_width(label_text);
+                        int16_t label_x = x0;
+                        int16_t label_y = y0 - SCREEN_FONT_SIZE;
+                        if(label_y < 0) label_y = y0;
+                        // 若标签超出屏幕右边界，则反方向以ROI框右边为基准向左扩展
+                        if(label_x + label_w + 4 > SCREEN_WIDTH) label_x = x1 - label_w - 4;
+                        if(label_x < 0) label_x = 0;
+                        fill_rect(label_x, label_y, label_w + 4, SCREEN_FONT_SIZE, RGB565_RED);
+                        ips200.set_pen_color(RGB565_WHITE);
+                        ips200.set_background_color(RGB565_RED);
+                        ips200.show_string(label_x + 2, label_y, label_text);
+                        ips200.set_pen_color(DEFAULT_PENCOLOR);
+                        ips200.set_background_color(DEFAULT_BGCOLOR);
+                        // 清除菜单模式下产生的多数投票历史，避免污染主循环推理
+                        classifier.resetMajorityFilter();
+                    }
                 }
             }
             uint8_t key = key_scan();
@@ -718,7 +798,8 @@ void arrow_scan(void)
             if(strcmp(arrow->name, "Color Image") == 0
                 || strcmp(arrow->name, "Gray Image") == 0
                 || strcmp(arrow->name, "Binary Image") == 0
-                || strcmp(arrow->name, "Customized Image") == 0)
+                || strcmp(arrow->name, "Customized Image") == 0
+                || strcmp(arrow->name, "Model ROI") == 0)
             {
                 menu_action_name = arrow->name;
             }
