@@ -26,6 +26,7 @@
 #define BLEND_ROWS                 (4)              // 渐变混合行数
 /****************************** calculate image differ ******************************/
 #define FAR_DIFFER_MAX             (60.0)           // 60.0 远端放大偏差最大
+#define AMPLIFICATION_DIFFER       (25.0)           // 25.0 放大偏差标准值
 #define MAX_DIFFER_BIAS            (40.0)           // 40.0 基础转向偏差阈值
 #define IMAGE_DIFFER_MAX           (180.0)          // 180.0 远端放大偏差最大
 #define BLDC_DIFFER_MAX            (20.0)           // 20.0 BLDC偏差最大

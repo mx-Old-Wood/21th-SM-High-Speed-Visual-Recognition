@@ -19,7 +19,7 @@
 /****************************** obstacle ******************************/
 #define  OBSTACLE_JUDGE_DIFFER      (16)        // 判断避障的误差阈值
 #define  OBSTACLE_JUDGE_ROW         (52)        // 判断避障的丢线行
-#define  OBSTACLE_DISTANCE          (2800)      // 计算退出避障的距离 24cm
+#define  OBSTACLE_DISTANCE          (3400)      // 计算退出避障的距离 34cm
 /****************************** ramp ******************************/
 #define  RAMP_JUDGE_START_ROW       (70)                                    // 判断坡道的起始行
 #define  RAMP_JUDGE_END_ROW         (40)                                    // 判断坡道的结束行
@@ -27,7 +27,7 @@
 #define  RAMP_JUDGE_TIMES           ((RAMP_JUDGE_START_ROW - RAMP_JUDGE_END_ROW)/3)     // 判断坡道的次数
 #define  RAMP_STANDER_WIDTH         (42)                                    // 单边边线的标准阈值
 #define  RAMP_DIFFER_ROW            (85)                                    // 坡道计算误差行
-#define  RAMP_DISTANCE              (12000)                                 // 计算退出坡道的距离 1.2m
+#define  RAMP_DISTANCE              (8000)                                 // 计算退出坡道的距离 0.8m
 /****************************** island ******************************/
 #define  JUDGE_ISLAND_MAX_ROW       (40)        // 判断环岛的最大行
 #define  JUDGE_ISLAND_MIN_ROW       (54)        // 判断环岛的最小行
@@ -98,6 +98,13 @@ struct island // 环岛
     float right_type4_b;
 };
 extern struct island judge_island;
+struct cooldown // 元素冷却
+{
+    uint8_t roadblock_cooldown;
+    uint8_t ramp_cooldown;
+    uint8_t island_cooldown;
+};
+extern struct cooldown element_cooldown;
 
 /****************************** image tracing ******************************/
 void search_edge_init(void); // 初始化搜索边界

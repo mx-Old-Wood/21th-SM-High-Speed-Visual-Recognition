@@ -25,7 +25,7 @@ int main(int, char**)
             }
             else
             {
-                esc_set_duty(600);
+                esc_set_duty(700);
             }
             #endif
             if(uvc_dev.wait_image_refresh() == 0) // 阻塞等待摄像头完成新一帧图像的采集和刷新
@@ -49,7 +49,7 @@ int main(int, char**)
                     obtain_middle_line(); // 获取中线
                     // 检测红色色块
                     if(stop.misjudge_flag == false && judge_ramp.flag == false
-                        && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false
+                        && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false// && element_cooldown.roadblock_cooldown == 0
                         && judge_island.left_island_type == 0 && judge_island.right_island_type == 0) // 部分元素内不判断红色色块
                     {
                         static uint8_t detect_red_block_count = 0;
@@ -91,7 +91,7 @@ int main(int, char**)
                         //     classifier.runInference();
                         //     detect_model();
                         // }
-                        system_delay_ms(10); 
+                        system_delay_ms(8); 
                         /********模型识别调用********/
                         // 识别模型
                         detect_model();

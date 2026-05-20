@@ -72,6 +72,13 @@ struct island judge_island =
     .right_type4_k = 0.0,
     .right_type4_b = 0.0
 };
+// 元素冷却
+struct cooldown element_cooldown =
+{
+    .roadblock_cooldown = 0,
+    .ramp_cooldown = 0,
+    .island_cooldown = 0
+};
 // 元素状态变量，用于跟踪上一次的状态
 static bool last_cross_flag = false;
 static bool last_cross_left_flag = false;
@@ -954,8 +961,13 @@ void search_zebra_line(void)
  * @note 搜索避障，用于判断是否有避障
  * @author YuYu
  */
- void search_roadblock(void)
- {
+void search_roadblock(void)
+{
+    if(element_cooldown.roadblock_cooldown > 0)
+    {
+        element_cooldown.roadblock_cooldown--;
+        return; // 冷却中，不检测避障
+    }
     static uint8_t road_block_type = 0;
     judge_roadblock.left_line = verge.left_lose_line.row;
     judge_roadblock.right_line = verge.right_lose_line.row;
@@ -1033,7 +1045,7 @@ void search_zebra_line(void)
         if(road_block_type == 1)
         {
             float type1_k = (verge.left[verge.left_first_point.row - 5].column - verge.left[verge.left_last_point.row + 5].column) * 1.0f/((verge.left_first_point.row - 5) - (verge.left_last_point.row + 5));
-            float type1_b = (verge.left[judge_roadblock.left_line].column + 8) - type1_k * judge_roadblock.left_line;
+            float type1_b = (verge.left[judge_roadblock.left_line].column + 10) - type1_k * judge_roadblock.left_line;
             linear_function_draw_line(image_buffer, judge_roadblock.left_line, verge.right_last_point.row, type1_k, type1_b, 1);
             if((verge.left_first_point.row - verge.left_last_point.row) < 25)
             {
@@ -1059,7 +1071,7 @@ void search_zebra_line(void)
         if(road_block_type == 1)
         {
             float type1_k = (verge.right[verge.right_first_point.row - 5].column - verge.right[verge.right_last_point.row + 5].column) * 1.0f/((verge.right_first_point.row - 5) - (verge.right_last_point.row + 5));
-            float type1_b = (verge.right[judge_roadblock.right_line].column - 8) - type1_k * judge_roadblock.right_line;
+            float type1_b = (verge.right[judge_roadblock.right_line].column - 10) - type1_k * judge_roadblock.right_line;
             linear_function_draw_line(image_buffer, judge_roadblock.right_line, verge.left_last_point.row, type1_k, type1_b, 2);
             if((verge.right_first_point.row - verge.right_last_point.row) < 25)
             {
@@ -1090,9 +1102,10 @@ void search_zebra_line(void)
             judge_roadblock.right_roadblock_flag = false;
             judge_roadblock.encoder_count = 0;
             road_block_type = 0;
+            element_cooldown.roadblock_cooldown = 100; // 完成避障后设置冷却时间
         }
     }
- }
+}
 
 /**
  * @brief 搜索坡道
@@ -1103,6 +1116,11 @@ void search_zebra_line(void)
  */
 void search_ramp(void)
 {
+    if(element_cooldown.ramp_cooldown > 0)
+    {
+        element_cooldown.ramp_cooldown--;
+        return; // 冷却中，不检测坡道
+    }
     if(judge_ramp.flag == false) // 进入坡道
     {
         // 检测宽度
@@ -1153,6 +1171,7 @@ void search_ramp(void)
         {
             judge_ramp.flag = false;
             judge_ramp.encoder_count = 0;
+            element_cooldown.ramp_cooldown = 100; // 完成坡道后设置冷却时间
         }
         // printf("judge_ramp.encoder_count = %d\n", judge_ramp.encoder_count);
     }
@@ -1167,6 +1186,11 @@ void search_ramp(void)
  */
 void search_left_island(void)
 {
+    if(element_cooldown.island_cooldown > 0)
+    {
+        element_cooldown.island_cooldown--;
+        return; // 冷却中，不检测左环岛
+    }
     float k, b;
     uint8_t row, column;
     // 判断左环岛
@@ -1621,6 +1645,7 @@ void search_left_island(void)
             lefth5_shangjiandian_column = 0;
             lefth5_shangjiandian_flag = false;
             judge_island.left_island_type = 0;
+            element_cooldown.island_cooldown = 100; // 完成左环岛后设置冷却时间
         }
     }
 }
@@ -1634,6 +1659,11 @@ void search_left_island(void)
  */
 void search_right_island(void)
 {
+    if(element_cooldown.island_cooldown > 0)
+    {
+        element_cooldown.island_cooldown--;
+        return; // 冷却中，不检测右环岛
+    }
     float k, b;
     uint8_t row, column;
     // 判断右环岛
@@ -2078,6 +2108,7 @@ void search_right_island(void)
             righth5_shangjiandian_column = 0;
             righth5_shangjiandian_flag = false;
             judge_island.right_island_type = 0;
+            element_cooldown.island_cooldown = 100; // 完成右环岛后设置冷却时间
         }
     }
 }
@@ -2104,7 +2135,7 @@ void judge_element(void)
             && judge_island.left_island_type == 0 && judge_island.right_island_type == 0
             )
         {
-            // search_zebra_line(); // 搜索斑马线
+            search_zebra_line(); // 搜索斑马线
         }
         if(judge_zebra_line.flag != 2
             && judge_ramp.flag == false
@@ -2206,7 +2237,7 @@ void element_reminder(void)
     {
         printf("\033[1;34m[ELEMENT]\033[0m ZEBRA_LINE.\r\n");
         printf("\033[1;31m[SUCCESS]\033[0m 你问我为什么? What can I say? 周润 out!\r\n");
-        beep_enable(1);
+        // beep_enable(1);
         last_zebra_line_flag = judge_zebra_line.flag;
     }
     else if(judge_roadblock.left_roadblock_flag && !last_left_roadblock_flag)

@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 120; // 80 100 120 140 160
+int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -90,7 +90,7 @@ void speed_control(void)
     encoder.right = moving_filter_calculate(&filter_right, right);
     if(integral_limit_flag == 0)
     {
-        motor_departure(1500);
+        motor_departure(2000);
     }
     else
     {
@@ -134,6 +134,8 @@ void motor_departure(int16_t max_acc_pwm)
         judge_zebra_line.flag = 1;      // 退出斑马线发车误判
         left_speed.out = 0.0;
         right_speed.out = 0.0;
+        left_speed.integral = 0.0;  // 清零积分项
+        right_speed.integral = 0.0;
     }
 }
 
@@ -535,15 +537,30 @@ int16_t speed_decision(void)
     float differ = speed_differ;
     float radio = (differ - SPEED_DEAD_ZONE) / (float)(FAR_DIFFER_MAX - SPEED_DEAD_ZONE);
     radio = limit_value(radio, 1.0f, 0.0f);  // 限制 [0, 1]
-    float curve = radio * radio;
-    float desire_speed;
-    if(judge_ramp.flag == true)
+    float curve = 1.0f - exp(-radio * 3.0f);
+    float desire_speed = 0.0f;
+    if(judge_ramp.flag == true) // 坡道
     {
-        desire_speed = (float)(constant_speed * (1 -  RAMP_DECREASE_SPEED));
+        desire_speed = (float)(constant_speed * RAMP_DECREASE_SPEED);
     }
-    else if(judge_island.left_island_type || judge_island.right_island_type)
+    else if(judge_island.left_island_type || judge_island.right_island_type) // 环岛
     {
-        desire_speed = (float)(decision.max_speed - (decision.max_speed - constant_speed) * radio);
+        // desire_speed = (float)decision.max_speed;
+        if((judge_island.left_island_type == 1 || judge_island.left_island_type == 2) 
+            || (judge_island.right_island_type == 1 || judge_island.right_island_type == 2))
+        {
+            desire_speed = (float)constant_speed;
+        }
+        else
+        {
+            desire_speed = (float)(decision.max_speed - (decision.max_speed - constant_speed) * curve);
+        }
+    }
+    else if(fabs(angle_line.differ_far - angle_line.last_differ_far) < 4.0f && speed_differ < SPEED_DEAD_ZONE
+        && verge.left_last_point.row < (WANT_END_ROW + 8) && verge.right_last_point.row < (WANT_END_ROW + 8)
+        && verge.left_last_point.column > (LEFT_BOUNDARY_COLUMN + 28) && verge.right_last_point.column < (RIGHT_BOUNDARY_COLUMN - 28)) // 直道
+    {
+        desire_speed = (float)(constant_speed * STRAIGHT_SPEED);
     }
     else
     {

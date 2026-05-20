@@ -597,7 +597,7 @@ void deal_image_differ(void)
     // calculate decision differ
     angle_line.differ_decision = angle_line.differ_far;
     // image differ PID
-    float image_differ_err = differ_Kp1[SET_DIFFER_TYPE] * (angle_line.differ_far * fabs(angle_line.differ_far))/30.0 
+    float image_differ_err = differ_Kp1[SET_DIFFER_TYPE] * (angle_line.differ_far * fabs(angle_line.differ_far))/AMPLIFICATION_DIFFER 
                            + differ_Kp2[SET_DIFFER_TYPE] * angle_line.differ_far
                            + differ_Kd[SET_DIFFER_TYPE] * (angle_line.differ_far - angle_line.last_differ_far);
     angle_line.differ_far = limit_value(image_differ_err, IMAGE_DIFFER_MAX, -IMAGE_DIFFER_MAX);
@@ -614,8 +614,8 @@ void calculate_far_differ(uint8_t far_angle_line)
 {
     uint8_t far_line = ((far_angle_line + 2) - (2 * SET_DIFFER_TYPE));
     #if 1 == USE_SPEED_DECISION
-    far_line = far_line - (uint8_t)((set_speed - 80)/10);
-    far_line = limit_value(far_line, (far_line + 4), (far_line - 8));
+    far_line = far_line - (uint8_t)((set_speed - 80)/5);
+    far_line = limit_value(far_line, (far_line + 4), (far_line - 16));
     #endif
     if(judge_ramp.flag == true) // 坡道
     {
