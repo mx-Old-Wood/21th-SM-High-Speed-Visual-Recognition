@@ -14,7 +14,7 @@
 #define  MY_PI                      (3.1415926f) // π
 #define  delta_T                    (0.01f) // 时间间隔
 /****************************** POS PID ******************************/
-#define  SET_DIFFER_TYPE            (1) // set_speed以80为基础，每次增加20
+#define  SET_DIFFER_TYPE            (0) // set_speed以80为基础，每次增加20
 
 /****************************** gyroscope ******************************/
 struct dir // 陀螺仪姿态角结构体
