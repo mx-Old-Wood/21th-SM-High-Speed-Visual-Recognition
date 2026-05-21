@@ -91,7 +91,7 @@ int main(int, char**)
                         //     classifier.runInference();
                         //     detect_model();
                         // }
-                        system_delay_ms(8); 
+                        system_delay_ms(4); 
                         /********模型识别调用********/
                         // 识别模型
                         detect_model();

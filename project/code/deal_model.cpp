@@ -197,7 +197,7 @@ void detect_model(void)
     i++;
     if(i >= 2)
     {
-        model_type = 1;
+        model_type = 2;
     }
     if(i >= 4) // 假设0.03s识别完模型
     {
