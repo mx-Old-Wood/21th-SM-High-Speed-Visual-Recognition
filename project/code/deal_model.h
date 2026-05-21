@@ -8,7 +8,7 @@
 #define  MAX_AREA                   (925.0)     // 最大色块面积 15cm 625.0
 #define  DEAL_MODEL_AREA            (225.0)     // 模型识别最小面积阈值 45cm 225.0
 #define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 30cm 600.0
-#define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
+#define  CENTER_TOLERANCE           (0.2)       // 中心色块位置容差 10% 0.1
 #define  ROI_MIN_AREA               (40 * 40)   // ROI最小面积（像素），过小可能是噪声
 #define  DEVIATION_THRESHOLD_LOW    (100.0f)    // 偏差阈值(低等级)
 #define  DEVIATION_THRESHOLD_HIGH   (100.0f)    // 偏差阈值(高等级)

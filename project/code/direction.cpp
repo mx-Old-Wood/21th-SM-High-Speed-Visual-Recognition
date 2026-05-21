@@ -8,21 +8,23 @@ float gyro_Kp = 1.24; // 1.24
 float gyro_Ki = 0.005; // 0.005
 float gyro_Kd = 1.2; // 1.2
 // 角度环 set_speed38 80时a1.8Ki = 0.0，angle_Kd = 16.0
-float angle_Kp = 2.5; // 2.4
+float angle_Kp = 2.4; // 2.4
 float angle_Ki = 0.0;
-float angle_Kd = 2.0; // 2.0
+float angle_Kd = 1.0; // 2.0
 float angle_island_Kp = 2.6; // 2.4
 float angle_island_Ki = 0.0;
 float angle_island_Kd = 2.0; // 2.0
 // 偏差环 set_speed = 80时differ_Kp1 = 0.0，differ_Kp2 = 1.0，differ_Kd = 0.0
 #if 0 == USE_SPEED_DECISION
-float differ_Kp1[10] = {0.0, 0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0};
-float differ_Kp2[10] = {1.0, 1.2, 1.4, 1.5, 1.8, 1.0, 1.0, 1.0, 1.0, 1.0};
-float differ_Kd[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+float differ_Kp1[10] = {0.0, 0.1, 0.2, 0.2, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0};
+float differ_Kp2[10] = {1.0, 1.1, 1.2, 1.3, 1.5, 1.0, 1.0, 1.0, 1.0, 1.0};
+float differ_K3[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}; // 近端
+float differ_Kd[10] = {1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 #elif 1 == USE_SPEED_DECISION
-float differ_Kp1[10] = {0.0, 0.0, 0.2, 0.2, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0}; 
-float differ_Kp2[10] = {1.0, 1.2, 1.4, 1.8, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0};
-float differ_Kd[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+float differ_Kp1[10] = {0.0, 0.1, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0}; 
+float differ_Kp2[10] = {1.0, 1.1, 1.2, 1.2, 1.2, 1.0, 1.0, 1.0, 1.0, 1.0};
+float differ_K3[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}; // 近端
+float differ_Kd[10] = {1.0, 1.0, 1.5, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 #endif 
 // gyroscope
 struct gyroscope gyro;

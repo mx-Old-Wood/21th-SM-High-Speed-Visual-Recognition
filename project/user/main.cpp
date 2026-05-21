@@ -49,7 +49,7 @@ int main(int, char**)
                     obtain_middle_line(); // 获取中线
                     // 检测红色色块
                     if(stop.misjudge_flag == false && judge_ramp.flag == false
-                        && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false
+                        && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false && element_cooldown.roadblock_cooldown == 0
                         && judge_island.left_island_type == 0 && judge_island.right_island_type == 0) // 部分元素内不判断红色色块
                     {
                         static uint8_t detect_red_block_count = 0;
