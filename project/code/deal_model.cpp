@@ -211,45 +211,24 @@ uint8_t model_index_categorize(void)
  * @note 搜索模型，返回其类型
  * @author YuYu
  */
-// void detect_model(void)
-// {
-//     // 模型识别
-//     static int16_t i = 0;
-//     i++;
-//     model_type = 3;
-//     // 识别到模型时改变偏差实现转弯
-//     // if(model_type != 0)
-//     // {
-//     //     float model_differ = 0.0;
-//     //     if(model_type == 1) // Left
-//     //     {
-//     //         model_differ = angle_line.differ_far + 40;
-//     //     }
-//     //     else if(model_type == 2) // Right
-//     //     {
-//     //         model_differ = angle_line.differ_far - 40;
-//     //     }
-//     //     else if(model_type == 3) // Str
-//     //     {
-//     //         model_differ = angle_line.differ_far;
-//     //     }
-//     //     angle_line.differ_far = model_differ;
-//     // }
-//     if(i >= 5) // 假设0.03s识别完模型
-//     {
-//         stop.detect_RGB_red = false;
-//         stop.misjudge_flag = true;
-//         model_type = 0;
-//         classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
-//         i = 0;
-//     }
-// }
-
 static bool model_finish_flag = false;
 
 void detect_model(void)
 {
     // 模型识别
+    #if MODEL_TESTING == 1
+    static int16_t i = 0;
+    i++;
+    if(i >= 2)
+    {
+        model_type = 2;
+    }
+    if(i >= 4) // 假设0.03s识别完模型
+    {
+        // classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
+        i = 0;
+    }
+    #else
     static uint8_t i = 0;
     model_output[i] = Active_classifier.getPredictionIndex();
     i = (i + 1) % 5;
@@ -284,6 +263,7 @@ void detect_model(void)
         memset(model_output, -1, sizeof(model_output));
         model_finish_flag = false;
     }
+    #endif
 }
 /****************************** model ******************************/
   
@@ -662,7 +642,7 @@ bool TFLiteCameraClassifier::captureFrame()
     cv::cvtColor(rgb565_img, src_img_, cv::COLOR_BGR5652BGR);
     if(src_img_.empty())
     {
-        printf("第%d帧:图像为空\n", frame_count_ + 1);
+        printf("TFLITE第%d帧:图像为空\n", frame_count_ + 1);
         return false;
     }
     // 提取ROI区域
@@ -692,7 +672,7 @@ bool TFLiteCameraClassifier::preprocessImage()
     }
     if(ENABLE_FIRST_FRAME_DEBUG && !first_frame_logged_ && frame_count_ == 1)
     {
-        printf("\n===== 第1帧预处理日志 =====\n");
+        printf("\n===== TFLITE第1帧预处理日志 =====\n");
         printf("原始尺寸：%d x %d\n", src_img_.cols, src_img_.rows);
         printf("原始图像数据类型：%s\n", src_img_.type() == CV_8UC3 ? "CV_8UC3 (8位BGR)" : "未知类型");
         printf("ROI 矩形:x=%d, y=%d, w=%d, h=%d\n", roi_rect_.x, roi_rect_.y, roi_rect_.width, roi_rect_.height);
@@ -740,9 +720,9 @@ bool TFLiteCameraClassifier::runInference()
     auto end = std::chrono::high_resolution_clock::now();
     last_inference_time_us_ = std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
     parseOutput();
-    if (frame_count_ % LOG_PRINT_FREQUENCY == 0)
+    if (frame_count_ % LOG_PRINT_FREQUENCY == 0 )
     {
-        printf("[第%d帧] %s (%.4f) | 耗时 %lld us\n",frame_count_, class_labels[max_index_], max_confidence_, last_inference_time_us_);
+        printf("[TFLITE第%d帧] %s (%.4f) | 耗时 %lld us\n",frame_count_, class_labels[max_index_], max_confidence_, last_inference_time_us_);
         printf("ROI 矩形:x=%d, y=%d, w=%d, h=%d\n", roi_rect_.x, roi_rect_.y, roi_rect_.width, roi_rect_.height);
         printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
     }
