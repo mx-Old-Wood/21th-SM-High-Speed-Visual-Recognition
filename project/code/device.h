@@ -25,7 +25,7 @@
 #define  DIR_2_PATH          ZF_GPIO_MOTOR_2    // 电机方向2引脚
 #define  ESC_PATH            ZF_PWM_ESC_1       // 电调ESC引脚
 /****************************** model initial ******************************/
-#define  MODEL_SELECTION            (1)         // 模型选择 0：不开启模型 1：启用TFLITE 2：启用NCNN
+#define  MODEL_SELECTION            (2)         // 模型选择 0：不开启模型 1：启用TFLITE 2：启用NCNN
 #if MODEL_SELECTION == 1
     #define Active_classifier TFLiteclassifier
 #elif MODEL_SELECTION == 2
