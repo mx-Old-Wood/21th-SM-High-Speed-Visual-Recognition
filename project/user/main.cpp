@@ -55,7 +55,7 @@ int main(int, char**)
                         static uint8_t detect_red_block_count = 0;
                         if(stop.detect_RGB_red == false)
                         {
-                            if(++detect_red_block_count >= 4)
+                            if(++detect_red_block_count >= 2)
                             {
                                 detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
                                 detect_red_block_count = 0;
@@ -85,16 +85,11 @@ int main(int, char**)
                     // 模型识别
                     if(stop.detect_RGB_red == true)
                     {
-                        /********模型识别调用********/
-                        // if(model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA && classifier.captureFrame())
-                        // {
-                        //     classifier.runInference();
-                        //     detect_model();
-                        // }
-                        system_delay_ms(4); 
-                        /********模型识别调用********/
-                        // 识别模型
-                        detect_model();
+                        if (model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA && Active_classifier.captureFrame())
+                        {
+                            Active_classifier.runInference();
+                            detect_model();
+                        }
                     }
                     // display_image();
                     // ips200.displayimage_gray(image_buffer[0], COL, ROW);
@@ -105,7 +100,7 @@ int main(int, char**)
                 #if USE_TCP_SERVER != 0
                 static uint8_t TCP_count = 0;
                 TCP_count++;
-                if(TCP_count > 4)
+                if(TCP_count > 0)
                 {
                     TCP_send_data();
                     TCP_count = 0;

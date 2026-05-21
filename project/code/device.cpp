@@ -20,8 +20,84 @@ uint8_t image_buffer_tcp[ROW][COL];
 volatile int16_t dl1x_distance = 0;
 bool system_self_lock = false;
 zf_driver_gpio  beep(BEEP_PATH, O_RDWR);
+#if MODEL_SELECTION == 1
 // TFLite模型处理类对象
-TFLiteCameraClassifier classifier;
+TFLiteCameraClassifier TFLiteclassifier;
+#elif MODEL_SELECTION == 2
+// NCNN模型处理类对象
+NCNNCameraClassifier NCNNclassifier;
+#endif
+// 模型ROI显示相关变量
+static constexpr uint8_t MODEL_ROI_HOLD_FRAMES = 10;
+static cv::Rect model_roi_display_rect;
+static bool model_roi_display_valid = false;
+static uint8_t model_roi_display_countdown = 0;
+static uint8_t prev_model_type_for_display = 0;
+static uint8_t prev_last_model_type_for_display = 0;
+
+static inline uint16_t swap_u16(uint16_t v)
+{
+    return (uint16_t)((v << 8) | (v >> 8));
+}
+
+static void update_model_roi_display_state(void)
+{
+    // Latch the current ROI when a new recognition result is produced so the
+    // overlay behaves like a short-lived detection box instead of flickering.
+    bool new_model_output = ((model_type != 0) && (prev_model_type_for_display == 0))
+        || ((last_model_type != 0) && (prev_last_model_type_for_display == 0));
+
+    if(new_model_output && Active_classifier.hasRoiRect())
+    {
+        model_roi_display_rect = Active_classifier.getRoiRect();
+        model_roi_display_valid = true;
+        model_roi_display_countdown = MODEL_ROI_HOLD_FRAMES;
+    }
+    else if(model_roi_display_countdown > 0)
+    {
+        model_roi_display_countdown--;
+        if(model_roi_display_countdown == 0)
+        {
+            model_roi_display_valid = false;
+        }
+    }
+
+    prev_model_type_for_display = model_type;
+    prev_last_model_type_for_display = last_model_type;
+}
+
+void draw_rect_rgb565(uint16_t* buf, int width, int height, int x, int y, int w, int h, uint16_t color)
+{
+    if(buf == nullptr || width <= 0 || height <= 0 || w <= 0 || h <= 0)
+    {
+        return;
+    }
+
+    int x0 = x;
+    int y0 = y;
+    int x1 = x + w - 1;
+    int y1 = y + h - 1;
+
+    if(x0 < 0) x0 = 0;
+    if(y0 < 0) y0 = 0;
+    if(x1 >= width) x1 = width - 1;
+    if(y1 >= height) y1 = height - 1;
+    if(x0 > x1 || y0 > y1)
+    {
+        return;
+    }
+
+    for(int xx = x0; xx <= x1; xx++)
+    {
+        buf[y0 * width + xx] = color;
+        buf[y1 * width + xx] = color;
+    }
+    for(int yy = y0; yy <= y1; yy++)
+    {
+        buf[yy * width + x0] = color;
+        buf[yy * width + x1] = color;
+    }
+}
 
 /****************************** TCP ******************************/
 /**
@@ -129,10 +205,16 @@ void TCP_send_data(void)
 {
     if(1 == USE_TCP_SERVER)
     {
+        update_model_roi_display_state();
         // 图像数据格式转换：高低位字节交换(摄像头采集的RGB565数据高低位顺序与上位机解析要求不一致，必须交换后才能正常显示彩色图像)
         for(uint32_t i = 0; i < UVC_WIDTH * UVC_HEIGHT; i++)
         {
             ((uint16_t *)rgb_image_tcp[0])[i] = (((uint16_t *)rgb_image)[i] & 0xFF) <<8 | (((uint16_t *)rgb_image)[i] & 0xFF00) >>8;
+        }
+        if(SHOW_MODEL_ROI && model_roi_display_valid && model_roi_display_countdown > 0)
+        {
+            const cv::Rect r = model_roi_display_rect;
+            draw_rect_rgb565((uint16_t*)rgb_image_tcp[0], UVC_WIDTH, UVC_HEIGHT, r.x, r.y, r.width, r.height, swap_u16(0xF800));
         }
         seekfree_assistant_camera_send();
     }
@@ -205,6 +287,19 @@ int8_t device_self_detect(void)
         printf("UVC camera initial error.\r\n");
         return -1;
     }
+    #if MODEL_SELECTION == 1
+    if (!TFLiteclassifier.init(&uvc_dev))
+    {
+        return -1;
+    }
+    #elif MODEL_SELECTION == 2
+    NCNNclassifier.SetInputSize(NCNN_INPUT_WIDTH, NCNN_INPUT_HEIGHT);
+    NCNNclassifier.SetLabels({"Supplies", "Vehicle", "Weapon"});
+    if (!NCNNclassifier.init())
+    {
+        return -1;
+    }
+    #endif
     // 初始化陀螺仪，自动检测挂载的IMU型号并完成底层配置
     imu_dev.init();
     gyroscope_init();

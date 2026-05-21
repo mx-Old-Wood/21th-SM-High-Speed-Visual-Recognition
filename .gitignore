@@ -1,10 +1,44 @@
 .vscode/
-project/out/
-*.o
-*.d
-*.a
-*.so
-CMakeFiles/
-CMakeCache.txt
-cmake_install.cmake
-Makefile
+
+# Build outputs
+**/project/out/
+**/out/CMakeFiles/
+**/out/Makefile
+**/out/cmake_install.cmake
+**/out/CMakeCache.txt
+**/out/*.cmake
+**/out/*.bin
+**/out/*.o
+**/out/*.o.d
+**/out/*.a
+**/out/a.out
+**/out/project
+
+# Repeated prebuilt ML artifacts
+**/libraries/zf_components/ncnn/lib/libncnn.a
+**/libraries/zf_components/ncnn/bin/ncnn2table
+**/libraries/zf_components/ncnn/bin/ncnnoptimize
+**/libraries/zf_components/tflm/lib/libtflm.a
+
+# Archives
+*.zip
+
+# Kernel and firmware build artifacts
+linux-4.19-202506/vmlinux*
+linux-4.19-202506/.tmp_*
+linux-4.19-202506/**/*.o
+linux-4.19-202506/**/*.ko
+linux-4.19-202506/**/*.a
+linux-4.19-202506/**/*.cmd
+linux-4.19-202506/**/*.order
+linux-4.19-202506/**/*.symtypes
+linux-4.19-202506/**/*.mod
+linux-4.19-202506/**/*.mod.c
+linux-4.19-202506/**/*.mod.o
+linux-4.19-202506/**/*.s
+linux-4.19-202506/**/*.S
+
+# Buildroot output artifacts
+buildroot-2405/seekfree_overlay/boot/vmlinuz*
+buildroot-2405/seekfree_overlay/usr/lib/*.so
+buildroot-2405/seekfree_overlay/usr/lib/*.so.*
