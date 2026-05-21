@@ -74,7 +74,9 @@
 
 //===================================================外部组件库===================================================
 #include "net.h" // for ncnn
+#include <opencv2/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <opencv2/core.hpp>
 #include <opencv2/imgproc/imgproc.hpp>  // for cv::cvtColor
 #include <opencv2/highgui/highgui.hpp> // for cv::VideoCapture
 #include <algorithm>
@@ -83,6 +85,10 @@
 #include <thread>
 #include <chrono>
 #include <atomic>
+#include <stdexcept>
+#include <limits>
+#include <string>
+#include <vector>
 #include <cmath>
 //===================================================外部组件库===================================================
 
@@ -97,7 +103,6 @@
 #include "tensorflow/lite/micro/system_setup.h"
 #include "tensorflow/lite/micro/cortex_m_generic/debug_log_callback.h"
 #include "tensorflow/lite/schema/schema_generated.h"
-
 //===================================================TFLITE组件库===================================================
 
 //===================================================用户自定义文件===================================================

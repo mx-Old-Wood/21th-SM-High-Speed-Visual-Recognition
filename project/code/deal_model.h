@@ -4,31 +4,37 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** model ******************************/
-#define  MIN_AREA              (50.0) // 最小色块面积 70cm 50.0
-#define  MAX_AREA              (925.0) // 最大色块面积 15cm 625.0
-#define  DEAL_MODEL_AREA       (225.0) // 模型识别最小面积阈值 45cm 225.0
-#define  MAX_MODEL_AREA        (600.0) // 模型识别最大面积阈值 30cm 600.0
-#define  CENTER_TOLERANCE      (0.1) // 中心色块位置容差 10% 0.1
+#define  MIN_AREA                   (50.0)      // 最小色块面积 70cm 50.0
+#define  MAX_AREA                   (925.0)     // 最大色块面积 15cm 625.0
+#define  DEAL_MODEL_AREA            (225.0)     // 模型识别最小面积阈值 45cm 225.0
+#define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 30cm 600.0
+#define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
+#define  ROI_MIN_AREA               (40 * 40)   // ROI最小面积（像素），过小可能是噪声
+#define  DEVIATION_THRESHOLD_LOW    (100.0f)    // 偏差阈值(低等级)
+#define  DEVIATION_THRESHOLD_HIGH   (100.0f)    // 偏差阈值(高等级)
 enum image_category
 {
     Supplies = 0,                  //物资
     Vehicle = 1,                   //载具
     Weapon = 2,                    //武器
 };
-
 /****************************** filter ******************************/
 #define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小
 /****************************** tensorflow ******************************/
-#define  MODEL_INPUT_WIDTH          32 // 模型输入图像宽度（根据实际模型调整）
-#define  MODEL_INPUT_HEIGHT         32 // 模型输入图像高度（根据实际模型调整）
-#define  MODEL_INPUT_CHANNEL        3 // 模型输入图像通道数（RGB=3）
-#define  MODEL_OUTPUT_CLASS_NUM     3 // 模型输出类别数（根据实际任务调整）
-#define  MODEL_INPUT_SIZE           (MODEL_INPUT_WIDTH * MODEL_INPUT_HEIGHT * MODEL_INPUT_CHANNEL) // 输入总元素数
+#define  TFLITE_INPUT_WIDTH        32 // tensorflow模型输入图像宽度（根据实际模型调整）
+#define  TFLITE_INPUT_HEIGHT       32 // tensorflow模型输入图像高度（根据实际模型调整）
+#define  TFLITE_INPUT_CHANNEL      3 // tensorflow模型输入图像通道数（RGB=3）
+#define  TFLITE_OUTPUT_CLASS_NUM   3 // tensorflow模型输出类别数（根据实际任务调整）
+#define  TFLITE_INPUT_SIZE         (TFLITE_INPUT_WIDTH * TFLITE_INPUT_HEIGHT * TFLITE_INPUT_CHANNEL) // 输入总元素数
 #define  TFLITE_OP_RESOLVER_MAX_NUM 20 // 算子解析器最大支持算子数
 #define  TENSOR_ARENA_SIZE          (128 * 1024) // 张量空间大小（单位：字节，根据模型大小调整）
-#define  ROI_MIN_AREA               (40 * 40) // ROI最小面积（像素），过小可能是噪声
-#define  DEVIATION_THRESHOLD_LOW    (100.0f) // 偏差阈值(低等级)
-#define  DEVIATION_THRESHOLD_HIGH   (100.0f) // 偏差阈值(高等级)
+/****************************** NCNN ******************************/
+#define  NCNN_INPUT_WIDTH          32 // NCNN模型输入图像宽度（根据实际模型调整）
+#define  NCNN_INPUT_HEIGHT         32 // NCNN模型输入图像高度（根据实际模型调整）
+#define  NCNN_OUTPUT_CLASS_NUM     3  // NCNN模型输出类别数（根据实际任务调整）
+#define  NCNN_NUM_THREADS          1  // NCNN推理线程数
+#define  NCNN_DEFAULT_PARAM_PATH   "tiny_classifier_fp32.ncnn.param" // 默认模型参数文件路径
+#define  NCNN_DEFAULT_BIN_PATH     "tiny_classifier_fp32.ncnn.bin"   // 默认模型权重文件路径
 /****************************** debug ******************************/
 #define  LOG_PRINT_FREQUENCY        1 // 每N帧打印一次推理结果（降低刷屏频率）
 #define  ENABLE_FIRST_FRAME_DEBUG   true // 打印第一帧的完整预处理日志（调试用）
@@ -52,6 +58,7 @@ struct MajorityVoteFilter // 多数投票滤波器结构体
     int16_t head;           // 循环队列的头部索引（下一个覆盖的位置）
     int16_t filled;         // 窗口已填充的数量（小于window_size时表示未满）
 };
+/****************************** tensorflow ******************************/
 class TFLiteCameraClassifier // 模型处理类
 {
 public:
@@ -93,10 +100,58 @@ private:
     void parseOutput(); // 模型输出解析函数：从模型输出到预测结果的转换
     MajorityVoteFilter* majority_filter_; // 多数投票滤波器指针
 };
-
+/****************************** NCNN ******************************/
+class NCNNCameraClassifier // NCNN模型处理类
+{
+public:
+    NCNNCameraClassifier(); // 构造函数
+    ~NCNNCameraClassifier(); // 析构函数
+    void resetMajorityFilter(); //重置多数投票滤波器
+    bool init(); // 初始化NCNN模型处理器
+    bool captureFrame(); // 捕获当前摄像头帧，调用extract_model_roi提取ROI
+    bool runInference(); // 运行模型推理，返回是否成功
+    int16_t getPredictionIndex() const { return max_index_; } // 获取预测类别索引
+    float getPredictionConfidence() const { return max_confidence_; } // 获取预测类别置信度
+    const char* getPredictionLabel() const; // 获取预测类别标签
+    int16_t getFrameCount() const { return frame_count_; } // 获取已处理帧数
+    long long getLastInferenceTime() const { return last_inference_time_us_; } // 获取上次推理耗时（微秒）
+    cv::Rect getRoiRect() const { return roi_rect_; }
+    bool hasRoiRect() const { return roi_rect_.area() > 0; }
+    void SetModelPath(const std::string& param_path, const std::string& bin_path); // 设置模型文件路径
+    void SetInputSize(int width, int height);
+    void SetLabels(const std::vector<std::string>& labels);
+    void SetNormalize(const float mean_vals[3], const float norm_vals[3]);
+private:
+    bool preprocessImage(); // 图像预处理函数：缩放、BGR→RGB、from_pixels、归一化
+    void parseOutput(const ncnn::Mat& logits); // 模型输出解析函数：Argmax + 多数投票滤波
+    ncnn::Net                 net_;              // NCNN网络
+    std::vector<std::string>  labels_;           // 类别标签
+    bool                     initialized_;      // 初始化标志
+    std::string              param_path_;
+    std::string              bin_path_;
+    int                      input_width_;
+    int                      input_height_;
+    float                    mean_vals_[3];
+    float                    norm_vals_[3];
+    std::string              input_name_;
+    std::string              output_name_;
+    MajorityVoteFilter*      majority_filter_;  // 多数投票滤波器指针
+    cv::Mat src_img_; // 原始摄像头图像（BGR格式）
+    cv::Mat resized_img_; // 模型输入尺寸的图像
+    cv::Mat rgb_img_; // BGR转RGB后的图像
+    cv::Mat roi_img_; // 模型输入的ROI图像（从src_img_裁剪）
+    cv::Rect roi_rect_; // ROI矩形定义（相对于原始图像坐标系）
+    int16_t frame_count_; // 已处理帧数
+    bool first_frame_logged_; // 是否已打印第一帧的预处理日志（调试用）
+    long long last_inference_time_us_; // 上次推理耗时（微秒）
+    int16_t max_index_; // 模型输出的最大置信度类别索引
+    float max_confidence_; // 模型输出的最大置信度值
+    ncnn::Mat ncnn_input_; // NCNN输入矩阵（from_pixels + normalize后的结果）
+};
 /****************************** model ******************************/
 bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 搜索红色色块
 void detect_model(void); // 搜索模型
+bool extract_model_roi(const cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect); // 从全帧BGR图像中根据色块坐标计算并裁剪ROI
 void majority_vote_free(MajorityVoteFilter *filter); // 释放多数投票滤波器内存
 
 #endif

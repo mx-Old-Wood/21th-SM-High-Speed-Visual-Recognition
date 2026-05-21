@@ -31,7 +31,6 @@ zf_driver_gpio  key_4(KEY_4_PATH, O_RDWR);
 zf_driver_gpio  key_5(KEY_5_PATH, O_RDWR);
 zf_driver_gpio *keys[5] = {&key_1, &key_2, &key_3, &key_4, &key_5}; // 按键指针数组
 
-// 前向声明，供 UI_menu_display() 中 Model ROI 显示使用
 static int16_t calculate_string_width(const char *string);
 static void fill_rect(uint16 x, uint16 y, uint16 w, uint16 h, uint16 color);
 
@@ -278,10 +277,9 @@ void UI_menu_display(void)
                         model_control.return_flag = false;
                         if(detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN))
                         {
-                            if(model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA
-                                && classifier.captureFrame())
+                            if(model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA && Active_classifier.captureFrame())
                             {
-                                classifier.runInference();
+                                Active_classifier.runInference();
                                 roi_valid = true;
                             }
                         }
@@ -297,18 +295,18 @@ void UI_menu_display(void)
                     }
                     // 显示彩色图像并叠加ROI矩形框
                     ips200.displayimage_rgb565(rgb_img, UVC_WIDTH, UVC_HEIGHT);
-                    if(roi_valid && classifier.hasRoiRect())
+                    if(roi_valid && Active_classifier.hasRoiRect())
                     {
-                        cv::Rect r = classifier.getRoiRect();
+                        cv::Rect r = Active_classifier.getRoiRect();
                         int x0 = r.x, y0 = r.y, x1 = r.x + r.width - 1, y1 = r.y + r.height - 1;
                         ips200.draw_line(x0, y0, x1, y0, RGB565_RED);
                         ips200.draw_line(x0, y1, x1, y1, RGB565_RED);
                         ips200.draw_line(x0, y0, x0, y1, RGB565_RED);
                         ips200.draw_line(x1, y0, x1, y1, RGB565_RED);
-                        // 在ROI框上方绘制标签（类似YOLO识别框）
+                        // 在ROI框上方绘制标签
                         char label_text[32];
                         snprintf(label_text, sizeof(label_text), "%s %.2f",
-                            classifier.getPredictionLabel(), classifier.getPredictionConfidence());
+                            Active_classifier.getPredictionLabel(), Active_classifier.getPredictionConfidence());
                         int16_t label_w = calculate_string_width(label_text);
                         int16_t label_x = x0;
                         int16_t label_y = y0 - SCREEN_FONT_SIZE;
@@ -323,7 +321,7 @@ void UI_menu_display(void)
                         ips200.set_pen_color(DEFAULT_PENCOLOR);
                         ips200.set_background_color(DEFAULT_BGCOLOR);
                         // 清除菜单模式下产生的多数投票历史，避免污染主循环推理
-                        classifier.resetMajorityFilter();
+                        Active_classifier.resetMajorityFilter();
                     }
                 }
             }

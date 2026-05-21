@@ -20,8 +20,13 @@ uint8_t image_buffer_tcp[ROW][COL];
 volatile int16_t dl1x_distance = 0;
 bool system_self_lock = false;
 zf_driver_gpio  beep(BEEP_PATH, O_RDWR);
+#if MODEL_SELECTION == 1
 // TFLite模型处理类对象
-TFLiteCameraClassifier classifier;
+TFLiteCameraClassifier TFLiteclassifier;
+#elif MODEL_SELECTION == 2
+// NCNN模型处理类对象
+NCNNCameraClassifier NCNNclassifier;
+#endif
 // 模型ROI显示相关变量
 static constexpr uint8_t MODEL_ROI_HOLD_FRAMES = 10;
 static cv::Rect model_roi_display_rect;
@@ -42,9 +47,9 @@ static void update_model_roi_display_state(void)
     bool new_model_output = ((model_type != 0) && (prev_model_type_for_display == 0))
         || ((last_model_type != 0) && (prev_last_model_type_for_display == 0));
 
-    if(new_model_output && classifier.hasRoiRect())
+    if(new_model_output && Active_classifier.hasRoiRect())
     {
-        model_roi_display_rect = classifier.getRoiRect();
+        model_roi_display_rect = Active_classifier.getRoiRect();
         model_roi_display_valid = true;
         model_roi_display_countdown = MODEL_ROI_HOLD_FRAMES;
     }
@@ -282,10 +287,19 @@ int8_t device_self_detect(void)
         printf("UVC camera initial error.\r\n");
         return -1;
     }
-    if (!classifier.init(&uvc_dev))
+    #if MODEL_SELECTION == 1
+    if (!TFLiteclassifier.init(&uvc_dev))
     {
         return -1;
     }
+    #elif MODEL_SELECTION == 2
+    NCNNclassifier.SetInputSize(NCNN_INPUT_WIDTH, NCNN_INPUT_HEIGHT);
+    NCNNclassifier.SetLabels({"Supplies", "Vehicle", "Weapon"});
+    if (!NCNNclassifier.init())
+    {
+        return -1;
+    }
+    #endif
     // 初始化陀螺仪，自动检测挂载的IMU型号并完成底层配置
     imu_dev.init();
     gyroscope_init();
