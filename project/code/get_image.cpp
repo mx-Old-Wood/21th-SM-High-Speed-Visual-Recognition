@@ -632,7 +632,19 @@ void calculate_far_differ(uint8_t far_angle_line)
         float prevent_differ = 0.0f;
         if(model_control.turn_flag == true)
         {
-            prevent_differ = MAX_DIFFER_BIAS;
+            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.25f;
+            if(modle_differ > 0) // 模型在右侧
+            {
+                prevent_differ = MAX_DIFFER_BIAS + modle_differ;
+            }
+            else if(modle_differ < 0) // 模型在左侧
+            {
+                prevent_differ = MAX_DIFFER_BIAS - modle_differ;
+            }
+            else
+            {
+                prevent_differ = MAX_DIFFER_BIAS;
+            }
         }
         else if(model_control.return_flag == true)
         {
@@ -647,7 +659,19 @@ void calculate_far_differ(uint8_t far_angle_line)
         float prevent_differ = 0.0f;
         if(model_control.turn_flag == true)
         {
-            prevent_differ = -MAX_DIFFER_BIAS;
+            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.25f;
+            if(modle_differ > 0) // 模型在右侧
+            {
+                prevent_differ = -MAX_DIFFER_BIAS - modle_differ;
+            }
+            else if(modle_differ < 0) // 模型在左侧
+            {
+                prevent_differ = -MAX_DIFFER_BIAS + modle_differ;
+            }
+            else
+            {
+                prevent_differ = -MAX_DIFFER_BIAS;
+            }
         }
         else if(model_control.return_flag == true)
         {

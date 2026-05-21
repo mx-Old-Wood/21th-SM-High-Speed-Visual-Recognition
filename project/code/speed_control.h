@@ -14,7 +14,7 @@
 /****************************** speed decision ******************************/
 #define  USE_BLDC                   (0) // 是否使用BLDC控制
 /****************************** speed decision ******************************/
-#define  USE_SPEED_DECISION         (1)
+#define  USE_SPEED_DECISION         (0)
 #define  SPEED_DEAD_ZONE            (8.0) // 直道误差死区
 #define  STRAIGHT_SPEED             (1.4) // 直道最大速度
 #define  RAMP_DECREASE_SPEED        (0.8) // 坡道最大速度 0.8 * set_speed

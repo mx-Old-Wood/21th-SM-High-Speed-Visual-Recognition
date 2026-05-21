@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 100; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
+int16_t set_speed = 80; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -215,19 +215,70 @@ void speed_calculate_dir(void)
         {
             if(model_control.turn_flag == true)
             {
-                // 退出转向
-                if(fabs(gyro_element.model_turn_angle) > 30.0f)
+                float model_location_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.5f;
+                if(last_model_type == 1) // 左转
+                {
+                    float turn_angle = 30.0f + model_location_differ;
+                    turn_angle = limit_value(turn_angle, 50.0f, 10.0f);
+                    // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
+                    // 退出转向
+                    if(fabs(gyro_element.model_turn_angle) > turn_angle)
+                    {
+                        model_control.turn_flag = false;
+                        model_control.return_flag = true;
+                        gyro_element.model_turn_angle = 0.0f;
+                    }
+                }
+                else if(last_model_type == 2) // 右转
+                {
+                    float turn_angle = 30.0f - model_location_differ;
+                    turn_angle = limit_value(turn_angle, 50.0f, 10.0f);
+                    // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
+                    // 退出转向
+                    if(fabs(gyro_element.model_turn_angle) > turn_angle)
+                    {
+                        model_control.turn_flag = false;
+                        model_control.return_flag = true;
+                        gyro_element.model_turn_angle = 0.0f;
+                    }
+                }
+                else if(last_model_type == 3) // 直行直接退出
                 {
                     model_control.turn_flag = false;
                     model_control.return_flag = true;
                     gyro_element.model_turn_angle = 0.0f;
                 }
-                // printf("\033[1;33m[DEBUG]\033[0m turn_count, left_speed.set, right_speed.set);
             }
             else if(model_control.return_flag == true)
             {
-                // 退出转向返回
-                if(fabs(gyro_element.model_return_angle) > 30.0f)
+                float model_location_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.5f;
+                if(last_model_type == 1) // 左转
+                {
+                    float turn_angle = 30.0f + model_location_differ;
+                    turn_angle = limit_value(turn_angle, 50.0f, 10.0f);
+                    // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
+                    // 退出转向
+                    if(fabs(gyro_element.model_turn_angle) > turn_angle)
+                    {
+                        model_control.return_flag = false;
+                        gyro_element.model_return_angle = 0.0f;
+                        last_model_type = 0;
+                    }
+                }
+                else if(last_model_type == 2) // 右转
+                {
+                    float turn_angle = 30.0f - model_location_differ;
+                    turn_angle = limit_value(turn_angle, 50.0f, 10.0f);
+                    // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
+                    // 退出转向
+                    if(fabs(gyro_element.model_turn_angle) > turn_angle)
+                    {
+                        model_control.return_flag = false;
+                        gyro_element.model_return_angle = 0.0f;
+                        last_model_type = 0;
+                    }
+                }
+                else if(last_model_type == 3) // 直行直接退出
                 {
                     model_control.return_flag = false;
                     gyro_element.model_return_angle = 0.0f;
