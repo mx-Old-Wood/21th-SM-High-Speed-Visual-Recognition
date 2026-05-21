@@ -14,7 +14,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
+int16_t set_speed = 100; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
 int16_t constant_speed = 0;
 departure_struct departure =
 {
@@ -533,15 +533,30 @@ float lowpass_filter(low_pass_filter* flt, float input, float alpha)
 int16_t speed_decision(void)
 {
     static float speed_differ = 0.0f;
-    speed_differ = 0.2f * fabs(angle_line.differ_decision) + 0.8f * speed_differ;
+    float new_differ = fabs(angle_line.differ_decision);
+    // 非对称低通滤波：入弯快响应，出弯慢响应
+    if(new_differ > speed_differ) // 偏差变大 → 入弯
+    {
+        speed_differ = 0.25f * new_differ + 0.75f * speed_differ;
+    }
+    else // 偏差变小 → 出弯/直道
+    {
+        speed_differ = 0.15f * new_differ + 0.85f * speed_differ;
+    }
+    // 偏差处理
     float differ = speed_differ;
     float radio = (differ - SPEED_DEAD_ZONE) / (float)(FAR_DIFFER_MAX - SPEED_DEAD_ZONE);
-    radio = limit_value(radio, 1.0f, 0.0f);  // 限制 [0, 1]
-    float curve = 1.0f - exp(-radio * 3.0f);
+    radio = limit_value(radio, 1.0f, 0.0f);
+    float curve = 1.0f - exp(-radio * 3.0f); // 速度曲线
+    // 速度决策
     float desire_speed = 0.0f;
     if(judge_ramp.flag == true) // 坡道
     {
         desire_speed = (float)(constant_speed * RAMP_DECREASE_SPEED);
+    }
+    else if(judge_roadblock.left_roadblock_flag || judge_roadblock.right_roadblock_flag) // 避障
+    {
+        desire_speed = (float)constant_speed;
     }
     else if(judge_island.left_island_type || judge_island.right_island_type) // 环岛
     {
@@ -560,7 +575,9 @@ int16_t speed_decision(void)
         && verge.left_last_point.row < (WANT_END_ROW + 8) && verge.right_last_point.row < (WANT_END_ROW + 8)
         && verge.left_last_point.column > (LEFT_BOUNDARY_COLUMN + 28) && verge.right_last_point.column < (RIGHT_BOUNDARY_COLUMN - 28)) // 直道
     {
-        desire_speed = (float)(constant_speed * STRAIGHT_SPEED);
+        float straight_curve = 1.0f - limit_value(speed_differ / SPEED_DEAD_ZONE, 1.0f, 0.0f);
+        float straight_decrese = constant_speed * (STRAIGHT_SPEED - 1) * straight_curve;
+        desire_speed = (float)(constant_speed * STRAIGHT_SPEED - straight_decrese);
     }
     else
     {
@@ -568,7 +585,14 @@ int16_t speed_decision(void)
     }
     // 平滑速度变化
     int16_t differ_speed = (int16_t)(desire_speed - decision.last_speed);
-    differ_speed = limit_value(differ_speed, INCREASE_MAX_SPEED, -DECREASE_MAX_SPEED);
+    if(differ_speed < 0) // 需要减速 → 允许更快降速
+    {
+        differ_speed = limit_value(differ_speed, 0, -DECREASE_MAX_SPEED);
+    }
+    else // 需要加速 → 保持原有速率
+    {
+        differ_speed = limit_value(differ_speed, INCREASE_MAX_SPEED, 0);
+    }
     decision.target_speed = decision.last_speed + differ_speed;
     decision.last_speed = decision.target_speed;
     return decision.target_speed;

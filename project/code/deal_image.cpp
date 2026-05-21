@@ -955,6 +955,48 @@ void search_zebra_line(void)
 }
 
 /**
+ * @brief 检测区域内砖红色像素数量
+ * @param min_row 最小行(UVC坐标)
+ * @param max_row 最大行(UVC坐标)
+ * @param min_col 最小列(UVC坐标)
+ * @param max_col 最大列(UVC坐标)
+ * @return 砖红色像素个数
+ */
+static int16_t roadblock_red_count(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
+{
+    if(rgb_image == NULL)
+    {
+        return 0;
+    }
+    // 边界保护
+    min_row = min_row < 0 ? 0 : min_row;
+    max_row = max_row > (int16_t)(UVC_HEIGHT - 1) ? (int16_t)(UVC_HEIGHT - 1) : max_row;
+    min_col = min_col < 0 ? 0 : min_col;
+    max_col = max_col > (int16_t)(UVC_WIDTH - 1) ? (int16_t)(UVC_WIDTH - 1) : max_col;
+    if(min_row >= max_row || min_col >= max_col) 
+    {
+        return 0;
+    }
+    int16_t red_count = 0;
+    for(int16_t r = min_row; r <= max_row; r++)
+    {
+        for(int16_t c = min_col; c <= max_col; c++)
+        {
+            uint16_t pixel = rgb_image[r * UVC_WIDTH + c];
+            uint8_t R = (pixel >> 11) & 0x1F;  // 5-bit
+            uint8_t G = (pixel >> 5)  & 0x3F;  // 6-bit
+            uint8_t B =  pixel        & 0x1F;  // 5-bit
+            // 砖红色: R明显大于G, G大于B, 且R足够高
+            if(R > 18 && R > G && G > B)
+            {
+                red_count++;
+            }
+        }
+    }
+    return red_count;
+}
+
+/**
  * @brief 搜索避障
  * @param void
  * @return void
@@ -976,23 +1018,23 @@ void search_roadblock(void)
         // 检测起点
         bool first_point_flag = false;
         if(verge.left[verge.left_first_point.row].flag == 1 && verge.right[verge.right_first_point.row].flag == 1
-            && verge.left_first_point.row > (WANT_START_ROW - 10) && verge.right_first_point.row > (WANT_START_ROW - 10))
+            && verge.left_first_point.row > (WANT_START_ROW - 15) && verge.right_first_point.row > (WANT_START_ROW - 15))
         {
             first_point_flag = true; // 起点
         }
         // 检测丢线
         bool lose_line_flag = false;
-        if((judge_roadblock.left_line > OBSTACLE_JUDGE_ROW && verge.left[judge_roadblock.left_line].column < (START_MIDDLE_COLUMN - 15)) // 左避障
+        if((judge_roadblock.left_line > OBSTACLE_JUDGE_ROW && verge.left[judge_roadblock.left_line].column < (START_MIDDLE_COLUMN - 10)) // 左避障
             || 
-            (judge_roadblock.right_line > OBSTACLE_JUDGE_ROW && verge.right[judge_roadblock.right_line].column > (START_MIDDLE_COLUMN + 15))) // 右避障
+            (judge_roadblock.right_line > OBSTACLE_JUDGE_ROW && verge.right[judge_roadblock.right_line].column > (START_MIDDLE_COLUMN + 10))) // 右避障
         {
             lose_line_flag = true;
         }
         // 检测终点
         bool last_point_flag = false;
-        if((verge.right[verge.right_last_point.row].column > START_MIDDLE_COLUMN && verge.left[verge.left_last_point.row].column < (START_MIDDLE_COLUMN - 15)) // 左避障
+        if((verge.left[verge.left_last_point.row].column < (START_MIDDLE_COLUMN - 10) && verge.right[verge.right_last_point.row].column > (START_MIDDLE_COLUMN - 10)) // 左避障
             || 
-            (verge.left[verge.left_last_point.row].column < START_MIDDLE_COLUMN && verge.right[verge.right_last_point.row].column > (START_MIDDLE_COLUMN + 15))) // 右避障
+            (verge.left[verge.left_last_point.row].column < (START_MIDDLE_COLUMN + 10) && verge.right[verge.right_last_point.row].column > (START_MIDDLE_COLUMN + 10))) // 右避障
         {
             last_point_flag = true;
         }
@@ -1004,11 +1046,19 @@ void search_roadblock(void)
             {
                 bool image_middle_white = image_buffer[judge_roadblock.left_line][(START_MIDDLE_COLUMN + 10)] == WHITE;
                 uint8_t col = verge.left[judge_roadblock.left_line].column;
-                uint8_t c1 = (col + 8) > RIGHT_BOUNDARY_COLUMN ? RIGHT_BOUNDARY_COLUMN : (col + 8);
-                uint8_t c2 = (col + 5) > RIGHT_BOUNDARY_COLUMN ? RIGHT_BOUNDARY_COLUMN : (col + 5);
-                bool image_judge = (image_buffer[judge_roadblock.left_line - 8][c1] == BLACK) && (image_buffer[judge_roadblock.left_line - 5][c2] == BLACK) 
-                                    && (image_buffer[judge_roadblock.left_line + 2][c2] == WHITE) && (image_buffer[judge_roadblock.left_line + 5][c1] == WHITE);
-                if(image_middle_white == true && image_judge == true
+                uint8_t c1 = (col + 6) > RIGHT_BOUNDARY_COLUMN ? RIGHT_BOUNDARY_COLUMN : (col + 6);
+                uint8_t c2 = (col + 3) > RIGHT_BOUNDARY_COLUMN ? RIGHT_BOUNDARY_COLUMN : (col + 3);
+                bool image_judge = (image_buffer[judge_roadblock.left_line - 6][c1] == BLACK) && (image_buffer[judge_roadblock.left_line - 3][c2] == BLACK) 
+                                    && (image_buffer[judge_roadblock.left_line + 3][c2] == WHITE);
+                // 检测砖红色像素
+                int16_t red_row_start = (judge_roadblock.left_line * 2) - 24;
+                int16_t red_row_end   = (judge_roadblock.left_line * 2);
+                int16_t red_col_start = (col * 2);
+                int16_t red_col_end   = (col * 2) + 30;
+                int16_t red_pixels = roadblock_red_count(red_row_start, red_row_end, red_col_start, red_col_end);
+                // printf("red_pixels = %d\n", red_pixels);
+                bool has_brick_red = (red_pixels > 150); // 20%
+                if(image_middle_white == true && image_judge == true && has_brick_red == true
                     && abs(verge.left_inflection.row - judge_roadblock.left_line) <= 2
                     && abs(verge.left[verge.left_inflection.row].column - verge.left[judge_roadblock.left_line].column) <= 5)
                 {
@@ -1022,11 +1072,19 @@ void search_roadblock(void)
             {
                 bool image_middle_white = image_buffer[judge_roadblock.right_line][(START_MIDDLE_COLUMN - 10)] == WHITE;
                 uint8_t col = verge.right[judge_roadblock.right_line].column;
-                uint8_t c1 = (col - 8) < LEFT_BOUNDARY_COLUMN ? LEFT_BOUNDARY_COLUMN : (col - 8);
-                uint8_t c2 = (col - 5) < LEFT_BOUNDARY_COLUMN ? LEFT_BOUNDARY_COLUMN : (col - 5);
-                bool image_judge = (image_buffer[judge_roadblock.right_line - 8][c1] == BLACK) && (image_buffer[judge_roadblock.right_line - 5][c2] == BLACK)
-                                    && (image_buffer[judge_roadblock.right_line + 2][c2] == WHITE) && (image_buffer[judge_roadblock.right_line + 5][c1] == WHITE);
-                if(image_middle_white == true && image_judge == true
+                uint8_t c1 = (col - 6) < LEFT_BOUNDARY_COLUMN ? LEFT_BOUNDARY_COLUMN : (col - 6);
+                uint8_t c2 = (col - 3) < LEFT_BOUNDARY_COLUMN ? LEFT_BOUNDARY_COLUMN : (col - 3);
+                bool image_judge = (image_buffer[judge_roadblock.right_line - 6][c1] == BLACK) && (image_buffer[judge_roadblock.right_line - 3][c2] == BLACK)
+                                    && (image_buffer[judge_roadblock.right_line + 3][c2] == WHITE);
+                // 检测砖红色像素
+                int16_t red_row_start = (judge_roadblock.right_line * 2) - 24;
+                int16_t red_row_end = (judge_roadblock.right_line * 2);
+                int16_t red_col_start = (col * 2) - 30;
+                int16_t red_col_end = (col * 2);
+                int16_t red_pixels = roadblock_red_count(red_row_start, red_row_end, red_col_start, red_col_end);
+                // printf("red_pixels = %d\n", red_pixels);
+                bool has_brick_red = (red_pixels > 150); // 20%
+                if(image_middle_white == true && image_judge == true && has_brick_red == true
                     && abs(verge.right_inflection.row - judge_roadblock.right_line) <= 2
                     && abs(verge.right[verge.right_inflection.row].column - verge.right[judge_roadblock.right_line].column) <= 5)
                 {
@@ -1034,6 +1092,7 @@ void search_roadblock(void)
                     judge_roadblock.left_roadblock_flag = false;
                     judge_roadblock.right_roadblock_flag = true;
                 }
+                // printf("image_middle_white = %d, image_judge = %d\n", image_middle_white, image_judge);
             }
             // printf("left_roadblock_flag = %d, right_roadblock_flag = %d\n", judge_roadblock.left_roadblock_flag, judge_roadblock.right_roadblock_flag);
         }
@@ -1102,7 +1161,7 @@ void search_roadblock(void)
             judge_roadblock.right_roadblock_flag = false;
             judge_roadblock.encoder_count = 0;
             road_block_type = 0;
-            element_cooldown.roadblock_cooldown = 100; // 完成避障后设置冷却时间
+            element_cooldown.roadblock_cooldown = 50; // 完成避障后设置冷却时间
         }
     }
 }
@@ -1645,7 +1704,7 @@ void search_left_island(void)
             lefth5_shangjiandian_column = 0;
             lefth5_shangjiandian_flag = false;
             judge_island.left_island_type = 0;
-            element_cooldown.island_cooldown = 100; // 完成左环岛后设置冷却时间
+            element_cooldown.island_cooldown = 50; // 完成左环岛后设置冷却时间
         }
     }
 }
@@ -2108,7 +2167,7 @@ void search_right_island(void)
             righth5_shangjiandian_column = 0;
             righth5_shangjiandian_flag = false;
             judge_island.right_island_type = 0;
-            element_cooldown.island_cooldown = 100; // 完成右环岛后设置冷却时间
+            element_cooldown.island_cooldown = 50; // 完成右环岛后设置冷却时间
         }
     }
 }

@@ -8,7 +8,7 @@
 #define  MAX_AREA              (925.0) // 最大色块面积 15cm 625.0
 #define  DEAL_MODEL_AREA       (225.0) // 模型识别最小面积阈值 45cm 225.0
 #define  MAX_MODEL_AREA        (600.0) // 模型识别最大面积阈值 30cm 600.0
-#define  CENTER_TOLERANCE      (0.1) // 中心色块位置容差 10% 0.1
+#define  CENTER_TOLERANCE      (0.2) // 中心色块位置容差 20% 0.2
 /****************************** filter ******************************/
 #define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小
 /****************************** tensorflow ******************************/

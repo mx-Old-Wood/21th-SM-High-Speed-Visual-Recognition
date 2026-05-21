@@ -18,8 +18,8 @@
 #define  ZEBRA_MIN_TIMES            (4)         // 判断斑马线最小个数
 /****************************** obstacle ******************************/
 #define  OBSTACLE_JUDGE_DIFFER      (16)        // 判断避障的误差阈值
-#define  OBSTACLE_JUDGE_ROW         (52)        // 判断避障的丢线行
-#define  OBSTACLE_DISTANCE          (3400)      // 计算退出避障的距离 34cm
+#define  OBSTACLE_JUDGE_ROW         (48)        // 判断避障的丢线行
+#define  OBSTACLE_DISTANCE          (3800)      // 计算退出避障的距离 19cm
 /****************************** ramp ******************************/
 #define  RAMP_JUDGE_START_ROW       (70)                                    // 判断坡道的起始行
 #define  RAMP_JUDGE_END_ROW         (40)                                    // 判断坡道的结束行

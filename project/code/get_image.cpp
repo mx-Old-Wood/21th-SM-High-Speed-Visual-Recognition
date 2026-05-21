@@ -12,11 +12,14 @@ struct middle_line center;
 struct image_differ angle_line = 
 {
     .far = 70,                  // 远端打角行 70
+    .near = 100,                // 近端打角行 100
     .BLDC = 45,                 // BLDC打角行 45
     .differ_far = 0.0,
+    .differ_near = 0.0,
     .differ_BLDC = 0.0,
     .differ_decision = 0.0,
     .last_differ_far = 0.0,
+    .last_differ_near = 0.0,
     .last_differ_BLDC = 0.0
 };
 
@@ -593,6 +596,7 @@ void deal_image_differ(void)
 {
     // calculate differ far
     calculate_far_differ(angle_line.far); // far
+    calculate_near_differ(angle_line.near); // near
     calculate_BLDC_differ(angle_line.BLDC); // BLDC
     // calculate decision differ
     angle_line.differ_decision = angle_line.differ_far;
@@ -600,12 +604,13 @@ void deal_image_differ(void)
     float image_differ_err = differ_Kp1[SET_DIFFER_TYPE] * (angle_line.differ_far * fabs(angle_line.differ_far))/AMPLIFICATION_DIFFER 
                            + differ_Kp2[SET_DIFFER_TYPE] * angle_line.differ_far
                            + differ_Kd[SET_DIFFER_TYPE] * (angle_line.differ_far - angle_line.last_differ_far);
+    image_differ_err = image_differ_err + (differ_K3[SET_DIFFER_TYPE] * angle_line.differ_near);
     angle_line.differ_far = limit_value(image_differ_err, IMAGE_DIFFER_MAX, -IMAGE_DIFFER_MAX);
 }
 
 /**
  * @brief 计算远端误差
- * @param far_angle_line 远端角度
+ * @param far_angle_line 远端行
  * @note void
  * @return void
  * @author YuYu
@@ -686,6 +691,54 @@ void calculate_far_differ(uint8_t far_angle_line)
     }
     // printf("far_line = %d\r\n", far_line);
     // printf("angle_line.differ_far = %f\r\n", angle_line.differ_far);
+}
+
+/**
+ * @brief 计算近端误差
+ * @param near_angle_line 近端行
+ * @note void
+ * @return void
+ * @author YuYu
+ */
+void calculate_near_differ(uint8_t near_angle_line)
+{
+    uint8_t near_line = near_angle_line + 1;
+    if(judge_ramp.flag == true) // 坡道
+    {
+        angle_line.differ_near = 0.0f;
+    }
+    else if(last_model_type == 1) // 左转弯
+    {
+        angle_line.differ_near = 0.0f;
+    }
+    else if(last_model_type == 2) // 右转弯
+    {
+        angle_line.differ_near = 0.0f;
+    }
+    else
+    {
+        int16_t i = 0;
+        uint8_t near_count = 0;
+        float near_sum_differ = 0.0;
+        // 从 near_line 开始查找近端误差
+        for(i = near_line; i >=  (near_line - 2); i--)
+        {
+            near_count++;
+            if(i <= center.middle_end_row)
+            {
+                near_sum_differ += (START_MIDDLE_COLUMN - center.middle[center.middle_end_row].column);
+            }
+            else
+            {
+                near_sum_differ += (START_MIDDLE_COLUMN - center.middle[i].column);
+            }
+        }
+        // 计算近端误差
+        float now_differ = near_sum_differ/near_count;
+        angle_line.differ_near = 0.8 * now_differ + 0.2 * angle_line.last_differ_near; // 互补滤波
+        angle_line.differ_near = limit_value(angle_line.differ_near, NEAR_DIFFER_MAX, -NEAR_DIFFER_MAX);
+        angle_line.last_differ_near = angle_line.differ_near;
+    }
 }
 
 /**
