@@ -211,7 +211,9 @@ uint8_t model_index_categorize(void)
  * @note 搜索模型，返回其类型
  * @author YuYu
  */
+#if MODEL_TESTING == 0
 static bool model_finish_flag = false;
+#endif
 
 void detect_model(void)
 {
