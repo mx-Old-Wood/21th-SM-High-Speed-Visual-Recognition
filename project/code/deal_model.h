@@ -14,9 +14,9 @@
 #define  DEVIATION_THRESHOLD_HIGH   (100.0f)    // 偏差阈值(高等级)
 enum image_category
 {
-    Supplies = 0,                  //物资
-    Vehicle = 1,                   //载具
-    Weapon = 2,                    //武器
+    Supplies = 0,   // 物资
+    Vehicle = 1,    // 载具
+    Weapon = 2,     // 武器
 };
 /****************************** filter ******************************/
 #define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小

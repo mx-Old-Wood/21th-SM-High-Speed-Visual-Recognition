@@ -6,22 +6,22 @@
 /****************************** system acc time max ******************************/
 #define  SYSTEM_ACC_TIME_MAX        (150)
 /****************************** filter ******************************/
-#define  FILTER_SIZE                (4) // 滤波窗口大小
+#define  FILTER_SIZE                (4)     // 滤波窗口大小
 /****************************** PID ******************************/
 #define  ERROR_INTEGRAL             (40)
 /****************************** model speed ******************************/
-#define  MODEL_SPEED                (0.6f) // 红色色块减速速度系数
+#define  MODEL_SPEED                (0.6f)  // 红色色块减速速度系数
 /****************************** speed decision ******************************/
-#define  USE_BLDC                   (0) // 是否使用BLDC控制
+#define  USE_BLDC                   (0)     // 是否使用BLDC控制
 /****************************** speed decision ******************************/
 #define  USE_SPEED_DECISION         (0)
-#define  SPEED_DEAD_ZONE            (8.0) // 直道误差死区
-#define  STRAIGHT_SPEED             (1.4) // 直道最大速度
-#define  RAMP_DECREASE_SPEED        (0.8) // 坡道最大速度 0.8 * set_speed
-#define  MAX_SPEED_COEFFICIENT      (1.2) // 最大速度系数
-#define  MIN_SPEED_COEFFICIENT      (0.9) // 最小速度系数
-#define  INCREASE_MAX_SPEED         (3) // 最大增加速度 3
-#define  DECREASE_MAX_SPEED         (6) // 最大减少速度 6
+#define  SPEED_DEAD_ZONE            (8.0)   // 直道误差死区
+#define  STRAIGHT_SPEED             (1.4)   // 直道最大速度
+#define  RAMP_DECREASE_SPEED        (0.8)   // 坡道最大速度 0.8 * set_speed
+#define  MAX_SPEED_COEFFICIENT      (1.2)   // 最大速度系数
+#define  MIN_SPEED_COEFFICIENT      (0.9)   // 最小速度系数
+#define  INCREASE_MAX_SPEED         (3)     // 最大增加速度 3
+#define  DECREASE_MAX_SPEED         (6)     // 最大减少速度 6
 
 // encoder
 struct encoder_struct // 编码器结构体
@@ -30,7 +30,6 @@ struct encoder_struct // 编码器结构体
     int16_t right;
 };
 extern encoder_struct encoder;
-extern uint16_t encoder_integral;
 // motor
 extern zf_driver_gpio  drv8701e_dir_1; // 电机1方向引脚
 extern zf_driver_gpio  drv8701e_dir_2; // 电机2方向引脚
@@ -59,6 +58,7 @@ struct model_control_speed // 模型控制速度结构体
 {
     uint8_t block_x;
     uint8_t block_y;
+    int8_t middle_end_column;
     bool turn_flag;
     bool return_flag;
 };
@@ -93,8 +93,8 @@ struct moving_filter // 滑动滤波结构体
     uint8_t index;				    // 数组索引
     int32_t sum;				    // 缓冲区数据之和
 };
-extern moving_filter filter_left;
-extern moving_filter filter_right;
+extern moving_filter filter_left; // 左边电机滑动滤波
+extern moving_filter filter_right; // 右边电机滑动滤波
 struct low_pass_filter // 低通滤波结构体
 {
     float last_prev;   // 上一次输出值
@@ -115,10 +115,10 @@ extern speed_decision_struct decision;
 /****************************** motor ******************************/
 void motor_init(void); // 电机初始化
 void speed_control(void); // 速度控制
-void motor_departure(int16_t max_acc_pwm); // 发车
+void motor_departure(int16_t max_acc_pwm); // 发车限幅
 void speed_calculate_dir(void); // 计算速度大小和方向
 void motor_control(float out_max); // 电机控制
-void prevent_motor_rotation(void); // 防止电机旋转
+void prevent_motor_rotation(void); // 防止电机疯转
 void motor_control_stop(void); // 电机控制停止
 /****************************** PID ******************************/
 void pid_inc_init(void); // PID初始化
