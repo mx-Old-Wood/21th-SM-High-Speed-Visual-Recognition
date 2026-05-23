@@ -12,11 +12,20 @@
 #define  ROI_MIN_AREA               (40 * 40)   // ROI最小面积（像素），过小可能是噪声
 #define  DEVIATION_THRESHOLD_LOW    (100.0f)    // 偏差阈值(低等级)
 #define  DEVIATION_THRESHOLD_HIGH   (100.0f)    // 偏差阈值(高等级)
-enum image_category
+enum image_categories
 {
     Supplies = 0,                  //物资
     Vehicle = 1,                   //载具
     Weapon = 2,                    //武器
+};
+enum image_subcategory
+{
+    firearms = 0,                  //武器
+    explosive = 1,                 //武器
+    first_aid_kit = 2,             //物资
+    telescope = 3,                 //物资
+    armoured = 4,                  //载具
+    ambulance = 5,                 //载具
 };
 /****************************** filter ******************************/
 #define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小

@@ -43,12 +43,13 @@ static void fill_rect(uint16 x, uint16 y, uint16 w, uint16 h, uint16 color);
  */
 void UI_menu_init(void)
 {
-    ips200.show_rgb565_image(0, 40, (const uint16 *)gImage_1, 240, 194, 240, 194, 0); // 少爷
-    system_delay_ms(2000);
-    ips200.clear();
-    ips200.show_rgb565_image(0, 20, (const uint16 *)gImage_2, 239, 240, 239, 240, 0); // 管家
-    system_delay_ms(2000);
-    ips200.clear();
+    // TODO: 缺少gImage_1/gImage_2图片数组，启动画面暂不可用
+    // ips200.show_rgb565_image(0, 40, (const uint16 *)gImage_1, 240, 194, 240, 194, 0); // 少爷
+    // system_delay_ms(2000);
+    // ips200.clear();
+    // ips200.show_rgb565_image(0, 20, (const uint16 *)gImage_2, 239, 240, 239, 240, 0); // 管家
+    // system_delay_ms(2000);
+    // ips200.clear();
     // 初始化根菜单
     first_totalnode.data = NULL;
     first_totalnode.totalnode = NULL;
