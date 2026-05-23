@@ -18,6 +18,7 @@ UI_menu *last_arrow; // 上一次选中的菜单项
 static bool arrow_lock = false; // 箭头是否处于“编辑”状态 = arrow->select
 static uint8 step_index = STEP_DEFAULT_NUMBER; // 当前步进值索引
 static float step_unit[STEP_LENGTH] = {0.02, 0.05, 0.1, 1.0, 2.0, 5.0, 10.0}; // 可调节的步进值
+const char* menu_action_name = NULL; // 菜单动作名称
 // Flash initial
 static UI_menu menu_array[MENU_MAX_SIZE]; // 存储菜单节点
 uint8_t Flash_Page; // 当前使用FLASH的页号
@@ -30,6 +31,9 @@ zf_driver_gpio  key_4(KEY_4_PATH, O_RDWR);
 zf_driver_gpio  key_5(KEY_5_PATH, O_RDWR);
 zf_driver_gpio *keys[5] = {&key_1, &key_2, &key_3, &key_4, &key_5}; // 按键指针数组
 
+static int16_t calculate_string_width(const char *string);
+static void fill_rect(uint16 x, uint16 y, uint16 w, uint16 h, uint16 color);
+
 /**
  * @brief 初始化菜单系统
  * @param void
@@ -39,6 +43,12 @@ zf_driver_gpio *keys[5] = {&key_1, &key_2, &key_3, &key_4, &key_5}; // 按键指
  */
 void UI_menu_init(void)
 {
+    ips200.show_rgb565_image(0, 40, (const uint16 *)gImage_1, 240, 194, 240, 194, 0); // 少爷
+    system_delay_ms(2000);
+    ips200.clear();
+    ips200.show_rgb565_image(0, 20, (const uint16 *)gImage_2, 239, 240, 239, 240, 0); // 管家
+    system_delay_ms(2000);
+    ips200.clear();
     // 初始化根菜单
     first_totalnode.data = NULL;
     first_totalnode.totalnode = NULL;
@@ -67,10 +77,10 @@ void UI_menu_init(void)
     }
     if(repository_second != NULL) // Image Parameter 目录
     {
-        // UI_menu *color_image = creat_UI_menu_folder(repository_second, "Color Image");
-        // UI_menu *gray_image = creat_UI_menu_folder(repository_second, "Gray Image");
-        // UI_menu *binary_image = creat_UI_menu_folder(repository_second, "Binary Image");
-        // UI_menu *customized_image = creat_UI_menu_folder(repository_second, "Customized Image");
+        creat_UI_menu_folder(repository_second, "Color Image");
+        creat_UI_menu_folder(repository_second, "Gray Image");
+        creat_UI_menu_folder(repository_second, "Binary Image");
+        creat_UI_menu_folder(repository_second, "Customized Image");
     }
     if(repository_third != NULL) // PID Parameter 目录
     {
@@ -83,6 +93,7 @@ void UI_menu_init(void)
         {
             creat_UI_menu_parameter(image_loop, "Kp1", &differ_Kp1[SET_DIFFER_TYPE], float_data);
             creat_UI_menu_parameter(image_loop, "Kp2", &differ_Kp2[SET_DIFFER_TYPE], float_data);
+            creat_UI_menu_parameter(image_loop, "Kp3", &differ_Kp3[SET_DIFFER_TYPE], float_data);
             creat_UI_menu_parameter(image_loop, "Kd", &differ_Kd[SET_DIFFER_TYPE], float_data);
         }
         if(angle_loop != NULL) // Angle Loop 目录
@@ -160,7 +171,7 @@ void UI_menu_init(void)
     }
     if(repository_fifth != NULL) // Model Parameter 目录
     {
-
+        creat_UI_menu_folder(repository_fifth, "Model Detect");
     }
     if(repository_sixth != NULL) // Restore Original 目录
     {
@@ -183,7 +194,7 @@ void UI_menu_init(void)
  * @param void
  * @return void
  * @note 显示菜单系统，包括根菜单、子菜单、参数菜单、文件夹菜单、箭头光标、参数菜单指针数组等
- * @author YuYu
+ * @author YuYu、mx
  */
 void UI_menu_display(void)
 {
@@ -209,6 +220,124 @@ void UI_menu_display(void)
             ips200.full(RGB565_BLACK); // 黑色背景
             break;
         }
+        if(menu_action_name != NULL) // 图像显示模式
+        {
+            if(uvc_dev.wait_image_refresh() == 0)
+            {
+                uint16_t* rgb_img = uvc_dev.get_rgb_image_ptr();
+                uint8_t* gray_img = uvc_dev.get_gray_image_ptr(); // 获取灰度图像指针
+                uint8_t binary_img[ROW * COL];
+                if(strcmp(menu_action_name, "Color Image") == 0 && rgb_img != NULL)
+                {
+                    ips200.displayimage_rgb565(rgb_img, UVC_WIDTH, UVC_HEIGHT);
+                }
+                else if(strcmp(menu_action_name, "Gray Image") == 0 && gray_img != NULL)
+                {
+                    ips200.displayimage_gray(gray_img, COL, ROW);
+                }
+                else if(strcmp(menu_action_name, "Binary Image") == 0 && gray_img != NULL)
+                {
+                    memcpy(binary_img, gray_img, COL * ROW * sizeof(uint8_t));
+                    cv::Mat menu_binary_original(ROW, COL, CV_8UC1, binary_img);
+                    float OTSU_threshold = cv::threshold(menu_binary_original, menu_binary_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
+                    float adjusted_threshold = OTSU_threshold - adaption_threshold;
+                    cv::threshold(menu_binary_original, menu_binary_original, adjusted_threshold, 255, cv::THRESH_BINARY);
+                    ips200.displayimage_gray(binary_img, COL, ROW);
+                }
+                else if(strcmp(menu_action_name, "Customized Image") == 0 && gray_img != NULL)
+                {
+                    memcpy(image_buffer[0], gray_img, COL * ROW * sizeof(uint8_t));
+                    cv::Mat menu_customized_original(ROW, COL, CV_8UC1, image_buffer[0]);
+                    cv::threshold(menu_customized_original, menu_customized_original,
+                    cv::threshold(menu_customized_original, menu_customized_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU) - adaption_threshold, 255, cv::THRESH_BINARY);
+                    gray_image = gray_img; // 更新灰度图像指针
+                    search_image_edge();
+                    obtain_middle_line();
+                    display_image();
+                    ips200.displayimage_gray(image_buffer[0], COL, ROW);
+                }
+                else if(strcmp(menu_action_name, "Model Detect") == 0 && rgb_img != NULL && gray_img != NULL)
+                {
+                    bool roi_valid = false;
+                    // 保存关键状态，避免影响主循环的模型识别逻辑
+                    bool saved_detect = stop.detect_RGB_red;
+                    int16_t saved_blx = bottom_left_x, saved_bly = bottom_left_y;
+                    int16_t saved_brw = red_block_w, saved_brh = red_block_h;
+                    float saved_area = model_area;
+                    uint8_t saved_coord_flag = model_coord_flag;
+                    uint8_t saved_block_x = model_control.block_x;
+                    uint8_t saved_block_y = model_control.block_y;
+                    bool saved_return_flag = model_control.return_flag;
+                    // 处理灰度图像：二值化 + 边界搜索 + 中线提取
+                    memcpy(image_buffer[0], gray_img, COL * ROW * sizeof(uint8_t));
+                    cv::Mat menu_binary(ROW, COL, CV_8UC1, image_buffer[0]);
+                    float OTSU_threshold = cv::threshold(menu_binary, menu_binary, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
+                    cv::threshold(menu_binary, menu_binary, OTSU_threshold - adaption_threshold, 255, cv::THRESH_BINARY);
+                    gray_image = gray_img; // 更新灰度图像指针
+                    rgb_image = rgb_img; // 更新彩色图像指针
+                    search_image_edge();
+                    obtain_middle_line();
+                    // 检测红色色块并计算模型ROI区域
+                    model_control.return_flag = false;
+                    if(detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN))
+                    {
+                        if(model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA && Active_classifier.captureFrame())
+                        {
+                            Active_classifier.runInference();
+                            roi_valid = true;
+                        }
+                    }
+                    // 恢复关键状态
+                    stop.detect_RGB_red = saved_detect;
+                    bottom_left_x = saved_blx; bottom_left_y = saved_bly;
+                    red_block_w = saved_brw; red_block_h = saved_brh;
+                    model_area = saved_area;
+                    model_coord_flag = saved_coord_flag;
+                    model_control.block_x = saved_block_x;
+                    model_control.block_y = saved_block_y;
+                    model_control.return_flag = saved_return_flag;
+                    // 显示彩色图像并叠加ROI矩形框
+                    ips200.displayimage_rgb565(rgb_img, UVC_WIDTH, UVC_HEIGHT);
+                    if(roi_valid == true && Active_classifier.hasRoiRect())
+                    {
+                        cv::Rect r = Active_classifier.getRoiRect();
+                        int x0 = r.x, y0 = r.y, x1 = r.x + r.width - 1, y1 = r.y + r.height - 1;
+                        ips200.draw_line(x0, y0, x1, y0, RGB565_RED);
+                        ips200.draw_line(x0, y1, x1, y1, RGB565_RED);
+                        ips200.draw_line(x0, y0, x0, y1, RGB565_RED);
+                        ips200.draw_line(x1, y0, x1, y1, RGB565_RED);
+                        // 在ROI框上方绘制标签
+                        char label_text[32];
+                        snprintf(label_text, sizeof(label_text), "%s %.2f", Active_classifier.getPredictionLabel(), Active_classifier.getPredictionConfidence());
+                        int16_t label_w = calculate_string_width(label_text);
+                        int16_t label_x = x0;
+                        int16_t label_y = y0 - SCREEN_FONT_SIZE;
+                        if(label_y < 0) label_y = y0;
+                        // 若标签超出屏幕右边界，则反方向以ROI框右边为基准向左扩展
+                        if((label_x + label_w + 4) > SCREEN_WIDTH) label_x = (x1 - label_w - 4);
+                        if(label_x < 0) label_x = 0;
+                        fill_rect(label_x, label_y, label_w + 4, SCREEN_FONT_SIZE, RGB565_RED);
+                        ips200.set_pen_color(RGB565_WHITE);
+                        ips200.set_background_color(RGB565_RED);
+                        ips200.show_string(label_x + 2, label_y, label_text);
+                        ips200.set_pen_color(DEFAULT_PENCOLOR);
+                        ips200.set_background_color(DEFAULT_BGCOLOR);
+                        // 清除菜单模式下产生的多数投票历史，避免污染主循环推理
+                        Active_classifier.resetMajorityFilter();
+                    }
+                }
+            }
+            uint8_t key = key_scan();
+            if(key == 5)
+            {
+                menu_action_name = NULL;
+                ips200.full(RGB565_BLACK);
+                display_title();
+                display_menu();
+            }
+            system_delay_ms(20);
+            continue;
+        }
         if(!arrow || !arrow->totalnode) // 回退到根菜单系统
         {
             arrow = first_totalnode.subnode;
@@ -227,6 +356,10 @@ void UI_menu_display(void)
         if(key_num != 0) // 有按键按下
         {
             arrow_scan(); // 扫描方向键
+            if(menu_action_name != NULL)
+            {
+                continue;
+            }
             ips200.full(RGB565_BLACK); // 黑色背景
             display_title(); // 显示当前菜单标题
             display_menu(); // 显示当前菜单
@@ -662,7 +795,18 @@ void arrow_scan(void)
     {
         if(arrow->type == menu_folder)
         {
-            arrow_enter();
+            if(strcmp(arrow->name, "Color Image") == 0
+                || strcmp(arrow->name, "Gray Image") == 0
+                || strcmp(arrow->name, "Binary Image") == 0
+                || strcmp(arrow->name, "Customized Image") == 0
+                || strcmp(arrow->name, "Model Detect") == 0)
+            {
+                menu_action_name = arrow->name;
+            }
+            else
+            {
+                arrow_enter();
+            }
         }
         else if(arrow->type != bool_data)
         {

@@ -60,6 +60,8 @@ extern struct quaternion_solution gyro_quaternion;
 struct gyro_deal_element // 陀螺仪处理元素结构体
 {
     float island;
+    float model_turn_angle;
+    float model_return_angle;
 };
 extern struct gyro_deal_element gyro_element;
 /****************************** POS PID ******************************/
@@ -88,6 +90,7 @@ extern float angle_Ki; // 角度环Ki
 extern float angle_Kd; // 角度环Kd
 extern float differ_Kp1[10]; // 偏差环Kp1
 extern float differ_Kp2[10]; // 偏差环Kp2
+extern float differ_Kp3[10]; // 偏差环Kp3
 extern float differ_Kd[10]; // 偏差环Kd
 
 /****************************** direction pid ******************************/
