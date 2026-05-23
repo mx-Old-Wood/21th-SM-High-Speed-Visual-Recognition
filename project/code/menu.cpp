@@ -43,6 +43,12 @@ static void fill_rect(uint16 x, uint16 y, uint16 w, uint16 h, uint16 color);
  */
 void UI_menu_init(void)
 {
+    ips200.show_rgb565_image(0, 40, (const uint16 *)gImage_1, 240, 194, 240, 194, 0); // 少爷
+    system_delay_ms(2000);
+    ips200.clear();
+    ips200.show_rgb565_image(0, 20, (const uint16 *)gImage_2, 239, 240, 239, 240, 0); // 管家
+    system_delay_ms(2000);
+    ips200.clear();
     // 初始化根菜单
     first_totalnode.data = NULL;
     first_totalnode.totalnode = NULL;
@@ -75,7 +81,6 @@ void UI_menu_init(void)
         creat_UI_menu_folder(repository_second, "Gray Image");
         creat_UI_menu_folder(repository_second, "Binary Image");
         creat_UI_menu_folder(repository_second, "Customized Image");
-        creat_UI_menu_folder(repository_second, "Model ROI");
     }
     if(repository_third != NULL) // PID Parameter 目录
     {
@@ -88,6 +93,7 @@ void UI_menu_init(void)
         {
             creat_UI_menu_parameter(image_loop, "Kp1", &differ_Kp1[SET_DIFFER_TYPE], float_data);
             creat_UI_menu_parameter(image_loop, "Kp2", &differ_Kp2[SET_DIFFER_TYPE], float_data);
+            creat_UI_menu_parameter(image_loop, "Kp3", &differ_Kp3[SET_DIFFER_TYPE], float_data);
             creat_UI_menu_parameter(image_loop, "Kd", &differ_Kd[SET_DIFFER_TYPE], float_data);
         }
         if(angle_loop != NULL) // Angle Loop 目录
@@ -165,7 +171,7 @@ void UI_menu_init(void)
     }
     if(repository_fifth != NULL) // Model Parameter 目录
     {
-
+        creat_UI_menu_folder(repository_fifth, "Model Detect");
     }
     if(repository_sixth != NULL) // Restore Original 目录
     {
@@ -188,7 +194,7 @@ void UI_menu_init(void)
  * @param void
  * @return void
  * @note 显示菜单系统，包括根菜单、子菜单、参数菜单、文件夹菜单、箭头光标、参数菜单指针数组等
- * @author YuYu
+ * @author YuYu、mx
  */
 void UI_menu_display(void)
 {
@@ -250,52 +256,49 @@ void UI_menu_display(void)
                     display_image();
                     ips200.displayimage_gray(image_buffer[0], COL, ROW);
                 }
-                else if(strcmp(menu_action_name, "Model ROI") == 0 && rgb_img != NULL)
+                else if(strcmp(menu_action_name, "Model Detect") == 0 && rgb_img != NULL && gray_img != NULL)
                 {
                     bool roi_valid = false;
-                    if(gray_img != NULL)
+                    // 保存关键状态，避免影响主循环的模型识别逻辑
+                    bool saved_detect = stop.detect_RGB_red;
+                    int16_t saved_blx = bottom_left_x, saved_bly = bottom_left_y;
+                    int16_t saved_brw = red_block_w, saved_brh = red_block_h;
+                    float saved_area = model_area;
+                    uint8_t saved_coord_flag = model_coord_flag;
+                    uint8_t saved_block_x = model_control.block_x;
+                    uint8_t saved_block_y = model_control.block_y;
+                    bool saved_return_flag = model_control.return_flag;
+                    // 处理灰度图像：二值化 + 边界搜索 + 中线提取
+                    memcpy(image_buffer[0], gray_img, COL * ROW * sizeof(uint8_t));
+                    cv::Mat menu_binary(ROW, COL, CV_8UC1, image_buffer[0]);
+                    float OTSU_threshold = cv::threshold(menu_binary, menu_binary, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
+                    cv::threshold(menu_binary, menu_binary, OTSU_threshold - adaption_threshold, 255, cv::THRESH_BINARY);
+                    gray_image = gray_img; // 更新灰度图像指针
+                    rgb_image = rgb_img; // 更新彩色图像指针
+                    search_image_edge();
+                    obtain_middle_line();
+                    // 检测红色色块并计算模型ROI区域
+                    model_control.return_flag = false;
+                    if(detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN))
                     {
-                        // 保存关键状态，避免影响主循环的模型识别逻辑
-                        bool saved_detect = stop.detect_RGB_red;
-                        int16_t saved_blx = bottom_left_x, saved_bly = bottom_left_y;
-                        int16_t saved_brw = red_block_w, saved_brh = red_block_h;
-                        float saved_area = model_area;
-                        uint8_t saved_coord_flag = model_coord_flag;
-                        uint8_t saved_block_x = model_control.block_x;
-                        uint8_t saved_block_y = model_control.block_y;
-                        bool saved_return_flag = model_control.return_flag;
-                        // 处理灰度图像：二值化 + 边界搜索 + 中线提取
-                        memcpy(image_buffer[0], gray_img, COL * ROW * sizeof(uint8_t));
-                        cv::Mat menu_binary(ROW, COL, CV_8UC1, image_buffer[0]);
-                        float OTSU_threshold = cv::threshold(menu_binary, menu_binary, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
-                        cv::threshold(menu_binary, menu_binary, OTSU_threshold - adaption_threshold, 255, cv::THRESH_BINARY);
-                        gray_image = gray_img;
-                        rgb_image = rgb_img;
-                        search_image_edge();
-                        obtain_middle_line();
-                        // 检测红色色块并计算模型ROI区域
-                        model_control.return_flag = false;
-                        if(detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN))
+                        if(model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA && Active_classifier.captureFrame())
                         {
-                            if(model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA && Active_classifier.captureFrame())
-                            {
-                                Active_classifier.runInference();
-                                roi_valid = true;
-                            }
+                            Active_classifier.runInference();
+                            roi_valid = true;
                         }
-                        // 恢复关键状态
-                        stop.detect_RGB_red = saved_detect;
-                        bottom_left_x = saved_blx; bottom_left_y = saved_bly;
-                        red_block_w = saved_brw; red_block_h = saved_brh;
-                        model_area = saved_area;
-                        model_coord_flag = saved_coord_flag;
-                        model_control.block_x = saved_block_x;
-                        model_control.block_y = saved_block_y;
-                        model_control.return_flag = saved_return_flag;
                     }
+                    // 恢复关键状态
+                    stop.detect_RGB_red = saved_detect;
+                    bottom_left_x = saved_blx; bottom_left_y = saved_bly;
+                    red_block_w = saved_brw; red_block_h = saved_brh;
+                    model_area = saved_area;
+                    model_coord_flag = saved_coord_flag;
+                    model_control.block_x = saved_block_x;
+                    model_control.block_y = saved_block_y;
+                    model_control.return_flag = saved_return_flag;
                     // 显示彩色图像并叠加ROI矩形框
                     ips200.displayimage_rgb565(rgb_img, UVC_WIDTH, UVC_HEIGHT);
-                    if(roi_valid && Active_classifier.hasRoiRect())
+                    if(roi_valid == true && Active_classifier.hasRoiRect())
                     {
                         cv::Rect r = Active_classifier.getRoiRect();
                         int x0 = r.x, y0 = r.y, x1 = r.x + r.width - 1, y1 = r.y + r.height - 1;
@@ -305,14 +308,13 @@ void UI_menu_display(void)
                         ips200.draw_line(x1, y0, x1, y1, RGB565_RED);
                         // 在ROI框上方绘制标签
                         char label_text[32];
-                        snprintf(label_text, sizeof(label_text), "%s %.2f",
-                            Active_classifier.getPredictionLabel(), Active_classifier.getPredictionConfidence());
+                        snprintf(label_text, sizeof(label_text), "%s %.2f", Active_classifier.getPredictionLabel(), Active_classifier.getPredictionConfidence());
                         int16_t label_w = calculate_string_width(label_text);
                         int16_t label_x = x0;
                         int16_t label_y = y0 - SCREEN_FONT_SIZE;
                         if(label_y < 0) label_y = y0;
                         // 若标签超出屏幕右边界，则反方向以ROI框右边为基准向左扩展
-                        if(label_x + label_w + 4 > SCREEN_WIDTH) label_x = x1 - label_w - 4;
+                        if((label_x + label_w + 4) > SCREEN_WIDTH) label_x = (x1 - label_w - 4);
                         if(label_x < 0) label_x = 0;
                         fill_rect(label_x, label_y, label_w + 4, SCREEN_FONT_SIZE, RGB565_RED);
                         ips200.set_pen_color(RGB565_WHITE);
@@ -797,7 +799,7 @@ void arrow_scan(void)
                 || strcmp(arrow->name, "Gray Image") == 0
                 || strcmp(arrow->name, "Binary Image") == 0
                 || strcmp(arrow->name, "Customized Image") == 0
-                || strcmp(arrow->name, "Model ROI") == 0)
+                || strcmp(arrow->name, "Model Detect") == 0)
             {
                 menu_action_name = arrow->name;
             }

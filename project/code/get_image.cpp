@@ -604,7 +604,7 @@ void deal_image_differ(void)
     float image_differ_err = differ_Kp1[SET_DIFFER_TYPE] * (angle_line.differ_far * fabs(angle_line.differ_far))/AMPLIFICATION_DIFFER 
                            + differ_Kp2[SET_DIFFER_TYPE] * angle_line.differ_far
                            + differ_Kd[SET_DIFFER_TYPE] * (angle_line.differ_far - angle_line.last_differ_far);
-    image_differ_err = image_differ_err + (differ_K3[SET_DIFFER_TYPE] * angle_line.differ_near);
+    image_differ_err = image_differ_err + (differ_Kp3[SET_DIFFER_TYPE] * angle_line.differ_near);
     angle_line.differ_far = limit_value(image_differ_err, IMAGE_DIFFER_MAX, -IMAGE_DIFFER_MAX);
 }
 
