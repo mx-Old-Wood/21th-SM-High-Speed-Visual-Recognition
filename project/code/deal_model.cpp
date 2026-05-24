@@ -146,6 +146,8 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         if(m.m00 == 0) continue;
         double cx = m.m10 / m.m00 + col_min;  // 绝对 x
         cv::Rect current_rect = cv::boundingRect(contours[i]);
+        // 过滤宽高比不符的候选区域
+        if(current_rect.height >= current_rect.width) continue;
         double absolute_y = current_rect.y + row_min + current_rect.height / 2;
         bool box_center = ((cx - col_min) >= (col_max - col_min) * CENTER_TOLERANCE) 
                        && ((cx - col_min) <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
@@ -219,7 +221,7 @@ void detect_model(void)
     i++;
     if(i >= 2)
     {
-        model_type = 1;
+        model_type = 2;
         printf("model type: %d\n", model_type);
     }
     if(i >= 4) // 假设0.03s识别完模型
