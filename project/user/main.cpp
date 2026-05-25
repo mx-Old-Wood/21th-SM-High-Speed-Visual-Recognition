@@ -1,6 +1,5 @@
 #include "zf_common_headfile.hpp"
 
-
 int main(int, char**) 
 {
     // 自动检测设备
