@@ -3,53 +3,50 @@
 // 编码器初始化
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
 zf_driver_encoder encoder_dir_2(ENCODER_DIR_2_PATH);
-encoder_struct encoder =
+struct encoder_struct encoder =
 {
     .left = 0,
     .right = 0
 };
-uint16_t encoder_integral = 0;
 // 电机初始化
 zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 120; // 80 100 120 140 160
+int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
 int16_t constant_speed = 0;
-departure_struct departure =
+struct departure_struct departure =
 {
-    .start_pwm = 0,
-    .limit_start_pwm = 1500,
-    .pwm_max = 0,
-    .limit_pwm_max = 0
+    .start_pwm = 0,             // 初始PWM
+    .limit_start_pwm = 1500,    // 初始初始PWM
+    .pwm_max = 0,               // 最大PWM
+    .limit_pwm_max = 0          // 最大PWM最大值
 };
-motor_stop stop = 
+struct motor_stop stop =
 {
-    .stop_flag = 0,
-    .finish_stop_flag = 0,
-    .detect_RGB_red = false,
-    .misjudge_flag = false
+    .stop_flag = 0,             // 停止标志位
+    .finish_stop_flag = 0,      // 斑马线停止标志位
+    .detect_RGB_red = false,    // 检测红色标志位
+    .misjudge_flag = false      // 错误判断标志位
 };
-uint8_t integral_limit_flag = 0;
-model_control_speed model_control = 
+uint8_t integral_limit_flag = 0;// 积分限制标志位
+struct model_control_speed model_control = 
 {
-    .block_x = 0,
-    .block_y = 0,
-    .turn_flag = false,
-    .return_flag = false,
-    .turn_count = 0,
-    .return_count = 0,
-    .differ_middle_line = START_MIDDLE_COLUMN
+    .block_x = 0,               // 模型控制x坐标
+    .block_y = 0,               // 模型控制y坐标
+    .middle_end_column = 0,     // 中间结束列坐标
+    .turn_flag = false,         // 转弯标志位
+    .return_flag = false        // 返回标志位
 };
-// prevent motor over speed
-int16_t duzhuan_count = 0; // prevent motor over speed
+// 堵转保护
+int16_t duzhuan_count = 0; // 堵转保护计数
 // PID初始化
-PID_Inc right_speed = {0}, left_speed = {0};
+struct PID_Inc right_speed = {0}, left_speed = {0};
 // 滤波初始化
-moving_filter filter_left = {0};
-moving_filter filter_right = {0};
+struct moving_filter filter_left = {0};
+struct moving_filter filter_right = {0};
 // 速度决策初始化
-speed_decision_struct decision = {0};
+struct speed_decision_struct decision = {0};
 
 /****************************** motor ******************************/
 /**
@@ -69,7 +66,7 @@ void motor_init(void)
     moving_filter_init(&filter_left, 0);
     moving_filter_init(&filter_right, 0);
     #if 1 == USE_SPEED_DECISION // 速度决策初始化
-    decision.last_speed = 0;
+    decision.last_speed = constant_speed;
     decision.max_speed = (int16_t)(constant_speed * MAX_SPEED_COEFFICIENT);
     decision.min_speed = (int16_t)(constant_speed * MIN_SPEED_COEFFICIENT);
     #endif
@@ -93,7 +90,7 @@ void speed_control(void)
     encoder.right = moving_filter_calculate(&filter_right, right);
     if(integral_limit_flag == 0)
     {
-        motor_departure(1500);
+        motor_departure(2000);
     }
     else
     {
@@ -137,6 +134,8 @@ void motor_departure(int16_t max_acc_pwm)
         judge_zebra_line.flag = 1;      // 退出斑马线发车误判
         left_speed.out = 0.0;
         right_speed.out = 0.0;
+        left_speed.integral = 0.0;  // 清零积分项
+        right_speed.integral = 0.0;
     }
 }
 
@@ -147,10 +146,9 @@ void motor_departure(int16_t max_acc_pwm)
  * @note 设定速度控制
  * @author YuYu
  */
+uint8_t Model_Remote_Bias = 0;
 void speed_calculate_dir(void)
 {
-    static int16_t turn_count = 0;
-    static int16_t return_count = 0;
     if(stop.stop_flag == 2 && stop.finish_stop_flag == 0) // 紧急状况下停车
     {
         static int16_t stop_count = 0;
@@ -206,37 +204,147 @@ void speed_calculate_dir(void)
                 stop.misjudge_flag = true;
                 stop.detect_RGB_red = false;
                 model_control.turn_flag = true;
+                Model_Remote_Bias = center.middle[center.middle_end_row].column;
                 // 清零 PID 积分项，保证每次转向起点一致
                 gyro_dir_inner.integral = 0.0f;
                 gyro_dir_inner.last_err = 0.0f;
                 differ_dir_outer.integral = 0.0f;
                 differ_dir_outer.last_err = 0.0f;
-                printf("\033[1;33m[DEBUG]\033[0m model type: %d\n", last_model_type);
+                // printf("\033[1;33m[DEBUG]\033[0m model type: %d\n", last_model_type);
+                // printf("\033[1;33m[DEBUG]\033[0m model remote bias: %d\n", Model_Remote_Bias);
             }
         }
         else
         {
             if(model_control.turn_flag == true)
             {
-                // 退出转向
-                if(++turn_count > model_control.turn_count)
+                float model_location_differ = fabs(model_control.block_x - START_MIDDLE_COLUMN) * 1.0f;
+                if(last_model_type == 1) // 左转
+                {
+                    float turn_angle = 0.0f;
+                    if(model_control.middle_end_column < -20) // 左弯
+                    {
+                        turn_angle = 30.0f + model_location_differ;
+                        turn_angle = limit_value(turn_angle, 70.0f, 30.0f);
+                    }
+                    else if(model_control.middle_end_column > 20) // 右弯
+                    {
+                        turn_angle = 25.0f + model_location_differ * 0.5f;
+                        turn_angle = limit_value(turn_angle, 60.0f, 25.0f);
+                    }
+                    else
+                    {
+                        turn_angle = 25.0f + model_location_differ;
+                        turn_angle = limit_value(turn_angle, 60.0f, 25.0f);
+                    }
+                    // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
+                    // 退出转向
+                    if(fabs(gyro_element.model_turn_angle) > turn_angle)
+                    {
+                        model_control.turn_flag = false;
+                        model_control.return_flag = true;
+                        gyro_element.model_turn_angle = 0.0f;
+                    }
+                }
+                else if(last_model_type == 2) // 右转
+                {
+                    float turn_angle = 0.0f;
+                    if(model_control.middle_end_column < -20) // 左弯
+                    {
+                        turn_angle = 25.0f + model_location_differ * 0.5f;
+                        turn_angle = limit_value(turn_angle, 60.0f, 25.0f);
+                    }
+                    else if(model_control.middle_end_column > 20) // 右弯
+                    {
+                        turn_angle = 30.0f + model_location_differ;
+                        turn_angle = limit_value(turn_angle, 70.0f, 30.0f);
+                    }
+                    else
+                    {
+                        turn_angle = 25.0f + model_location_differ;
+                        turn_angle = limit_value(turn_angle, 60.0f, 25.0f);
+                    }
+                    // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
+                    // 退出转向
+                    if(fabs(gyro_element.model_turn_angle) > turn_angle)
+                    {
+                        model_control.turn_flag = false;
+                        model_control.return_flag = true;
+                        gyro_element.model_turn_angle = 0.0f;
+                    }
+                }
+                else if(last_model_type == 3) // 直行直接退出
                 {
                     model_control.turn_flag = false;
                     model_control.return_flag = true;
-                    turn_count = 0;
+                    gyro_element.model_turn_angle = 0.0f;
                 }
-                // printf("\033[1;33m[DEBUG]\033[0m turn count: %d left speed: %f right speed: %f\n", turn_count, left_speed.set, right_speed.set);
             }
             else if(model_control.return_flag == true)
             {
-                // 退出转向返回
-                if(++return_count > model_control.return_count)
+                float model_location_differ = fabs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5f;
+                if(last_model_type == 1) // 左转
+                {
+                    float return_angle = 0.0f;
+                    if(model_control.middle_end_column < -20) // 左弯
+                    {
+                        return_angle = 25.0f - model_location_differ;
+                        return_angle = limit_value(return_angle, 25.0f, 10.0f);
+                    }
+                    else if(model_control.middle_end_column > 20) // 右弯
+                    {
+                        return_angle = 50.0f + model_location_differ * 2.0f;
+                        return_angle = limit_value(return_angle, 110.0f, 50.0f);
+                    }
+                    else
+                    {
+                        return_angle = 25.0f + model_location_differ;
+                        return_angle = limit_value(return_angle, 60.0f, 25.0f);
+                    }
+                    // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
+                    // 退出转向
+                    if(fabs(gyro_element.model_return_angle) > return_angle)
+                    {
+                        model_control.return_flag = false;
+                        gyro_element.model_return_angle = 0.0f;
+                        last_model_type = 0;
+                        Model_Remote_Bias = 0;
+                    }
+                }
+                else if(last_model_type == 2) // 右转
+                {
+                    float return_angle = 0.0f;
+                    if(model_control.middle_end_column < -20) // 左弯
+                    {
+                        return_angle = 50.0f + model_location_differ * 2.0f;
+                        return_angle = limit_value(return_angle, 110.0f, 50.0f);
+                    }
+                    else if(model_control.middle_end_column > 20) // 右弯
+                    {
+                        return_angle = 25.0f - model_location_differ;
+                        return_angle = limit_value(return_angle, 25.0f, 10.0f);
+                    }
+                    else
+                    {
+                        return_angle = 25.0f + model_location_differ;
+                        return_angle = limit_value(return_angle, 60.0f, 25.0f);
+                    }
+                    // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
+                    // 退出转向
+                    if(fabs(gyro_element.model_return_angle) > return_angle)
+                    {
+                        model_control.return_flag = false;
+                        gyro_element.model_return_angle = 0.0f;
+                        last_model_type = 0;
+                        Model_Remote_Bias = 0;
+                    }
+                }
+                else if(last_model_type == 3) // 直行直接退出
                 {
                     model_control.return_flag = false;
+                    gyro_element.model_return_angle = 0.0f;
                     last_model_type = 0;
-                    return_count = 0;
                 }
-                // printf("\033[1;33m[DEBUG]\033[0m return count: %d left speed: %f right speed: %f\n", return_count, left_speed.set, right_speed.set);
             }
             if(gyro_dir_inner.actual_out > 0) // 偏右
             {
@@ -449,7 +557,7 @@ void PID_increment(PID_Inc *PID)
     PID->differential = PID->Kd * (PID->err - 2 * PID->last_err + PID -> llast_err);            // 微分 = Kd * (误差 - 2 * 上次误差 + 上上次误差)
     // 前馈控制
     float forward_increment = (PID->set - PID->last_set) * PID->pin;                            // 前馈增量
-    forward_increment = limit_value(forward_increment, 200, -200);                              // 前馈限幅
+    forward_increment = limit_value(forward_increment, 600, -600);                              // 前馈限幅
     // 总体增量
     PID->increment = PID->proportion + PID->differential + PID->integral + forward_increment;   // 增量 = 比例 + 微分 + 积分 + 前馈增量
     PID->out += PID->increment;                                                                 // 输出 = 增量
@@ -536,19 +644,51 @@ float lowpass_filter(low_pass_filter* flt, float input, float alpha)
 int16_t speed_decision(void)
 {
     static float speed_differ = 0.0f;
-    speed_differ = 0.2f * fabs(angle_line.differ_decision) + 0.8f * speed_differ;
+    float new_differ = fabs(angle_line.differ_decision);
+    // 非对称低通滤波：入弯快响应，出弯慢响应
+    if(new_differ > speed_differ) // 偏差变大 → 入弯
+    {
+        speed_differ = 0.25f * new_differ + 0.75f * speed_differ;
+    }
+    else // 偏差变小 → 出弯/直道
+    {
+        speed_differ = 0.15f * new_differ + 0.85f * speed_differ;
+    }
+    // 偏差处理
     float differ = speed_differ;
     float radio = (differ - SPEED_DEAD_ZONE) / (float)(FAR_DIFFER_MAX - SPEED_DEAD_ZONE);
-    radio = limit_value(radio, 1.0f, 0.0f);  // 限制 [0, 1]
-    float curve = radio * radio;
-    float desire_speed;
-    if(judge_ramp.flag == true)
+    radio = limit_value(radio, 1.0f, 0.0f);
+    float curve = 1.0f - exp(-radio * 3.0f); // 速度曲线
+    // 速度决策
+    float desire_speed = 0.0f;
+    if(judge_ramp.flag == true) // 坡道
     {
-        desire_speed = (float)(constant_speed * (1 -  RAMP_DECREASE_SPEED));
+        desire_speed = (float)(constant_speed * RAMP_DECREASE_SPEED);
     }
-    else if(judge_island.left_island_type || judge_island.right_island_type)
+    else if(judge_roadblock.left_roadblock_flag || judge_roadblock.right_roadblock_flag) // 避障
     {
-        desire_speed = (float)(decision.max_speed - (decision.max_speed - constant_speed) * radio);
+        desire_speed = (float)constant_speed;
+    }
+    else if(judge_island.left_island_type || judge_island.right_island_type) // 环岛
+    {
+        // desire_speed = (float)decision.max_speed;
+        if((judge_island.left_island_type == 1 || judge_island.left_island_type == 2) 
+            || (judge_island.right_island_type == 1 || judge_island.right_island_type == 2))
+        {
+            desire_speed = (float)constant_speed;
+        }
+        else
+        {
+            desire_speed = (float)(decision.max_speed - (decision.max_speed - constant_speed) * curve);
+        }
+    }
+    else if(fabs(angle_line.differ_far - angle_line.last_differ_far) < 4.0f && speed_differ < SPEED_DEAD_ZONE
+        && verge.left_last_point.row < (WANT_END_ROW + 8) && verge.right_last_point.row < (WANT_END_ROW + 8)
+        && verge.left_last_point.column > (LEFT_BOUNDARY_COLUMN + 28) && verge.right_last_point.column < (RIGHT_BOUNDARY_COLUMN - 28)) // 直道
+    {
+        float straight_curve = 1.0f - limit_value(speed_differ / SPEED_DEAD_ZONE, 1.0f, 0.0f);
+        float straight_decrese = constant_speed * (STRAIGHT_SPEED - 1) * straight_curve;
+        desire_speed = (float)(constant_speed * STRAIGHT_SPEED - straight_decrese);
     }
     else
     {
@@ -556,7 +696,14 @@ int16_t speed_decision(void)
     }
     // 平滑速度变化
     int16_t differ_speed = (int16_t)(desire_speed - decision.last_speed);
-    differ_speed = limit_value(differ_speed, INCREASE_MAX_SPEED, -DECREASE_MAX_SPEED);
+    if(differ_speed < 0) // 需要减速 → 允许更快降速
+    {
+        differ_speed = limit_value(differ_speed, 0, -DECREASE_MAX_SPEED);
+    }
+    else // 需要加速 → 保持原有速率
+    {
+        differ_speed = limit_value(differ_speed, INCREASE_MAX_SPEED, 0);
+    }
     decision.target_speed = decision.last_speed + differ_speed;
     decision.last_speed = decision.target_speed;
     return decision.target_speed;

@@ -19,7 +19,14 @@ int main(int, char**)
         else
         {
             #if 1 == USE_BLDC
-            esc_set_duty(600);
+            if(judge_zebra_line.flag == 2 || stop.stop_flag == 2)
+            {
+                esc_set_duty(500);
+            }
+            else
+            {
+                esc_set_duty(600);
+            }
             #endif
             if(uvc_dev.wait_image_refresh() == 0) // 阻塞等待摄像头完成新一帧图像的采集和刷新
             {
@@ -42,7 +49,7 @@ int main(int, char**)
                     obtain_middle_line(); // 获取中线
                     // 检测红色色块
                     if(stop.misjudge_flag == false && judge_ramp.flag == false
-                        && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false
+                        && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false && element_cooldown.roadblock_cooldown == 0
                         && judge_island.left_island_type == 0 && judge_island.right_island_type == 0) // 部分元素内不判断红色色块
                     {
                         static uint8_t detect_red_block_count = 0;
@@ -78,14 +85,15 @@ int main(int, char**)
                     // 模型识别
                     if(stop.detect_RGB_red == true)
                     {
-                        if (model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA && classifier.captureFrame())
+                        if(model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA && Active_classifier.captureFrame())
                         {
-                            classifier.runInference();
+                            Active_classifier.runInference();
                             detect_model();
                         }
                     }
                     // display_image();
                     // ips200.displayimage_gray(image_buffer[0], COL, ROW);
+                    // ips200.show_float(0, 120, angle_line.differ_far, 4,2);
                     // ips200.displayimage_rgb565(rgb_image, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
                     // ips200.displayimage_gray(gray_image, COL, ROW); // 显示二值化图像
                 }
@@ -189,7 +197,7 @@ void pit_callback(void)
         {
             static uint16_t misjudge_count = 0;
             misjudge_count++;
-            if(misjudge_count > 400) // 2.0s
+            if(misjudge_count > 300) // 1.5s
             {
                 stop.misjudge_flag = false;
                 misjudge_count = 0;

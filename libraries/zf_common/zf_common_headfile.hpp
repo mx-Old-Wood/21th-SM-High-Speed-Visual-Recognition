@@ -77,13 +77,11 @@
 #include <opencv2/opencv.hpp>
 #include <opencv2/imgproc/imgproc.hpp>  // for cv::cvtColor
 #include <opencv2/highgui/highgui.hpp> // for cv::VideoCapture
-#include <algorithm>
 #include <iostream> // for std::cerr
 #include <fstream>  // for std::ofstream
 #include <thread>
 #include <chrono>
 #include <atomic>
-#include <cmath>
 //===================================================外部组件库===================================================
 
 
