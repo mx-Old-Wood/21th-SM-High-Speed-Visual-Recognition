@@ -20,12 +20,12 @@ enum image_categories
 };
 enum image_subcategory
 {
-    firearms = 0,                  //武器
-    explosive = 1,                 //武器
-    first_aid_kit = 2,             //物资
-    telescope = 3,                 //物资
-    armoured = 4,                  //载具
-    ambulance = 5,                 //载具
+    Firearms = 0,                  //武器
+    Explosive = 1,                 //武器
+    First_Aid_Kit = 2,             //物资
+    Telescope = 3,                 //物资
+    Armoured = 4,                  //载具
+    Ambulance = 5,                 //载具
 };
 /****************************** filter ******************************/
 #define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小
@@ -40,7 +40,7 @@ enum image_subcategory
 /****************************** NCNN ******************************/
 #define  NCNN_INPUT_WIDTH          32 // NCNN模型输入图像宽度（根据实际模型调整）
 #define  NCNN_INPUT_HEIGHT         32 // NCNN模型输入图像高度（根据实际模型调整）
-#define  NCNN_OUTPUT_CLASS_NUM     3  // NCNN模型输出类别数（根据实际任务调整）
+#define  NCNN_OUTPUT_CLASS_NUM     6  // NCNN模型输出类别数（根据实际任务调整）
 #define  NCNN_NUM_THREADS          1  // NCNN推理线程数
 #define  NCNN_DEFAULT_PARAM_PATH   "tiny_classifier_fp32.ncnn.param" // 默认模型参数文件路径
 #define  NCNN_DEFAULT_BIN_PATH     "tiny_classifier_fp32.ncnn.bin"   // 默认模型权重文件路径

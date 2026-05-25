@@ -205,22 +205,22 @@ uint8_t model_index_categorize(void)
     #elif NCNN_OUTPUT_CLASS_NUM == 6
     switch (Active_classifier.getPredictionIndex())
     {
-        case firearms:      //武器-枪械
+        case Firearms:      //武器-枪械
             type = 1;
             break;
-        case explosive:     //武器-炸药
+        case Explosive:     //武器-炸药
             type = 1;
             break;
-        case first_aid_kit: //物资-急救包
+        case First_Aid_Kit: //物资-急救包
             type = 2;
             break;
-        case telescope:     //物资-望远镜
+        case Telescope:     //物资-望远镜
             type = 2;
             break;
-        case armoured:      //载具-装甲车
+        case Armoured:      //载具-装甲车
             type = 3;
             break;
-        case ambulance:     //载具-救护车   
+        case Ambulance:     //载具-救护车   
             type = 3;
             break;
         default:

@@ -294,7 +294,11 @@ int8_t device_self_detect(void)
     }
     #elif MODEL_SELECTION == 2
     NCNNclassifier.SetInputSize(NCNN_INPUT_WIDTH, NCNN_INPUT_HEIGHT);
+    #if NCNN_OUTPUT_CLASS_NUM == 3
     NCNNclassifier.SetLabels({"Supplies", "Vehicle", "Weapon"});
+    #elif NCNN_OUTPUT_CLASS_NUM == 6
+    NCNNclassifier.SetLabels({"Firearms", "Explosive", "First Aid Kit", "Telescope", "Armoured", "Ambulance"});
+    #endif
     if (!NCNNclassifier.init())
     {
         return -1;
