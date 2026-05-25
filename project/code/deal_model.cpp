@@ -190,7 +190,7 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
 uint8_t model_index_categorize(void)
 {
     uint8_t type = 0;
-    #if NCNN_OUTPUT_CLASS_NUM == 3
+    #if (MODEL_SELECTION == 2 &&NCNN_OUTPUT_CLASS_NUM == 3) || (MODEL_SELECTION == 1 && TFLITE_OUTPUT_CLASS_NUM == 3)
     switch (Active_classifier.getPredictionIndex())
     {
         case Weapon:        //武器
@@ -205,7 +205,7 @@ uint8_t model_index_categorize(void)
         default:
             break;
     }
-    #elif NCNN_OUTPUT_CLASS_NUM == 6
+    #elif (MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 6) || (MODEL_SELECTION == 1 && TFLITE_OUTPUT_CLASS_NUM == 6)
     switch (Active_classifier.getPredictionIndex())
     {
         case Firearms:      //武器-枪械
@@ -442,7 +442,7 @@ bool get_model_roi(const cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect)
     const int cx = block_x + block_w / 2;
     const int cy = block_y + block_h / 2;
     const int base = std::max(block_w, block_h);
-    const float turn = std::fabs(gyro_dir_inner.actual_out);
+    const float turn = std::fabs(model_control.middle_end_column);
 
     int size_max = 70;
     float gain = 1.5;
@@ -463,30 +463,30 @@ bool get_model_roi(const cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect)
     int w = size;
     if(extra_w > 0)
     {
-        const float signed_turn = gyro_dir_inner.actual_out;
+        const float signed_turn = model_control.middle_end_column;
+        printf("\033[1;33m[DEBUG]\033[0m turn: %.2f, signed_turn: %.2f, extra_w: %d\n", turn, signed_turn, extra_w);
         if(signed_turn < 0.0f)
         {
-            x0 = x0 + extra_w - 8;
             if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
             {
-                x0 = x0 + extra_w - 8;
-            }
-            else if(fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
-            {
-                x0 = x0 + extra_w - 3;
-            }
-        }
-        else if(signed_turn > 0.0f)
-        {
-            x0 = x0 + extra_w - 5;
-            if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
-            {
-                x0 = x0 - extra_w + 2;
+                x0 = x0 - extra_w;
                 w = size + extra_w / 2;
             }
             else if(fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
             {
-                x0 = x0 - extra_w + 3;
+                x0 = x0 - extra_w / 2.2f;
+            }
+        }
+        else if(signed_turn > 0.0f)
+        {
+            if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
+            {
+                x0 = x0 + extra_w / 2;
+                w = size - extra_w / 4;
+            }
+            else if(fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
+            {
+                x0 = x0 + extra_w / 2.2f;
             }
         }
     }
