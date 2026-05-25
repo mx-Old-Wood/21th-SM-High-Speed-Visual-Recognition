@@ -1,3 +1,0 @@
-/home/mx/桌面/YUYU_LS2K0300/project/out/CMakeFiles/project.dir
-/home/mx/桌面/YUYU_LS2K0300/project/out/CMakeFiles/edit_cache.dir
-/home/mx/桌面/YUYU_LS2K0300/project/out/CMakeFiles/rebuild_cache.dir

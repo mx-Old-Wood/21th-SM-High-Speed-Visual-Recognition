@@ -14,9 +14,9 @@
 #define  DEVIATION_THRESHOLD_HIGH   (100.0f)    // 偏差阈值(高等级)
 enum image_categories
 {
-    Supplies = 0,                  //物资
-    Vehicle = 1,                   //载具
-    Weapon = 2,                    //武器
+    Supplies = 0,   // 物资
+    Vehicle = 1,    // 载具
+    Weapon = 2,     // 武器
 };
 enum image_subcategory
 {

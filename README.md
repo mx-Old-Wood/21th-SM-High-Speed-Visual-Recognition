@@ -17,15 +17,6 @@
 ## 项目结构
 
 ```
-.
-├── libraries/           # 依赖库目录
-│   ├── zf_common/       # 通用工具库（FIFO、字体、基础函数）
-│   ├── zf_components/   # 核心组件库
-│   │   ├── tflm/        # TensorFlow Lite Micro 推理框架
-│   │   ├── ncnn/        # NCNN 深度学习推理框架
-│   │   └── seekfree_assistant/  # 逐飞助手库
-│   ├── zf_device/       # 设备驱动封装（摄像头、IMU、显示屏）
-│   └── zf_driver/       # 底层硬件驱动（ADC、GPIO、PWM、编码器）
 ├── project/             # 项目核心代码
 │   ├── code/            # 业务逻辑层
 │   │   ├── main.cpp          # 主程序入口与调度
@@ -98,7 +89,7 @@
 - **拐点检测**：识别边界方向突变点，用于判断十字路口等特殊元素
 - **中线计算**：中线列坐标 = (左边界列 + 右边界列) / 2，记录每行中线位置
 
-#### 1.3 赛道元素识别
+#### 1.3 特殊元素识别
 
 ##### 十字路口检测 (`search_cross_road`)
 

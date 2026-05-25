@@ -146,6 +146,8 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         if(m.m00 == 0) continue;
         double cx = m.m10 / m.m00 + col_min;  // 绝对 x
         cv::Rect current_rect = cv::boundingRect(contours[i]);
+        // 过滤宽高比不符的候选区域
+        if(current_rect.height >= current_rect.width) continue;
         double absolute_y = current_rect.y + row_min + current_rect.height / 2;
         bool box_center = ((cx - col_min) >= (col_max - col_min) * CENTER_TOLERANCE) 
                        && ((cx - col_min) <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
@@ -158,8 +160,9 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                 model_coord_flag = 1;
                 model_control.block_x = (uint8_t)(cx/2); // y 轴坐标
                 model_control.block_y = (uint8_t)(absolute_y/2); // x 轴坐标
+                model_control.middle_end_column = center.middle[center.middle_end_row + 5].column - START_MIDDLE_COLUMN;
                 printf("[SUCCESS] Red Block Found!\r\n");
-                printf("\033[1;33m[DEBUG]\033[0m model coord: (row = %d, column = %d)\n", model_control.block_y, model_control.block_x);
+                printf("\033[1;33m[DEBUG]\033[0m red block: (row = %d, column = %d)   end column = %d\n", model_control.block_y, model_control.block_x, model_control.middle_end_column);
             }
             if(red_block_area > max_area)
             {
@@ -237,62 +240,64 @@ uint8_t model_index_categorize(void)
  * @note 搜索模型，返回其类型
  * @author YuYu
  */
-#if MODEL_TESTING == 0
-static bool model_finish_flag = false;
-#endif
-
 void detect_model(void)
 {
     // 模型识别
-    #if MODEL_TESTING == 1
     static int16_t i = 0;
     i++;
     if(i >= 2)
     {
         model_type = 2;
+        printf("model type: %d\n", model_type);
     }
     if(i >= 4) // 假设0.03s识别完模型
     {
         // classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
         i = 0;
     }
-    #else
-    static uint8_t i = 0;
-    model_output[i] = Active_classifier.getPredictionIndex();
-    i = (i + 1) % 5;
-    if(model_output[0] == model_output[1] && model_output[0] != -1 && model_finish_flag == false)
-    {
-        model_type = model_index_categorize();
-        model_finish_flag = true;
-        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
-    }
-    else if (model_output[1] == model_output[2] && model_output[1] != -1 && model_finish_flag == false)
-    {
-        model_type = model_index_categorize();
-        model_finish_flag = true;
-        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
-    }
-    else if (model_output[2] == model_output[3] && model_output[2] != -1 && model_finish_flag == false)
-    {
-        model_type = model_index_categorize();
-        model_finish_flag = true;
-        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
-    }
-    else if (i > 3 && model_finish_flag == false)
-    {
-        model_type = 3; // 识别失败时默认为载具(直行)，避免卡在低速状态
-        model_finish_flag = true;
-        printf("model output failed; model type: %d (default Vehicle)\n", model_type);
-    }
-    if(model_finish_flag == true)
-    {
-        i = 0;
-        Active_classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
-        memset(model_output, -1, sizeof(model_output));
-        model_finish_flag = false;
-    }
     #endif
 }
+
+// static bool model_finish_flag = false;
+
+// void detect_model(void)
+// {
+//     // 模型识别
+//     static uint8_t i = 0;
+//     model_output[i] = Active_classifier.getPredictionIndex();
+//     i = (i + 1) % 5;
+//     if(model_output[0] == model_output[1] && model_output[0] != -1 && model_finish_flag == false)
+//     {
+//         model_type = model_index_categorize();
+//         model_finish_flag = true;
+//         printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
+//     }
+//     else if (model_output[1] == model_output[2] && model_output[1] != -1 && model_finish_flag == false)
+//     {
+//         model_type = model_index_categorize();
+//         model_finish_flag = true;
+//         printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
+//     }
+//     else if (model_output[2] == model_output[3] && model_output[2] != -1 && model_finish_flag == false)
+//     {
+//         model_type = model_index_categorize();
+//         model_finish_flag = true;
+//         printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
+//     }
+//     else if (i > 3 && model_finish_flag == false)
+//     {
+//         model_type = 3; // 识别失败时默认为载具(直行)，避免卡在低速状态
+//         model_finish_flag = true;
+//         printf("model output failed; model type: %d (default Vehicle)\n", model_type);
+//     }
+//     if(model_finish_flag == true)
+//     {
+//         i = 0;
+//         Active_classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
+//         memset(model_output, -1, sizeof(model_output));
+//         model_finish_flag = false;
+//     }
+// }
 /****************************** model ******************************/
   
 /****************************** filter ******************************/
