@@ -261,7 +261,15 @@ void detect_model(void)
     }
     #else
     static uint8_t i = 0;
-    model_output[i] = Active_classifier.getPredictionIndex();
+    float confidence = Active_classifier.getPredictionConfidence();
+    if(confidence >= CONFIDENCE_THRESHOLD)
+    {
+        model_output[i] = Active_classifier.getPredictionIndex();
+    }
+    else
+    {
+        model_output[i] = -1; // 低于阈值，丢弃本次预测
+    }
     i = (i + 1) % 5;
     if(model_output[0] == model_output[1] && model_output[0] != -1 && model_finish_flag == false)
     {
@@ -276,6 +284,12 @@ void detect_model(void)
         printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
     }
     else if (model_output[2] == model_output[3] && model_output[2] != -1 && model_finish_flag == false)
+    {
+        model_type = model_index_categorize();
+        model_finish_flag = true;
+        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
+    }
+    else if (model_output[3] == model_output[4] && model_output[3] != -1 && model_finish_flag == false)
     {
         model_type = model_index_categorize();
         model_finish_flag = true;

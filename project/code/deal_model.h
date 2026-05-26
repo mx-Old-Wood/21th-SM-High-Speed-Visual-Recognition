@@ -10,8 +10,9 @@
 #define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 30cm 600.0
 #define  CENTER_TOLERANCE           (0.2)       // 中心色块位置容差 10% 0.1
 #define  ROI_MIN_AREA               (32 * 32)   // ROI最小面积（像素），过小可能是噪声
-#define  DEVIATION_THRESHOLD_LOW    (10.0f)    // 偏差阈值(低等级)
-#define  DEVIATION_THRESHOLD_HIGH   (25.0f)    // 偏差阈值(高等级)
+#define  DEVIATION_THRESHOLD_LOW    (10.0f)     // 偏差阈值(低等级)
+#define  DEVIATION_THRESHOLD_HIGH   (25.0f)     // 偏差阈值(高等级)
+#define  CONFIDENCE_THRESHOLD       (0.6f)      // 置信度阈值，低于此值的预测直接丢弃（0~1）
 enum image_categories
 {
     Supplies = 0,   // 物资
