@@ -6,8 +6,8 @@
 /****************************** image size ******************************/
 #define ROW                        UVC_HEIGHT/2     // 图像行数
 #define COL                        UVC_WIDTH/2      // 图像列数
-#define DETECT_MIN_ROW             (100)            // 色块检测最小行
-#define DETECT_MAX_ROW             (200)            // 色块检测最大行   
+#define DETECT_MIN_ROW             (120)            // 色块检测最小行
+#define DETECT_MAX_ROW             (220)            // 色块检测最大行   
 #define DETECT_MIN_COLUMN          (40)             // 色块检测最小列
 #define DETECT_MAX_COLUMN          (280)            // 色块检测最大列
 #define WHITE                      (255)            // 白色

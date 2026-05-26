@@ -97,6 +97,8 @@ int main(int, char**)
                     // ips200.displayimage_rgb565(rgb_image, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
                     // ips200.displayimage_gray(gray_image, COL, ROW); // 显示二值化图像
                 }
+                // ips200.show_int(0, 120, model_control.middle_end_row, 3);
+                // ips200.show_int(80, 120, model_control.middle_end_column, 3);
                 #if USE_TCP_SERVER != 0
                 static uint8_t TCP_count = 0;
                 TCP_count++;
@@ -197,7 +199,7 @@ void pit_callback(void)
         {
             static uint16_t misjudge_count = 0;
             misjudge_count++;
-            if(misjudge_count > 300) // 1.5s
+            if(misjudge_count > 300)
             {
                 stop.misjudge_flag = false;
                 misjudge_count = 0;
