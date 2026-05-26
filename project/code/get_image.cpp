@@ -632,12 +632,13 @@ void calculate_far_differ(uint8_t far_angle_line)
         float prevent_differ = 0.0f;
         if(model_control.turn_flag == true)
         {
-            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.25f;
-            if(modle_differ > 0) // 模型在右侧
+            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.5f;
+            modle_differ = limit_value(modle_differ, MAX_DIFFER_BIAS * 0.5f, -MAX_DIFFER_BIAS * 0.5f);
+            if(model_control.middle_end_row >= 45 && modle_differ < -30) // 模型在左侧
             {
                 prevent_differ = MAX_DIFFER_BIAS + modle_differ;
             }
-            else if(modle_differ < 0) // 模型在左侧
+            else if(model_control.middle_end_row >= 45 && modle_differ > 30) // 模型在右侧
             {
                 prevent_differ = MAX_DIFFER_BIAS - modle_differ;
             }
@@ -648,25 +649,39 @@ void calculate_far_differ(uint8_t far_angle_line)
         }
         else if(model_control.return_flag == true)
         {
-            prevent_differ = -MAX_DIFFER_BIAS;
+            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 1.0f;
+            modle_differ = limit_value(modle_differ, MAX_DIFFER_BIAS * 0.8f, -MAX_DIFFER_BIAS * 0.8f);
+            if(model_control.middle_end_row >= 45 && modle_differ < -30) // 模型在左侧
+            {
+                prevent_differ = -MAX_DIFFER_BIAS - modle_differ;
+            }
+            else if(model_control.middle_end_row >= 45 && modle_differ > 30) // 模型在右侧
+            {
+                prevent_differ = -MAX_DIFFER_BIAS - modle_differ;
+            }
+            else
+            {
+                prevent_differ = -MAX_DIFFER_BIAS;
+            }
         }
         angle_line.differ_far = 0.9f * prevent_differ + 0.1f * angle_line.last_differ_far;
         angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
         angle_line.last_differ_far = angle_line.differ_far;
     }
-    else if(last_model_type == 2) // 右转弯
+    else if(last_model_type == 2) // 右转弯          
     {
         float prevent_differ = 0.0f;
         if(model_control.turn_flag == true)
         {
-            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.25f;
-            if(modle_differ > 0) // 模型在右侧
+            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.5f;
+            modle_differ = limit_value(modle_differ, MAX_DIFFER_BIAS * 0.5f, -MAX_DIFFER_BIAS * 0.5f);
+            if(model_control.middle_end_row >= 45 && modle_differ > 30) // 模型在右侧
             {
                 prevent_differ = -MAX_DIFFER_BIAS - modle_differ;
             }
-            else if(modle_differ < 0) // 模型在左侧
+            else if(model_control.middle_end_row >= 45 && modle_differ < -30) // 模型在左侧
             {
-                prevent_differ = -MAX_DIFFER_BIAS + modle_differ;
+                prevent_differ = -MAX_DIFFER_BIAS - modle_differ;
             }
             else
             {
@@ -675,7 +690,20 @@ void calculate_far_differ(uint8_t far_angle_line)
         }
         else if(model_control.return_flag == true)
         {
-            prevent_differ = MAX_DIFFER_BIAS;
+            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 1.0f;
+            modle_differ = limit_value(modle_differ, MAX_DIFFER_BIAS * 0.8f, -MAX_DIFFER_BIAS * 0.8f);
+            if(model_control.middle_end_row >= 45 && modle_differ > 30) // 模型在右侧
+            {
+                prevent_differ = MAX_DIFFER_BIAS - modle_differ;
+            }
+            else if(model_control.middle_end_row >= 45 && modle_differ < -30) // 模型在左侧
+            {
+                prevent_differ = MAX_DIFFER_BIAS + modle_differ;
+            }
+            else
+            {
+                prevent_differ = MAX_DIFFER_BIAS;
+            }
         }
         angle_line.differ_far = 0.9f * prevent_differ + 0.1f * angle_line.last_differ_far;
         angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);

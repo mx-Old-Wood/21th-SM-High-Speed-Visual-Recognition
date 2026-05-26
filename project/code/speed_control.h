@@ -58,6 +58,7 @@ struct model_control_speed // 模型控制速度结构体
 {
     uint8_t block_x;
     uint8_t block_y;
+    int8_t middle_end_row;
     int8_t middle_end_column;
     bool turn_flag;
     bool return_flag;
