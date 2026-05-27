@@ -18,16 +18,27 @@ int main(int, char**)
         }
         else
         {
-            #if 1 == USE_BLDC
-            if(judge_zebra_line.flag == 2 || stop.stop_flag == 2)
+            if(BLDC_control.start_lock == false)
             {
-                esc_set_duty(500);
+                system_delay_ms(BLDC_START_WAIT_TIME); // 等待BLDC起动
+                #if 1 == USE_BLDC
+                bldc_control_start(); // BLDC控制起动
+                #endif
+                BLDC_control.start_lock = true;
             }
             else
             {
-                esc_set_duty(600);
+                #if 1 == USE_BLDC
+                if(stop.stop_flag == 2)
+                {
+                    esc_set_duty(BLDC_MIN_PWM);
+                }
+                else
+                {
+                    esc_set_duty(BLDC_control.bldc_constant_pwm);
+                }
+                #endif
             }
-            #endif
             if(uvc_dev.wait_image_refresh() == 0) // 阻塞等待摄像头完成新一帧图像的采集和刷新
             {
                 rgb_image = uvc_dev.get_rgb_image_ptr(); // 获取RGB图像指针
@@ -165,7 +176,7 @@ int main(int, char**)
  */
 void pit_callback(void)
 {
-    if(system_self_lock)
+    if(system_self_lock && BLDC_control.start_lock)
     {
         // 转向环
         static uint8_t PIT_5ms_count = 0;
@@ -207,3 +218,4 @@ void pit_callback(void)
         }
     }
 }
+

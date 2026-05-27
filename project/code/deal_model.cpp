@@ -163,7 +163,7 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                 model_control.middle_end_row = center.middle_end_row + 5;
                 model_control.middle_end_column = center.middle[center.middle_end_row + 5].column - START_MIDDLE_COLUMN;
                 printf("[SUCCESS] Red Block Found!\r\n");
-                printf("\033[1;33m[DEBUG]\033[0m red block: (row = %d, column = %d)   end point = (row = %d, column = %d)\n", model_control.block_y, model_control.block_x, model_control.middle_end_row, model_control.middle_end_column);
+                printf("\033[1;33m[DEBUG]\033[0m red block: (row = %d, column = %d)   end column = %d\n", model_control.block_y, model_control.block_x, model_control.middle_end_column);
             }
             if(red_block_area > max_area)
             {
@@ -222,7 +222,7 @@ void detect_model(void)
     i++;
     if(i >= 2)
     {
-        model_type = 1;
+        model_type = 2;
         printf("model type: %d\n", model_type);
     }
     if(i >= 4) // 假设0.03s识别完模型

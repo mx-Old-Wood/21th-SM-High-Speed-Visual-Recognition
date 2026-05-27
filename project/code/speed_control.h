@@ -10,9 +10,12 @@
 /****************************** PID ******************************/
 #define  ERROR_INTEGRAL             (40)
 /****************************** model speed ******************************/
-#define  MODEL_SPEED                (0.7f)  // 红色色块减速速度系数
-/****************************** speed decision ******************************/
+#define  MODEL_SPEED                (0.6f)  // 红色色块减速速度系数
+/****************************** BLDC control ******************************/
 #define  USE_BLDC                   (0)     // 是否使用BLDC控制
+#define  BLDC_MIN_PWM               (500)   // BLDC最小PWM
+#define  BLDC_MAX_PWM               (1000)  // BLDC最大PWM
+#define  BLDC_START_WAIT_TIME       (1000)  // BLDC起动等待时间(ms)
 /****************************** speed decision ******************************/
 #define  USE_SPEED_DECISION         (0)
 #define  SPEED_DEAD_ZONE            (8.0)   // 直道误差死区
@@ -58,7 +61,7 @@ struct model_control_speed // 模型控制速度结构体
 {
     uint8_t block_x;
     uint8_t block_y;
-    int8_t middle_end_row;
+    uint8_t middle_end_row;
     int8_t middle_end_column;
     bool turn_flag;
     bool return_flag;
@@ -101,6 +104,13 @@ struct low_pass_filter // 低通滤波结构体
     float last_prev;   // 上一次输出值
 };
 extern low_pass_filter gyro_yaw_filter;
+// BLDC control
+struct BLDC_control_struct // BLDC控制结构体
+{
+    bool start_lock;
+    uint16_t bldc_constant_pwm;
+};
+extern BLDC_control_struct BLDC_control;
 // speed decision
 struct speed_decision_struct // 速度决策结构体
 {
