@@ -26,7 +26,6 @@
 #define  ESC_PATH            ZF_PWM_ESC_1       // 电调ESC引脚
 /****************************** model initial ******************************/
 #define  MODEL_SELECTION            (2)         // 模型选择 1-启用TFLITE 2-启用NCNN
-#define  MODEL_TESTING              (0)         // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块 
 #if MODEL_SELECTION == 1
 #define Active_classifier TFLiteclassifier
 #elif MODEL_SELECTION == 2
