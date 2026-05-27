@@ -19,6 +19,7 @@ static bool arrow_lock = false; // 箭头是否处于“编辑”状态 = arrow-
 static uint8 step_index = STEP_DEFAULT_NUMBER; // 当前步进值索引
 static float step_unit[STEP_LENGTH] = {0.02, 0.05, 0.1, 1.0, 2.0, 5.0, 10.0}; // 可调节的步进值
 const char* menu_action_name = NULL; // 菜单动作名称
+static bool departure_dialog_show = false; // 发车确认对话框显示标志
 // Flash initial
 static UI_menu menu_array[MENU_MAX_SIZE]; // 存储菜单节点
 uint8_t Flash_Page; // 当前使用FLASH的页号
@@ -190,6 +191,26 @@ void UI_menu_init(void)
 }
 
 /**
+ * @brief 绘制发车确认对话框
+ * @param void
+ * @return void
+ * @note 在屏幕中央绘制"是否发车"对话框，"是"对应左键，"否"对应右键
+ * @author YuYu
+ */
+static void draw_departure_dialog(void)
+{
+    uint16 box_x = 20, box_y = 20, box_w = 200, box_h = 100;
+    fill_rect(box_x, box_y, box_w, box_h, RGB565_BLACK);
+    ips200.draw_line(box_x, box_y, box_x + box_w - 1, box_y, RGB565_YELLOW);
+    ips200.draw_line(box_x, box_y + box_h - 1, box_x + box_w - 1, box_y + box_h - 1, RGB565_YELLOW);
+    ips200.draw_line(box_x, box_y, box_x, box_y + box_h - 1, RGB565_YELLOW);
+    ips200.draw_line(box_x + box_w - 1, box_y, box_x + box_w - 1, box_y + box_h - 1, RGB565_YELLOW);
+    ips200.show_string(box_x + 15, box_y + 15, "do you want to start?");
+    ips200.show_string(box_x + 25, box_y + 70, "yes");
+    ips200.show_string(box_x + 160, box_y + 70, "no");
+}
+
+/**
  * @brief 显示菜单系统
  * @param void
  * @return void
@@ -219,6 +240,26 @@ void UI_menu_display(void)
         {
             ips200.full(RGB565_BLACK); // 黑色背景
             break;
+        }
+        if(departure_dialog_show == true) // 发车确认对话框
+        {
+            key_num = key_scan();
+            if(key_num == 4) // 左键 - 是
+            {
+                departure_dialog_show = false;
+                system_self_lock = true;
+                ips200.full(RGB565_BLACK);
+                break;
+            }
+            else if(key_num == 5) // 右键 - 否
+            {
+                departure_dialog_show = false;
+                ips200.full(RGB565_BLACK);
+                display_title();
+                display_menu();
+            }
+            system_delay_ms(20);
+            continue;
         }
         if(menu_action_name != NULL) // 图像显示模式
         {
@@ -359,6 +400,10 @@ void UI_menu_display(void)
             if(menu_action_name != NULL)
             {
                 continue;
+            }
+            if(departure_dialog_show == true)
+            {
+                continue; // 对话框已显示，跳过菜单重绘
             }
             ips200.full(RGB565_BLACK); // 黑色背景
             display_title(); // 显示当前菜单标题
@@ -789,7 +834,9 @@ void arrow_scan(void)
     }
     if(key_num == 3) // Mid Button
     {
-        system_self_lock = true;
+        departure_dialog_show = true;
+        ips200.full(RGB565_BLACK);
+        draw_departure_dialog();
     }
     if(key_num == 4) // Left Button
     {
