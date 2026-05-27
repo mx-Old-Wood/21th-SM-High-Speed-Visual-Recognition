@@ -191,6 +191,7 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
 uint8_t model_index_categorize(void)
 {
     uint8_t type = 0;
+    #if (MODEL_SELECTION == 2 &&NCNN_OUTPUT_CLASS_NUM == 3) || (MODEL_SELECTION == 1 && TFLITE_OUTPUT_CLASS_NUM == 3)
     switch (Active_classifier.getPredictionIndex())
     {
         case Weapon:        //武器
@@ -205,6 +206,31 @@ uint8_t model_index_categorize(void)
         default:
             break;
     }
+    #elif (MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 6) || (MODEL_SELECTION == 1 && TFLITE_OUTPUT_CLASS_NUM == 6)
+    switch (Active_classifier.getPredictionIndex())
+    {
+        case Firearms:      //武器-枪械
+            type = 1;
+            break;
+        case Explosive:     //武器-炸药
+            type = 1;
+            break;
+        case First_Aid_Kit: //物资-急救包
+            type = 2;
+            break;
+        case Telescope:     //物资-望远镜
+            type = 2;
+            break;
+        case Armoured:      //载具-装甲车
+            type = 3;
+            break;
+        case Ambulance:     //载具-救护车   
+            type = 3;
+            break;
+        default:
+            break;
+    }
+    #endif
     return type;
 }
 
@@ -215,9 +241,14 @@ uint8_t model_index_categorize(void)
  * @note 搜索模型，返回其类型
  * @author YuYu
  */
+#if MODEL_TESTING == 0
+static bool model_finish_flag = false;
+#endif
+
 void detect_model(void)
 {
     // 模型识别
+    #if MODEL_TESTING == 1
     static int16_t i = 0;
     i++;
     if(i >= 2)
@@ -230,48 +261,57 @@ void detect_model(void)
         // classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
         i = 0;
     }
+    #else
+    static uint8_t i = 0;
+    float confidence = Active_classifier.getPredictionConfidence();
+    if(confidence >= CONFIDENCE_THRESHOLD)
+    {
+        model_output[i] = Active_classifier.getPredictionIndex();
+    }
+    else
+    {
+        model_output[i] = -1; // 低于阈值，丢弃本次预测
+    }
+    i = (i + 1) % 5;
+    if(model_output[0] == model_output[1] && model_output[0] != -1 && model_finish_flag == false)
+    {
+        model_type = model_index_categorize();
+        model_finish_flag = true;
+        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
+    }
+    else if (model_output[1] == model_output[2] && model_output[1] != -1 && model_finish_flag == false)
+    {
+        model_type = model_index_categorize();
+        model_finish_flag = true;
+        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
+    }
+    else if (model_output[2] == model_output[3] && model_output[2] != -1 && model_finish_flag == false)
+    {
+        model_type = model_index_categorize();
+        model_finish_flag = true;
+        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
+    }
+    else if (model_output[3] == model_output[4] && model_output[3] != -1 && model_finish_flag == false)
+    {
+        model_type = model_index_categorize();
+        model_finish_flag = true;
+        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
+    }
+    else if (i > 3 && model_finish_flag == false)
+    {
+        model_type = 3; // 识别失败时默认为载具(直行)，避免卡在低速状态
+        model_finish_flag = true;
+        printf("model output failed; model type: %d (default Vehicle)\n", model_type);
+    }
+    if(model_finish_flag == true)
+    {
+        i = 0;
+        Active_classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
+        memset(model_output, -1, sizeof(model_output));
+        model_finish_flag = false;
+    }
+    #endif
 }
-
-// static bool model_finish_flag = false;
-
-// void detect_model(void)
-// {
-//     // 模型识别
-//     static uint8_t i = 0;
-//     model_output[i] = Active_classifier.getPredictionIndex();
-//     i = (i + 1) % 5;
-//     if(model_output[0] == model_output[1] && model_output[0] != -1 && model_finish_flag == false)
-//     {
-//         model_type = model_index_categorize();
-//         model_finish_flag = true;
-//         printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
-//     }
-//     else if (model_output[1] == model_output[2] && model_output[1] != -1 && model_finish_flag == false)
-//     {
-//         model_type = model_index_categorize();
-//         model_finish_flag = true;
-//         printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
-//     }
-//     else if (model_output[2] == model_output[3] && model_output[2] != -1 && model_finish_flag == false)
-//     {
-//         model_type = model_index_categorize();
-//         model_finish_flag = true;
-//         printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
-//     }
-//     else if (i > 3 && model_finish_flag == false)
-//     {
-//         model_type = 3; // 识别失败时默认为载具(直行)，避免卡在低速状态
-//         model_finish_flag = true;
-//         printf("model output failed; model type: %d (default Vehicle)\n", model_type);
-//     }
-//     if(model_finish_flag == true)
-//     {
-//         i = 0;
-//         Active_classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
-//         memset(model_output, -1, sizeof(model_output));
-//         model_finish_flag = false;
-//     }
-// }
 /****************************** model ******************************/
   
 /****************************** filter ******************************/
@@ -418,7 +458,7 @@ bool get_model_roi(const cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect)
     const int cx = block_x + block_w / 2;
     const int cy = block_y + block_h / 2;
     const int base = std::max(block_w, block_h);
-    const float turn = std::fabs(gyro_dir_inner.actual_out);
+    const float turn = std::fabs(model_control.middle_end_column);
 
     int size_max = 70;
     float gain = 1.5;
@@ -439,30 +479,30 @@ bool get_model_roi(const cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect)
     int w = size;
     if(extra_w > 0)
     {
-        const float signed_turn = gyro_dir_inner.actual_out;
+        const float signed_turn = model_control.middle_end_column;
+        printf("\033[1;33m[DEBUG]\033[0m turn: %.2f, signed_turn: %.2f, extra_w: %d\n", turn, signed_turn, extra_w);
         if(signed_turn < 0.0f)
         {
-            x0 = x0 + extra_w - 8;
             if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
             {
-                x0 = x0 + extra_w - 8;
-            }
-            else if(fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
-            {
-                x0 = x0 + extra_w - 3;
-            }
-        }
-        else if(signed_turn > 0.0f)
-        {
-            x0 = x0 + extra_w - 5;
-            if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
-            {
-                x0 = x0 - extra_w + 2;
+                x0 = x0 - extra_w;
                 w = size + extra_w / 2;
             }
             else if(fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
             {
-                x0 = x0 - extra_w + 3;
+                x0 = x0 - extra_w / 2.2f;
+            }
+        }
+        else if(signed_turn > 0.0f)
+        {
+            if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
+            {
+                x0 = x0 + extra_w / 2;
+                w = size - extra_w / 4;
+            }
+            else if(fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
+            {
+                x0 = x0 + extra_w / 2.2f;
             }
         }
     }
@@ -649,7 +689,7 @@ bool TFLiteCameraClassifier::captureFrame()
     cv::cvtColor(rgb565_img, src_img_, cv::COLOR_BGR5652BGR);
     if(src_img_.empty())
     {
-        printf("第%d帧:图像为空\n", frame_count_ + 1);
+        printf("TFLITE第%d帧:图像为空\n", frame_count_ + 1);
         return false;
     }
     // 提取ROI区域
@@ -679,7 +719,7 @@ bool TFLiteCameraClassifier::preprocessImage()
     }
     if(ENABLE_FIRST_FRAME_DEBUG && !first_frame_logged_ && frame_count_ == 1)
     {
-        printf("\n===== 第1帧预处理日志 =====\n");
+        printf("\n===== TFLITE第1帧预处理日志 =====\n");
         printf("原始尺寸：%d x %d\n", src_img_.cols, src_img_.rows);
         printf("原始图像数据类型：%s\n", src_img_.type() == CV_8UC3 ? "CV_8UC3 (8位BGR)" : "未知类型");
         printf("ROI 矩形:x=%d, y=%d, w=%d, h=%d\n", roi_rect_.x, roi_rect_.y, roi_rect_.width, roi_rect_.height);
@@ -727,9 +767,9 @@ bool TFLiteCameraClassifier::runInference()
     auto end = std::chrono::high_resolution_clock::now();
     last_inference_time_us_ = std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
     parseOutput();
-    if (frame_count_ % LOG_PRINT_FREQUENCY == 0)
+    if (frame_count_ % LOG_PRINT_FREQUENCY == 0 )
     {
-        printf("[第%d帧] %s (%.4f) | 耗时 %lld us\n",frame_count_, class_labels[max_index_], max_confidence_, last_inference_time_us_);
+        printf("[TFLITE第%d帧] %s (%.4f) | 耗时 %lld us\n",frame_count_, class_labels[max_index_], max_confidence_, last_inference_time_us_);
         printf("ROI 矩形:x=%d, y=%d, w=%d, h=%d\n", roi_rect_.x, roi_rect_.y, roi_rect_.width, roi_rect_.height);
         printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
     }

@@ -1,3 +1,4 @@
+.idea/
 .vscode/
 
 # Build outputs
@@ -22,6 +23,7 @@
 
 # Archives
 *.zip
+*.tar.gz
 
 # Kernel and firmware build artifacts
 linux-4.19-202506/vmlinux*
