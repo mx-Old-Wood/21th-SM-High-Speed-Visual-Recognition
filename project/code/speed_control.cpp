@@ -32,12 +32,12 @@ struct motor_stop stop =
 uint8_t integral_limit_flag = 0;// 积分限制标志位
 struct model_control_speed model_control = 
 {
-    .block_x = 0,               // 模型控制x坐标
-    .block_y = 0,               // 模型控制y坐标
-    .middle_end_row = 0,        // 中间结束行坐标
-    .middle_end_column = 0,     // 中间结束列坐标
-    .turn_flag = false,         // 转弯标志位
-    .return_flag = false        // 返回标志位
+    .block_x = 0,                   // 模型控制x坐标
+    .block_y = 0,                   // 模型控制y坐标
+    .middle_end_row = WANT_END_ROW, // 中间结束行坐标
+    .middle_end_column = 0,         // 中间结束列坐标
+    .turn_flag = false,             // 转弯标志位
+    .return_flag = false            // 返回标志位
 };
 // 堵转保护
 int16_t duzhuan_count = 0; // 堵转保护计数
@@ -46,6 +46,12 @@ struct PID_Inc right_speed = {0}, left_speed = {0};
 // 滤波初始化
 struct moving_filter filter_left = {0};
 struct moving_filter filter_right = {0};
+// BLDC控制初始化
+struct BLDC_control_struct BLDC_control = 
+{
+    .start_lock = false,        // BLDC发车锁
+    .bldc_constant_pwm = 800    // BLDC恒定PWM
+};
 // 速度决策初始化
 struct speed_decision_struct decision = {0};
 
@@ -177,20 +183,30 @@ void speed_calculate_dir(void)
         #if 1 == USE_SPEED_DECISION
             set_speed = speed_decision(); // 速度决策
         #endif
+        // 速度缓变：减速立即生效，加速渐变恢复
+        static float speed_mult_current = 1.0f;
+        bool slow_mode = (stop.detect_RGB_red || model_control.turn_flag || model_control.return_flag);
+        float target_mult = slow_mode ? MODEL_SPEED : 1.0f;
+        if(target_mult < speed_mult_current)
+            speed_mult_current = target_mult;           // 减速立即生效
+        else if(speed_mult_current < target_mult)
+            speed_mult_current += 0.05f;                // 加速渐变恢复
+        if(speed_mult_current > 1.0f) speed_mult_current = 1.0f;
         // 色块识别后的转向控制
         if(stop.detect_RGB_red == true && model_control.turn_flag == false && model_control.return_flag == false)
         {
+            float speed_mult = speed_mult_current;
             float left_pulse = set_speed * MODEL_SPEED;
             float right_pulse = set_speed * MODEL_SPEED;
             if(gyro_dir_inner.actual_out > 0) // 偏右
             {
-                left_speed.set = left_pulse - gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
+                left_speed.set = left_pulse - gyro_dir_inner.actual_out * speed_mult;
                 right_speed.set = right_pulse;
             }
             else if(gyro_dir_inner.actual_out < 0) // 偏左
             {
                 left_speed.set = left_pulse;
-                right_speed.set = right_pulse + gyro_dir_inner.actual_out; // gyro_dir_inner.actual_out differ_dir_outer.actual_out
+                right_speed.set = right_pulse + gyro_dir_inner.actual_out * speed_mult;
             }
             else
             {
@@ -223,12 +239,12 @@ void speed_calculate_dir(void)
                 if(last_model_type == 1) // 左转
                 {
                     float turn_angle = 0.0f;
-                    if(model_control.middle_end_row >= 45 && model_control.middle_end_column < -30) // 左弯
+                    if(model_control.middle_end_column < -20) // 左弯
                     {
                         turn_angle = 30.0f + model_location_differ;
                         turn_angle = limit_value(turn_angle, 70.0f, 30.0f);
                     }
-                    else if(model_control.middle_end_row >= 45 && model_control.middle_end_column > 30) // 右弯
+                    else if(model_control.middle_end_column > 20) // 右弯
                     {
                         turn_angle = 15.0f + model_location_differ * 0.5f;
                         turn_angle = limit_value(turn_angle, 60.0f, 15.0f);
@@ -250,12 +266,12 @@ void speed_calculate_dir(void)
                 else if(last_model_type == 2) // 右转
                 {
                     float turn_angle = 0.0f;
-                    if(model_control.middle_end_row >= 45 && model_control.middle_end_column < -30) // 左弯
+                    if(model_control.middle_end_column < -20) // 左弯
                     {
                         turn_angle = 15.0f + model_location_differ * 0.5f;
                         turn_angle = limit_value(turn_angle, 60.0f, 15.0f);
                     }
-                    else if(model_control.middle_end_row >= 45 && model_control.middle_end_column > 30) // 右弯
+                    else if(model_control.middle_end_column > 20) // 右弯
                     {
                         turn_angle = 30.0f + model_location_differ;
                         turn_angle = limit_value(turn_angle, 70.0f, 30.0f);
@@ -287,20 +303,20 @@ void speed_calculate_dir(void)
                 if(last_model_type == 1) // 左转
                 {
                     float return_angle = 0.0f;
-                    if(model_control.middle_end_column < -30) // 左弯
+                    if(model_control.middle_end_column < -20) // 左弯
                     {
                         return_angle = 15.0f - model_location_differ;
                         return_angle = limit_value(return_angle, 15.0f, 10.0f);
                     }
-                    else if(model_control.middle_end_column > 30) // 右弯
+                    else if(model_control.middle_end_column > 20) // 右弯
                     {
-                        return_angle = 60.0f + model_location_differ * 3.0f;
-                        return_angle = limit_value(return_angle, 150.0f, 60.0f);
+                        return_angle = 50.0f + model_location_differ * 2.0f;
+                        return_angle = limit_value(return_angle, 110.0f, 50.0f);
                     }
                     else
                     {
                         return_angle = 25.0f + model_location_differ;
-                        return_angle = limit_value(return_angle, 50.0f, 25.0f);
+                        return_angle = limit_value(return_angle, 60.0f, 25.0f);
                     }
                     // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
                     // 退出转向
@@ -315,12 +331,12 @@ void speed_calculate_dir(void)
                 else if(last_model_type == 2) // 右转
                 {
                     float return_angle = 0.0f;
-                    if(model_control.middle_end_column < -30) // 左弯
+                    if(model_control.middle_end_column < -20) // 左弯
                     {
-                        return_angle = 60.0f + model_location_differ * 3.0f;
-                        return_angle = limit_value(return_angle, 150.0f, 60.0f);
+                        return_angle = 50.0f + model_location_differ * 2.0f;
+                        return_angle = limit_value(return_angle, 110.0f, 50.0f);
                     }
-                    else if(model_control.middle_end_column > 30) // 右弯
+                    else if(model_control.middle_end_column > 20) // 右弯
                     {
                         return_angle = 15.0f - model_location_differ;
                         return_angle = limit_value(return_angle, 15.0f, 10.0f);
@@ -328,7 +344,7 @@ void speed_calculate_dir(void)
                     else
                     {
                         return_angle = 25.0f + model_location_differ;
-                        return_angle = limit_value(return_angle, 50.0f, 25.0f);
+                        return_angle = limit_value(return_angle, 60.0f, 25.0f);
                     }
                     // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
                     // 退出转向
@@ -347,20 +363,22 @@ void speed_calculate_dir(void)
                     last_model_type = 0;
                 }
             }
+            float speed_mult = speed_mult_current;
+            float speed_base = set_speed * speed_mult;
             if(gyro_dir_inner.actual_out > 0) // 偏右
             {
-                left_speed.set = (float)(set_speed - gyro_dir_inner.actual_out); // gyro_dir_inner.actual_out differ_dir_outer.actual_out
-                right_speed.set = (float)set_speed;
+                left_speed.set = speed_base - gyro_dir_inner.actual_out * speed_mult;
+                right_speed.set = speed_base;
             }
             else if(gyro_dir_inner.actual_out < 0) // 偏左
             {
-                left_speed.set = (float)set_speed;
-                right_speed.set = (float)(set_speed + gyro_dir_inner.actual_out); // gyro_dir_inner.actual_out differ_dir_outer.actual_out
+                left_speed.set = speed_base;
+                right_speed.set = speed_base + gyro_dir_inner.actual_out * speed_mult;
             }
             else
             {
-                left_speed.set = (float)set_speed;
-                right_speed.set = (float)set_speed;
+                left_speed.set = speed_base;
+                right_speed.set = speed_base;
             }
         }
     }
@@ -633,6 +651,24 @@ float lowpass_filter(low_pass_filter* flt, float input, float alpha)
     return y;
 }
 /****************************** filter ******************************/
+
+/****************************** BLDC control ******************************/
+void bldc_control_start(void)
+{
+    uint16_t duty = BLDC_MIN_PWM; // BLDC起动PWM
+    uint16_t count_max = (BLDC_control.bldc_constant_pwm - BLDC_MIN_PWM); // 从起动PWM增加到恒定PWM所需的步数
+    for(uint16_t i = 0; i <= count_max; i++)
+    {
+        duty++;
+        esc_set_duty(duty);
+        system_delay_ms(10); // 每步增加的时间间隔，调整加速曲线
+        if(duty == BLDC_control.bldc_constant_pwm)
+        {
+            break;
+        }
+    }
+}
+/****************************** BLDC control ******************************/
 
 /****************************** speed decision ******************************/
 /**
