@@ -132,7 +132,7 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     {
         red_block_area = cv::contourArea(contours[i]);
         if(red_block_area < MIN_AREA) continue;
-        printf("area: %.2f\n", red_block_area);
+        // printf("area: %.2f\n", red_block_area);
         cv::Moments m = cv::moments(contours[i]);
         if(m.m00 == 0) continue;
         double cx = m.m10 / m.m00 + col_min;  // 绝对 x
@@ -243,7 +243,7 @@ void detect_model(void)
     i++;
     if(i >= 2)
     {
-        model_type = 2;
+        model_type = 1;
         printf("model type: %d\n", model_type);
     }
     if(i >= 4) // 假设0.03s识别完模型
