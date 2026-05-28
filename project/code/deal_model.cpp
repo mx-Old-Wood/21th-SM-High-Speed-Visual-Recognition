@@ -23,7 +23,7 @@ const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与trai
  */
 bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
 {
-    if(model_control.return_flag == true)
+    if(model_control.turn_flag == true || model_control.return_flag == true)
     {
         return false;
     }
@@ -84,27 +84,18 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         int16_t right_bound = col_max;
         if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 1)
         {
-            left_bound = (verge.left[gray_r].column * 2) + 4;
-            right_bound = (verge.right[gray_r].column * 2) - 4;
+            left_bound = (verge.left[gray_r].column * 2) + 5;
+            right_bound = (verge.right[gray_r].column * 2) - 5;
         }
         else if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 0)
         {
-            left_bound = (verge.left[gray_r].column * 2) + 4;
-            right_bound = (RIGHT_BOUNDARY_COLUMN * 2) - 4;
+            left_bound = (verge.left[gray_r].column * 2) + 5;
+            right_bound = (verge.right[verge.right_last_point.row + 5].column * 2) - 5; // verge.right[verge.right_last_point.row + 5].column RIGHT_BOUNDARY_COLUMN
         }
         else if(verge.left[gray_r].flag == 0 && verge.right[gray_r].flag == 1)
         {
-            left_bound = (LEFT_BOUNDARY_COLUMN * 2) + 4;
-            right_bound = (verge.right[gray_r].column * 2) - 4;
-        }
-        else
-        {
-            if(gray_r < center.middle_end_row)
-            {
-                break;
-            }
-            left_bound = (LEFT_BOUNDARY_COLUMN * 2) + 4;
-            right_bound = (RIGHT_BOUNDARY_COLUMN * 2) - 4;
+            left_bound = (verge.left[verge.left_last_point.row + 5].column * 2) + 5; // verge.left[verge.left_last_point.row + 5].column LEFT_BOUNDARY_COLUMN
+            right_bound = (verge.right[gray_r].column * 2) - 5;
         }
         // 与矩形框取交集
         left_bound = std::max(left_bound, col_min);
@@ -141,20 +132,24 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     {
         red_block_area = cv::contourArea(contours[i]);
         if(red_block_area < MIN_AREA) continue;
-        // printf("area: %.2f\n", red_block_area);
+        printf("area: %.2f\n", red_block_area);
         cv::Moments m = cv::moments(contours[i]);
         if(m.m00 == 0) continue;
         double cx = m.m10 / m.m00 + col_min;  // 绝对 x
         cv::Rect current_rect = cv::boundingRect(contours[i]);
-        // 过滤宽高比不符的候选区域
-        if(current_rect.height >= current_rect.width) continue;
+        // // 过滤宽高比不符的候选区域
+        // if(current_rect.height >= current_rect.width) continue;
         double absolute_y = current_rect.y + row_min + current_rect.height / 2;
-        bool box_center = ((cx - col_min) >= (col_max - col_min) * CENTER_TOLERANCE) 
-                       && ((cx - col_min) <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
+        bool box_center = ((cx - col_min) >= (col_max - col_min) * CENTER_TOLERANCE) && ((cx - col_min) <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
         bool box_enough = red_block_area > MIN_AREA && red_block_area < MAX_AREA;
         if(box_center && box_enough)
         {
             find_block = true;
+            if(red_block_area > max_area)
+            {
+                max_area = red_block_area;
+                best_rect = current_rect;
+            }
             if(model_coord_flag == 0)
             {
                 model_coord_flag = 1;
@@ -163,12 +158,7 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                 model_control.middle_end_row = center.middle_end_row + 5;
                 model_control.middle_end_column = center.middle[center.middle_end_row + 5].column - START_MIDDLE_COLUMN;
                 printf("[SUCCESS] Red Block Found!\r\n");
-                printf("\033[1;33m[DEBUG]\033[0m red block: (row = %d, column = %d)   end column = %d\n", model_control.block_y, model_control.block_x, model_control.middle_end_column);
-            }
-            if(red_block_area > max_area)
-            {
-                max_area = red_block_area;
-                best_rect = current_rect;
+                printf("\033[1;33m[DEBUG]\033[0m red block: (row = %d, column = %d)   end point = (row = %d, column = %d) \n", model_control.block_y, model_control.block_x, model_control.middle_end_row, model_control.middle_end_column);
             }
         }
     }

@@ -670,7 +670,7 @@ void calculate_far_differ(uint8_t far_angle_line)
         angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
         angle_line.last_differ_far = angle_line.differ_far;
     }
-    else if(last_model_type == 2) // 右转弯          
+    else if(last_model_type == 2) // 右转弯
     {
         float prevent_differ = 0.0f;
         float speed_differ = (set_speed - 80) * 0.1f; // 根据速度调整基础偏差
