@@ -9,7 +9,7 @@
 #define  SHOW_MODEL_ROI      (0)              // 0：不显示模型识别ROI 1：显示模型识别ROI 仅在彩色图像传输模式下有效
 // #define  SERVER_IP           "192.168.43.7"   // TCP服务端的IP地址
 // #define  SERVER_IP           "192.168.43.26"   // TCP服务端的IP地址
-#define  SERVER_IP           "192.168.172.180"   // TCP服务端的IP地址
+#define  SERVER_IP           "192.168.172.144"   // TCP服务端的IP地址
 #define  PORT                8080             // TCP通信端口号
 /****************************** device initial ******************************/
 #define  BEEP_PATH           ZF_GPIO_BEEP     // 蜂鸣器引脚

@@ -4,11 +4,11 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** model ******************************/
-#define  MIN_AREA                   (50.0)      // 最小色块面积 70cm 50.0
-#define  MAX_AREA                   (925.0)     // 最大色块面积 15cm 625.0
-#define  DEAL_MODEL_AREA            (225.0)     // 模型识别最小面积阈值 45cm 225.0
-#define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 30cm 600.0
-#define  CENTER_TOLERANCE           (0.2)       // 中心色块位置容差 10% 0.1
+#define  MIN_AREA                   (75.0)      // 最小色块面积 55cm 75.0
+#define  MAX_AREA                   (780.0)     // 最大色块面积 15cm 780.0
+#define  DEAL_MODEL_AREA            (210.0)     // 模型识别最小面积阈值 35cm 210.0
+#define  MAX_MODEL_AREA             (550.0)     // 模型识别最大面积阈值 20cm 550.0
+#define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
 #define  ROI_MIN_AREA               (32 * 32)   // ROI最小面积（像素），过小可能是噪声
 #define  DEVIATION_THRESHOLD_LOW    (10.0f)     // 偏差阈值(低等级)
 #define  DEVIATION_THRESHOLD_HIGH   (25.0f)     // 偏差阈值(高等级)
