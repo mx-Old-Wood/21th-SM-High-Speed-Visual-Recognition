@@ -3,15 +3,17 @@
 
 #include "zf_common_headfile.hpp"
 
-/****************************** system acc time max ******************************/
+/****************************** motor control ******************************/
 #define  SYSTEM_ACC_TIME_MAX        (150)
+#define  OVERLOAD_PWM_THRESHOLD     (3000)  // 过载PWM阈值
+#define  OVERLOAD_SPEED_THRESHOLD   (50)    // 过载速度阈值
 /****************************** filter ******************************/
 #define  FILTER_SIZE                (4)     // 滤波窗口大小
 /****************************** PID ******************************/
 #define  ERROR_INTEGRAL             (40)
 /****************************** model speed ******************************/
-#define  MODEL_SPEED                (0.6f)  // 红色色块减速速度系数
-#define  TURN_SPEED                 (1.0f)  // 转弯速度系数
+#define  DETECT_DECREASE_SPEED      (0.6f)  // 红色色块减速速度系数
+#define  TURN_SPEED                 (0.8f)  // 转弯速度系数
 #define  TURN_DIFF_BOOST            (1.2f)  // 转弯差速放大系数
 /****************************** BLDC control ******************************/
 #define  USE_BLDC                   (0)     // 是否使用BLDC控制
