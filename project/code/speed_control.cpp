@@ -229,18 +229,18 @@ void speed_calculate_dir(void)
                 float turn_angle = 0.0f;
                 if(model_control.middle_end_column < -20) // 左弯
                 {
-                    turn_angle = 30.0f + model_location_differ;
-                    turn_angle = limit_value(turn_angle, 70.0f, 30.0f);
+                    turn_angle = 32.0f + model_location_differ;
+                    turn_angle = limit_value(turn_angle, 75.0f, 32.0f);
                 }
                 else if(model_control.middle_end_column > 20) // 右弯
                 {
-                    turn_angle = 15.0f + model_location_differ * 0.5f;
-                    turn_angle = limit_value(turn_angle, 60.0f, 15.0f);
+                    turn_angle = 18.0f + model_location_differ * 0.5f;
+                    turn_angle = limit_value(turn_angle, 60.0f, 18.0f);
                 }
                 else
                 {
-                    turn_angle = 25.0f + model_location_differ;
-                    turn_angle = limit_value(turn_angle, 60.0f, 25.0f);
+                    turn_angle = 28.0f + model_location_differ;
+                    turn_angle = limit_value(turn_angle, 65.0f, 28.0f);
                 }
                 // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
                 // 退出转向
@@ -256,18 +256,18 @@ void speed_calculate_dir(void)
                 float turn_angle = 0.0f;
                 if(model_control.middle_end_column < -20) // 左弯
                 {
-                    turn_angle = 15.0f + model_location_differ * 0.5f;
-                    turn_angle = limit_value(turn_angle, 60.0f, 15.0f);
+                    turn_angle = 18.0f + model_location_differ * 0.5f;
+                    turn_angle = limit_value(turn_angle, 60.0f, 18.0f);
                 }
                 else if(model_control.middle_end_column > 20) // 右弯
                 {
-                    turn_angle = 30.0f + model_location_differ;
-                    turn_angle = limit_value(turn_angle, 70.0f, 30.0f);
+                    turn_angle = 32.0f + model_location_differ;
+                    turn_angle = limit_value(turn_angle, 75.0f, 32.0f);
                 }
                 else
                 {
-                    turn_angle = 25.0f + model_location_differ;
-                    turn_angle = limit_value(turn_angle, 60.0f, 25.0f);
+                    turn_angle = 28.0f + model_location_differ;
+                    turn_angle = limit_value(turn_angle, 65.0f, 28.0f);
                 }
                 // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
                 // 退出转向
@@ -284,15 +284,17 @@ void speed_calculate_dir(void)
                 model_control.return_flag = true;
                 gyro_element.model_turn_angle = 0.0f;
             }
+            float turn_gyro_differ = gyro_dir_inner.actual_out * TURN_DIFF_BOOST;
+            turn_gyro_differ = limit_value(turn_gyro_differ, 0.8 * constant_speed, -0.8 * constant_speed);
             if(gyro_dir_inner.actual_out > 0) // 偏右
             {
-                left_speed.set = left_pulse - gyro_dir_inner.actual_out;
+                left_speed.set = left_pulse - turn_gyro_differ;
                 right_speed.set = right_pulse;
             }
             else if(gyro_dir_inner.actual_out < 0) // 偏左
             {
                 left_speed.set = left_pulse;
-                right_speed.set = right_pulse + gyro_dir_inner.actual_out;
+                right_speed.set = right_pulse + turn_gyro_differ;
             }
             else
             {
@@ -308,20 +310,20 @@ void speed_calculate_dir(void)
             if(last_model_type == 1) // 左转
             {
                 float return_angle = 0.0f;
-                if(model_control.middle_end_column < -20) // 左弯
+                if(model_control.middle_end_column < -20) // 左弯 左转回正
                 {
                     return_angle = 15.0f - model_location_differ;
-                    return_angle = limit_value(return_angle, 15.0f, 10.0f);
+                    return_angle = limit_value(return_angle, 18.0f, 12.0f);
                 }
-                else if(model_control.middle_end_column > 20) // 右弯
+                else if(model_control.middle_end_column > 20) // 右弯 左转回正
                 {
-                    return_angle = 50.0f + model_location_differ * 2.0f;
-                    return_angle = limit_value(return_angle, 110.0f, 50.0f);
+                    return_angle = 55.0f + model_location_differ * 2.0f;
+                    return_angle = limit_value(return_angle, 120.0f, 55.0f);
                 }
                 else
                 {
-                    return_angle = 25.0f + model_location_differ;
-                    return_angle = limit_value(return_angle, 60.0f, 25.0f);
+                    return_angle = 28.0f + model_location_differ;
+                    return_angle = limit_value(return_angle, 65.0f, 28.0f);
                 }
                 // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
                 // 退出转向
@@ -335,20 +337,20 @@ void speed_calculate_dir(void)
             else if(last_model_type == 2) // 右转
             {
                 float return_angle = 0.0f;
-                if(model_control.middle_end_column < -20) // 左弯
+                if(model_control.middle_end_column < -20) // 左弯 右转回正
                 {
-                    return_angle = 50.0f + model_location_differ * 2.0f;
-                    return_angle = limit_value(return_angle, 110.0f, 50.0f);
+                    return_angle = 55.0f + model_location_differ * 2.0f;
+                    return_angle = limit_value(return_angle, 120.0f, 55.0f);
                 }
-                else if(model_control.middle_end_column > 20) // 右弯
+                else if(model_control.middle_end_column > 20) // 右弯 右转回正
                 {
                     return_angle = 15.0f - model_location_differ;
-                    return_angle = limit_value(return_angle, 15.0f, 10.0f);
+                    return_angle = limit_value(return_angle, 18.0f, 12.0f);
                 }
                 else
                 {
-                    return_angle = 25.0f + model_location_differ;
-                    return_angle = limit_value(return_angle, 60.0f, 25.0f);
+                    return_angle = 28.0f + model_location_differ;
+                    return_angle = limit_value(return_angle, 65.0f, 28.0f);
                 }
                 // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
                 // 退出转向
@@ -365,15 +367,17 @@ void speed_calculate_dir(void)
                 gyro_element.model_return_angle = 0.0f;
                 last_model_type = 0;
             }
+            float turn_gyro_differ = gyro_dir_inner.actual_out * TURN_DIFF_BOOST;
+            turn_gyro_differ = limit_value(turn_gyro_differ, 0.8 * constant_speed, -0.8 * constant_speed);
             if(gyro_dir_inner.actual_out > 0) // 偏右
             {
-                left_speed.set = left_pulse - gyro_dir_inner.actual_out;
+                left_speed.set = left_pulse - turn_gyro_differ;
                 right_speed.set = right_pulse;
             }
             else if(gyro_dir_inner.actual_out < 0) // 偏左
             {
                 left_speed.set = left_pulse;
-                right_speed.set = right_pulse + gyro_dir_inner.actual_out;
+                right_speed.set = right_pulse + turn_gyro_differ;
             }
             else
             {
@@ -398,151 +402,6 @@ void speed_calculate_dir(void)
                 left_speed.set = set_speed;
                 right_speed.set = set_speed;
             }
-            // if(model_control.turn_flag == true)
-            // {
-            //     float model_location_differ = fabs(model_control.block_x - START_MIDDLE_COLUMN) * 1.0f;
-            //     if(last_model_type == 1) // 左转
-            //     {
-            //         float turn_angle = 0.0f;
-            //         if(model_control.middle_end_column < -20) // 左弯
-            //         {
-            //             turn_angle = 30.0f + model_location_differ;
-            //             turn_angle = limit_value(turn_angle, 70.0f, 30.0f);
-            //         }
-            //         else if(model_control.middle_end_column > 20) // 右弯
-            //         {
-            //             turn_angle = 15.0f + model_location_differ * 0.5f;
-            //             turn_angle = limit_value(turn_angle, 60.0f, 15.0f);
-            //         }
-            //         else
-            //         {
-            //             turn_angle = 25.0f + model_location_differ;
-            //             turn_angle = limit_value(turn_angle, 60.0f, 25.0f);
-            //         }
-            //         // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
-            //         // 退出转向
-            //         if(fabs(gyro_element.model_turn_angle) > turn_angle)
-            //         {
-            //             model_control.turn_flag = false;
-            //             model_control.return_flag = true;
-            //             gyro_element.model_turn_angle = 0.0f;
-            //         }
-            //     }
-            //     else if(last_model_type == 2) // 右转
-            //     {
-            //         float turn_angle = 0.0f;
-            //         if(model_control.middle_end_column < -20) // 左弯
-            //         {
-            //             turn_angle = 15.0f + model_location_differ * 0.5f;
-            //             turn_angle = limit_value(turn_angle, 60.0f, 15.0f);
-            //         }
-            //         else if(model_control.middle_end_column > 20) // 右弯
-            //         {
-            //             turn_angle = 30.0f + model_location_differ;
-            //             turn_angle = limit_value(turn_angle, 70.0f, 30.0f);
-            //         }
-            //         else
-            //         {
-            //             turn_angle = 25.0f + model_location_differ;
-            //             turn_angle = limit_value(turn_angle, 60.0f, 25.0f);
-            //         }
-            //         // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
-            //         // 退出转向
-            //         if(fabs(gyro_element.model_turn_angle) > turn_angle)
-            //         {
-            //             model_control.turn_flag = false;
-            //             model_control.return_flag = true;
-            //             gyro_element.model_turn_angle = 0.0f;
-            //         }
-            //     }
-            //     else if(last_model_type == 3) // 直行直接退出
-            //     {
-            //         model_control.turn_flag = false;
-            //         model_control.return_flag = true;
-            //         gyro_element.model_turn_angle = 0.0f;
-            //     }
-            // }
-            // else if(model_control.return_flag == true)
-            // {
-                // float model_location_differ = fabs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5f;
-                // if(last_model_type == 1) // 左转
-                // {
-                //     float return_angle = 0.0f;
-                //     if(model_control.middle_end_column < -20) // 左弯
-                //     {
-                //         return_angle = 15.0f - model_location_differ;
-                //         return_angle = limit_value(return_angle, 15.0f, 10.0f);
-                //     }
-                //     else if(model_control.middle_end_column > 20) // 右弯
-                //     {
-                //         return_angle = 50.0f + model_location_differ * 2.0f;
-                //         return_angle = limit_value(return_angle, 110.0f, 50.0f);
-                //     }
-                //     else
-                //     {
-                //         return_angle = 25.0f + model_location_differ;
-                //         return_angle = limit_value(return_angle, 60.0f, 25.0f);
-                //     }
-                //     // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
-                //     // 退出转向
-                //     if(fabs(gyro_element.model_return_angle) > return_angle)
-                //     {
-                //         model_control.return_flag = false;
-                //         gyro_element.model_return_angle = 0.0f;
-                //         last_model_type = 0;
-                //     }
-                // }
-                // else if(last_model_type == 2) // 右转
-                // {
-                //     float return_angle = 0.0f;
-                //     if(model_control.middle_end_column < -20) // 左弯
-                //     {
-                //         return_angle = 50.0f + model_location_differ * 2.0f;
-                //         return_angle = limit_value(return_angle, 110.0f, 50.0f);
-                //     }
-                //     else if(model_control.middle_end_column > 20) // 右弯
-                //     {
-                //         return_angle = 15.0f - model_location_differ;
-                //         return_angle = limit_value(return_angle, 15.0f, 10.0f);
-                //     }
-                //     else
-                //     {
-                //         return_angle = 25.0f + model_location_differ;
-                //         return_angle = limit_value(return_angle, 60.0f, 25.0f);
-                //     }
-                //     // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
-                //     // 退出转向
-                //     if(fabs(gyro_element.model_return_angle) > return_angle)
-                //     {
-                //         model_control.return_flag = false;
-                //         gyro_element.model_return_angle = 0.0f;
-                //         last_model_type = 0;
-                //     }
-                // }
-                // else if(last_model_type == 3) // 直行直接退出
-                // {
-                //     model_control.return_flag = false;
-                //     gyro_element.model_return_angle = 0.0f;
-                //     last_model_type = 0;
-                // }
-            // }
-            // float speed_mult = speed_mult_current;
-            // float speed_base = set_speed * speed_mult;
-            // if(gyro_dir_inner.actual_out > 0) // 偏右
-            // {
-            //     left_speed.set = speed_base - gyro_dir_inner.actual_out * speed_mult;
-            //     right_speed.set = speed_base;
-            // }
-            // else if(gyro_dir_inner.actual_out < 0) // 偏左
-            // {
-            //     left_speed.set = speed_base;
-            //     right_speed.set = speed_base + gyro_dir_inner.actual_out * speed_mult;
-            // }
-            // else
-            // {
-            //     left_speed.set = speed_base;
-            //     right_speed.set = speed_base;
-            // }
         }
     }
 }

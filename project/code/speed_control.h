@@ -11,7 +11,8 @@
 #define  ERROR_INTEGRAL             (40)
 /****************************** model speed ******************************/
 #define  MODEL_SPEED                (0.6f)  // 红色色块减速速度系数
-#define  TURN_SPEED                 (0.8f)  // 转弯速度系数
+#define  TURN_SPEED                 (1.0f)  // 转弯速度系数
+#define  TURN_DIFF_BOOST            (1.2f)  // 转弯差速放大系数
 /****************************** BLDC control ******************************/
 #define  USE_BLDC                   (0)     // 是否使用BLDC控制
 #define  BLDC_MIN_PWM               (500)   // BLDC最小PWM

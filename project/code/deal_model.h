@@ -48,7 +48,7 @@ enum image_subcategory
 /****************************** debug ******************************/
 #define  LOG_PRINT_FREQUENCY        1 // 每N帧打印一次推理结果（降低刷屏频率）
 #define  ENABLE_FIRST_FRAME_DEBUG   true // 打印第一帧的完整预处理日志（调试用）
-#define  MODEL_TESTING              (0)  // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块 
+#define  MODEL_TESTING              (1)  // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块 
 
 // model
 extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3
