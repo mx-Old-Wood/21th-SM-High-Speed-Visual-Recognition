@@ -29,7 +29,7 @@ enum image_subcategory
     Ambulance = 5,                 //载具
 };
 /****************************** filter ******************************/
-#define  MAJORITY_FILTER_SIZE     (3) // 多数投票滤波窗口大小
+#define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小
 /****************************** tensorflow ******************************/
 #define  TFLITE_INPUT_WIDTH        32 // tensorflow模型输入图像宽度（根据实际模型调整）
 #define  TFLITE_INPUT_HEIGHT       32 // tensorflow模型输入图像高度（根据实际模型调整）
@@ -48,7 +48,7 @@ enum image_subcategory
 /****************************** debug ******************************/
 #define  LOG_PRINT_FREQUENCY        1 // 每N帧打印一次推理结果（降低刷屏频率）
 #define  ENABLE_FIRST_FRAME_DEBUG   true // 打印第一帧的完整预处理日志（调试用）
-#define  MODEL_TESTING              (1)  // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块
+#define  MODEL_TESTING              (1)  // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块 
 
 // model
 extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3
