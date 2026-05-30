@@ -178,6 +178,76 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     return find_block;
 }
 
+/**
+ * @brief 检测绿色块
+ * 
+ * @param min_row 最小行索引
+ * @param max_row 最大行索引
+ * @param min_col 最小列索引
+ * @param max_col 最大列索引
+ * @return float 绿色色块面积
+ */
+float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
+{
+    // 基础安全检查
+    if(rgb_image == NULL)
+    {
+        return 0.0f;
+    }
+    // 边界处理
+    int16_t row_min = std::min(min_row, max_row);
+    int16_t row_max = std::max(min_row, max_row);
+    int16_t col_min = std::min(min_col, max_col);
+    int16_t col_max = std::max(min_col, max_col);
+    row_min = std::max(static_cast<int16_t>(0), row_min);
+    row_max = std::min(static_cast<int16_t>(UVC_HEIGHT), row_max);
+    col_min = std::max(static_cast<int16_t>(0), col_min);
+    col_max = std::min(static_cast<int16_t>(UVC_WIDTH), col_max);
+    // 检查是否有效
+    if(row_max <= row_min || col_max <= col_min)
+    {
+        return 0.0f;
+    }
+    // 提取矩形框ROI
+    int16_t roi_w = col_max - col_min;
+    int16_t roi_h = row_max - row_min;
+    cv::Mat roi_rgb565(roi_h, roi_w, CV_8UC2);
+    for(int16_t r = 0; r < roi_h; r++)
+    {
+        memcpy(roi_rgb565.ptr(r), rgb_image + (row_min + r) * UVC_WIDTH + col_min, roi_w * 2);
+    }
+    // 颜色空间转换
+    static cv::Mat roi_bgr, hsv;
+    cv::cvtColor(roi_rgb565, roi_bgr, cv::COLOR_BGR5652BGR);
+    cv::cvtColor(roi_bgr, hsv, cv::COLOR_BGR2HSV);
+    // 绿色HSV阈值过滤
+    // H: 35-77, S: 43-255, V: 46-255
+    static cv::Mat green_mask;
+    cv::inRange(hsv, cv::Scalar(35, 43, 46), cv::Scalar(77, 255, 255), green_mask);
+    // 形态学操作
+    static cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
+    cv::morphologyEx(green_mask, green_mask, cv::MORPH_OPEN, kernel, cv::Point(-1, -1), 1);
+    cv::morphologyEx(green_mask, green_mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1);
+    // 查找轮廓,找出面积最大的绿色块
+    static std::vector<std::vector<cv::Point>> contours;
+    contours.clear();
+    cv::findContours(green_mask, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+    float max_area = 0.0f; // 记录当前帧找到的最大面积
+    for(size_t i = 0; i < contours.size(); ++i)
+    {
+        float area = cv::contourArea(contours[i]);
+        if(area < MIN_AREA) 
+        {
+            continue; // 过滤掉太小的噪点
+        }
+        if(area > max_area)
+        {
+            max_area = area;
+        }
+    }
+    return max_area;
+}
+
 uint8_t model_index_categorize(void)
 {
     uint8_t type = 0;

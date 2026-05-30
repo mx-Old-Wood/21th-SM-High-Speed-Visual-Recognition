@@ -45,12 +45,14 @@ extern pwm_info drv8701e_pwm_1_info;
 extern pwm_info drv8701e_pwm_2_info;
 extern pwm_info esc_info;
 extern bool system_self_lock;
+extern bool green_detect;
 class TFLiteCameraClassifier;
 extern TFLiteCameraClassifier TFLiteclassifier;
 class NCNNCameraClassifier;
 extern NCNNCameraClassifier NCNNclassifier;
-void draw_rect_rgb565(uint16_t* buf, int width, int height, int x, int y, int w, int h, uint16_t color);
 
+/****************************** model display ******************************/
+void draw_rect_rgb565(uint16_t* buf, int16_t width, int16_t height, int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color);
 /****************************** TCP ******************************/
 uint32_t tcp_send_wrap(const uint8_t *buf, uint32_t len); // TCP发送数据
 uint32_t tcp_read_wrap( uint8_t *buf, uint32_t len); // TCP接收数据

@@ -219,6 +219,10 @@ static void draw_departure_dialog(void)
  */
 void UI_menu_display(void)
 {
+    if(system_self_lock == true) // 已经按下退出菜单则不再进入菜单系统
+    {
+        return;
+    }
     // 初始显示
     if(!arrow || !arrow->totalnode) // 回退到根菜单系统
     {
@@ -247,7 +251,7 @@ void UI_menu_display(void)
             if(key_num == 4) // 左键 - 是
             {
                 departure_dialog_show = false;
-                system_self_lock = true;
+                system_self_lock = true; // 退出菜单系统
                 ips200.full(RGB565_BLACK);
                 break;
             }

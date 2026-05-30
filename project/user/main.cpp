@@ -9,9 +9,23 @@ int main(int, char**)
     }
     while(1)
     {
-        if(system_self_lock == false) // 菜单界面
+        if(system_self_lock == false || green_detect == false) // 菜单界面
         {
             UI_menu_display(); // 显示菜单系统
+            #if 1 == USE_GREEN_DETECT
+            if(uvc_dev.wait_image_refresh() == 0) // 阻塞等待摄像头完成新一帧图像的采集和刷新
+            {
+                rgb_image = uvc_dev.get_rgb_image_ptr(); // 获取RGB图像指针
+                float green_area = 0.0f; // 绿色色块面积
+                green_area = detect_green_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN); // 检测绿色块
+                // printf("green_area: %.2f\n", green_area);
+                if(green_area < MIN_START_AERA)
+                {
+                    green_detect = true;
+                    printf("[SUCCESS]发车成功\n");
+                }
+            }
+            #endif
             #if 1 == USE_WECHAT_APP // 微信小程序
             
             #endif
@@ -176,6 +190,7 @@ int main(int, char**)
  */
 void pit_callback(void)
 {
+    #if 0 == USE_GREEN_DETECT
     if(system_self_lock && BLDC_control.start_lock)
     {
         // 转向环
@@ -217,5 +232,47 @@ void pit_callback(void)
             }
         }
     }
+    #elif 1 == USE_GREEN_DETECT
+    if(system_self_lock && BLDC_control.start_lock && green_detect)
+    {
+        // 转向环
+        static uint8_t PIT_5ms_count = 0;
+        PIT_5ms_count++;
+        if(PIT_5ms_count >= 4)
+        {
+            PIT_5ms_count = 0;
+        }
+        if(PIT_5ms_count == 0)
+        {
+            differ_outer_pid(); // 偏差环
+        }
+        if(PIT_5ms_count % 2 == 0)
+        {
+            gyroscope_get_data(); // 更新陀螺仪数据
+            dir_inner_pid(); // 转向环
+        }
+        speed_control(); // 电机控制
+        // // 测量距离
+        // if(NO_FIND_DEVICE != dl1x_dev_type) // 仅当设备初始化成功时读取
+        // {
+        //     static uint8_t PIT_T2_count = 0;
+        //     PIT_T2_count++;
+        //     if(PIT_T2_count == 20)
+        //     {
+        //         dl1x_distance = dl1x_dev.get_distance();
+        //         PIT_T2_count = 0;
+        //     }
+        // }
+        if(stop.misjudge_flag == true)
+        {
+            static uint16_t misjudge_count = 0;
+            misjudge_count++;
+            if(misjudge_count > 300)
+            {
+                stop.misjudge_flag = false;
+                misjudge_count = 0;
+            }
+        }
+    }
+    #endif
 }
-

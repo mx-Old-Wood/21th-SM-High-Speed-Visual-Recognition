@@ -19,6 +19,7 @@ uint8_t image_buffer_tcp[ROW][COL];
 // initial
 volatile int16_t dl1x_distance = 0;
 bool system_self_lock = false;
+bool green_detect = false;
 zf_driver_gpio  beep(BEEP_PATH, O_RDWR);
 #if MODEL_SELECTION == 1
 // TFLite模型处理类对象
@@ -35,18 +36,33 @@ static uint8_t model_roi_display_countdown = 0;
 static uint8_t prev_model_type_for_display = 0;
 static uint8_t prev_last_model_type_for_display = 0;
 
+/****************************** model display ******************************/
+/**
+ * @brief 模型ROI显示状态更新
+ * @param void
+ * @return void
+ * @note 更新模型ROI显示状态，根据模型输出结果和上一帧的模型输出结果判断是否需要更新显示状态
+ * @author mx
+ */
 static inline uint16_t swap_u16(uint16_t v)
 {
     return (uint16_t)((v << 8) | (v >> 8));
 }
 
+/**
+ * @brief 模型ROI显示状态更新
+ * @param void
+ * @return void
+ * @note 更新模型ROI显示状态，根据模型输出结果和上一帧的模型输出结果判断是否需要更新显示状态
+ * @author mx
+ */
 static void update_model_roi_display_state(void)
 {
-    // Latch the current ROI when a new recognition result is produced so the
-    // overlay behaves like a short-lived detection box instead of flickering.
+    // 检查是否有新的模型输出结果
     bool new_model_output = ((model_type != 0) && (prev_model_type_for_display == 0))
         || ((last_model_type != 0) && (prev_last_model_type_for_display == 0));
-
+    // 如果有新的模型输出结果，且模型输出结果包含ROI矩形
+    // 则更新模型ROI显示状态
     if(new_model_output && Active_classifier.hasRoiRect())
     {
         model_roi_display_rect = Active_classifier.getRoiRect();
@@ -61,23 +77,37 @@ static void update_model_roi_display_state(void)
             model_roi_display_valid = false;
         }
     }
-
+    // 更新上一帧的模型输出结果
     prev_model_type_for_display = model_type;
     prev_last_model_type_for_display = last_model_type;
 }
 
-void draw_rect_rgb565(uint16_t* buf, int width, int height, int x, int y, int w, int h, uint16_t color)
+/**
+ * @brief 绘制矩形
+ * @param buf 像素缓冲区指针
+ * @param width 图像宽度
+ * @param height 图像高度
+ * @param x 矩形左上角x坐标
+ * @param y 矩形左上角y坐标
+ * @param w 矩形宽度
+ * @param h 矩形高度
+ * @param color 矩形颜色
+ * @return void
+ * @note 绘制矩形，根据buf、width、height、x、y、w、h参数绘制矩形
+ * @author mx
+ */
+void draw_rect_rgb565(uint16_t* buf, int16_t width, int16_t height, int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color)
 {
     if(buf == nullptr || width <= 0 || height <= 0 || w <= 0 || h <= 0)
     {
         return;
     }
-
-    int x0 = x;
-    int y0 = y;
-    int x1 = x + w - 1;
-    int y1 = y + h - 1;
-
+    // 计算矩形的四个顶点坐标
+    int16_t x0 = x;
+    int16_t y0 = y;
+    int16_t x1 = x + w - 1;
+    int16_t y1 = y + h - 1;
+    // 矮化坐标范围，确保矩形在图像范围内
     if(x0 < 0) x0 = 0;
     if(y0 < 0) y0 = 0;
     if(x1 >= width) x1 = width - 1;
@@ -86,18 +116,19 @@ void draw_rect_rgb565(uint16_t* buf, int width, int height, int x, int y, int w,
     {
         return;
     }
-
-    for(int xx = x0; xx <= x1; xx++)
+    // 绘制矩形
+    for(int16_t xx = x0; xx <= x1; xx++)
     {
         buf[y0 * width + xx] = color;
         buf[y1 * width + xx] = color;
     }
-    for(int yy = y0; yy <= y1; yy++)
+    for(int16_t yy = y0; yy <= y1; yy++)
     {
         buf[yy * width + x0] = color;
         buf[yy * width + x1] = color;
     }
 }
+/****************************** model display ******************************/
 
 /****************************** TCP ******************************/
 /**
