@@ -50,6 +50,9 @@ void UI_menu_init(void)
     ips200.show_rgb565_image(0, 20, (const uint16 *)gImage_2, 239, 240, 239, 240, 0); // 管家
     system_delay_ms(1000);
     ips200.clear();
+    ips200.show_rgb565_image(0, 140, (const uint16 *)gImage_3, 197, 240, 197, 240, 0); // 原神启动
+    system_delay_ms(1000);
+    ips200.clear();
     // 初始化根菜单
     first_totalnode.data = NULL;
     first_totalnode.totalnode = NULL;

@@ -65,6 +65,10 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     cv::inRange(hsv, cv::Scalar(144, 136, 109), cv::Scalar(179, 255, 255), mask2);
     cv::inRange(hsv, cv::Scalar(0, 114, 138), cv::Scalar(93, 255, 255), mask3);
     cv::inRange(hsv, cv::Scalar(163, 46, 94), cv::Scalar(179, 255, 189), mask4);
+    // cv::inRange(hsv, cv::Scalar(160, 157, 90), cv::Scalar(179, 255, 255), mask1);
+    // cv::inRange(hsv, cv::Scalar(165, 83, 86), cv::Scalar(179, 255, 138), mask2);
+    // cv::inRange(hsv, cv::Scalar(0, 135, 165), cv::Scalar(59, 255, 255), mask3);
+    // cv::inRange(hsv, cv::Scalar(165, 112, 113), cv::Scalar(179, 209, 255), mask4);
     red_mask = mask1 | mask2 | mask3 | mask4;
     // 无红色像素直接返回
     if(cv::countNonZero(red_mask) == 0)
@@ -313,7 +317,7 @@ void detect_model(void)
     i++;
     if(i >= 2)
     {
-        model_type = 1;
+        model_type = 2;
         printf("model type: %d\n", model_type);
     }
     if(i >= 4) // 假设0.03s识别完模型
