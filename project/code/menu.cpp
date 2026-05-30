@@ -50,6 +50,9 @@ void UI_menu_init(void)
     ips200.show_rgb565_image(0, 20, (const uint16 *)gImage_2, 239, 240, 239, 240, 0); // 管家
     system_delay_ms(1000);
     ips200.clear();
+    ips200.show_rgb565_image(0, 140, (const uint16 *)gImage_3, 197, 240, 197, 240, 0); // 原神启动
+    system_delay_ms(1000);
+    ips200.clear();
     // 初始化根菜单
     first_totalnode.data = NULL;
     first_totalnode.totalnode = NULL;
@@ -219,6 +222,10 @@ static void draw_departure_dialog(void)
  */
 void UI_menu_display(void)
 {
+    if(system_self_lock == true) // 已经按下退出菜单则不再进入菜单系统
+    {
+        return;
+    }
     // 初始显示
     if(!arrow || !arrow->totalnode) // 回退到根菜单系统
     {
@@ -247,7 +254,7 @@ void UI_menu_display(void)
             if(key_num == 4) // 左键 - 是
             {
                 departure_dialog_show = false;
-                system_self_lock = true;
+                system_self_lock = true; // 退出菜单系统
                 ips200.full(RGB565_BLACK);
                 break;
             }

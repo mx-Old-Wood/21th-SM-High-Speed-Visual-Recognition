@@ -13,7 +13,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 80; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
+int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
 int16_t constant_speed = 0;
 struct departure_struct departure =
 {
@@ -185,8 +185,8 @@ void speed_calculate_dir(void)
         // 色块识别后的转向控制
         if(stop.detect_RGB_red == true && model_control.turn_flag == false && model_control.return_flag == false)
         {
-            float left_pulse = set_speed * MODEL_SPEED; // 红色色块减速速度系数
-            float right_pulse = set_speed * MODEL_SPEED; // 红色色块减速速度系数
+            float left_pulse = set_speed * DETECT_DECREASE_SPEED; // 红色色块减速速度系数
+            float right_pulse = set_speed * DETECT_DECREASE_SPEED; // 红色色块减速速度系数
             if(gyro_dir_inner.actual_out > 0) // 偏右
             {
                 left_speed.set = left_pulse - gyro_dir_inner.actual_out;
@@ -216,31 +216,30 @@ void speed_calculate_dir(void)
                 differ_dir_outer.integral = 0.0f;
                 differ_dir_outer.last_err = 0.0f;
                 // printf("\033[1;33m[DEBUG]\033[0m model type: %d\n", last_model_type);
-                // printf("\033[1;33m[DEBUG]\033[0m model remote bias: %d\n", Model_Remote_Bias);
             }
         }
         else if(model_control.turn_flag == true)
         {
-            float left_pulse = set_speed * TURN_SPEED; // 转弯速度系数
-            float right_pulse = set_speed * TURN_SPEED; // 转弯速度系数
-            float model_location_differ = fabs(model_control.block_x - START_MIDDLE_COLUMN) * 1.0f;
+            float left_pulse = set_speed * TURN_SPEED;
+            float right_pulse = set_speed * TURN_SPEED;
+            uint8_t model_location_differ = abs(model_control.block_x - START_MIDDLE_COLUMN);
             if(last_model_type == 1) // 左转
             {
                 float turn_angle = 0.0f;
                 if(model_control.middle_end_column < -20) // 左弯
                 {
-                    turn_angle = 32.0f + model_location_differ;
-                    turn_angle = limit_value(turn_angle, 75.0f, 32.0f);
+                    turn_angle = 38.0f + model_location_differ * 1.0f;
+                    turn_angle = limit_value(turn_angle, 82.0f, 38.0f);
                 }
                 else if(model_control.middle_end_column > 20) // 右弯
                 {
-                    turn_angle = 18.0f + model_location_differ * 0.5f;
-                    turn_angle = limit_value(turn_angle, 60.0f, 18.0f);
+                    turn_angle = 20.0f + model_location_differ * 0.5f;
+                    turn_angle = limit_value(turn_angle, 60.0f, 20.0f);
                 }
                 else
                 {
-                    turn_angle = 28.0f + model_location_differ;
-                    turn_angle = limit_value(turn_angle, 65.0f, 28.0f);
+                    turn_angle = 34.0f + model_location_differ * 1.0f;
+                    turn_angle = limit_value(turn_angle, 72.0f, 34.0f);
                 }
                 // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
                 // 退出转向
@@ -256,18 +255,18 @@ void speed_calculate_dir(void)
                 float turn_angle = 0.0f;
                 if(model_control.middle_end_column < -20) // 左弯
                 {
-                    turn_angle = 18.0f + model_location_differ * 0.5f;
-                    turn_angle = limit_value(turn_angle, 60.0f, 18.0f);
+                    turn_angle = 20.0f + model_location_differ * 0.5f;
+                    turn_angle = limit_value(turn_angle, 60.0f, 20.0f);
                 }
                 else if(model_control.middle_end_column > 20) // 右弯
                 {
-                    turn_angle = 32.0f + model_location_differ;
-                    turn_angle = limit_value(turn_angle, 75.0f, 32.0f);
+                    turn_angle = 38.0f + model_location_differ * 1.0f;
+                    turn_angle = limit_value(turn_angle, 82.0f, 38.0f);
                 }
                 else
                 {
-                    turn_angle = 28.0f + model_location_differ;
-                    turn_angle = limit_value(turn_angle, 65.0f, 28.0f);
+                    turn_angle = 34.0f + model_location_differ * 1.0f;
+                    turn_angle = limit_value(turn_angle, 72.0f, 34.0f);
                 }
                 // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
                 // 退出转向
@@ -285,7 +284,7 @@ void speed_calculate_dir(void)
                 gyro_element.model_turn_angle = 0.0f;
             }
             float turn_gyro_differ = gyro_dir_inner.actual_out * TURN_DIFF_BOOST;
-            turn_gyro_differ = limit_value(turn_gyro_differ, 0.8 * constant_speed, -0.8 * constant_speed);
+            turn_gyro_differ = limit_value(turn_gyro_differ, 0.7 * left_pulse, -0.7 * left_pulse);
             if(gyro_dir_inner.actual_out > 0) // 偏右
             {
                 left_speed.set = left_pulse - turn_gyro_differ;
@@ -304,26 +303,26 @@ void speed_calculate_dir(void)
         }
         else if(model_control.return_flag == true)
         {
-            float left_pulse = set_speed * TURN_SPEED; // 转弯速度系数
-            float right_pulse = set_speed * TURN_SPEED; // 转弯速度系数
-            float model_location_differ = fabs(model_control.block_x - START_MIDDLE_COLUMN) * 0.5f;
+            float left_pulse = set_speed * TURN_SPEED;
+            float right_pulse = set_speed * TURN_SPEED;
+            uint8_t model_location_differ = abs(model_control.block_x - START_MIDDLE_COLUMN);
             if(last_model_type == 1) // 左转
             {
                 float return_angle = 0.0f;
                 if(model_control.middle_end_column < -20) // 左弯 左转回正
                 {
-                    return_angle = 15.0f - model_location_differ;
-                    return_angle = limit_value(return_angle, 18.0f, 12.0f);
+                    return_angle = 18.0f - model_location_differ * 1.0f;
+                    return_angle = limit_value(return_angle, 22.0f, 15.0f);
                 }
                 else if(model_control.middle_end_column > 20) // 右弯 左转回正
                 {
-                    return_angle = 55.0f + model_location_differ * 2.0f;
-                    return_angle = limit_value(return_angle, 120.0f, 55.0f);
+                    return_angle = 62.0f + model_location_differ * 2.0f;
+                    return_angle = limit_value(return_angle, 128.0f, 62.0f);
                 }
                 else
                 {
-                    return_angle = 28.0f + model_location_differ;
-                    return_angle = limit_value(return_angle, 65.0f, 28.0f);
+                    return_angle = 40.0f + model_location_differ * 1.0f;
+                    return_angle = limit_value(return_angle, 80.0f, 40.0f);
                 }
                 // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
                 // 退出转向
@@ -339,18 +338,18 @@ void speed_calculate_dir(void)
                 float return_angle = 0.0f;
                 if(model_control.middle_end_column < -20) // 左弯 右转回正
                 {
-                    return_angle = 55.0f + model_location_differ * 2.0f;
-                    return_angle = limit_value(return_angle, 120.0f, 55.0f);
+                    return_angle = 62.0f + model_location_differ * 2.0f;
+                    return_angle = limit_value(return_angle, 128.0f, 62.0f);
                 }
                 else if(model_control.middle_end_column > 20) // 右弯 右转回正
                 {
-                    return_angle = 15.0f - model_location_differ;
-                    return_angle = limit_value(return_angle, 18.0f, 12.0f);
+                    return_angle = 18.0f - model_location_differ * 1.0f;
+                    return_angle = limit_value(return_angle, 22.0f, 15.0f);
                 }
                 else
                 {
-                    return_angle = 28.0f + model_location_differ;
-                    return_angle = limit_value(return_angle, 65.0f, 28.0f);
+                    return_angle = 40.0f + model_location_differ * 1.0f;
+                    return_angle = limit_value(return_angle, 80.0f, 40.0f);
                 }
                 // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
                 // 退出转向
@@ -367,8 +366,8 @@ void speed_calculate_dir(void)
                 gyro_element.model_return_angle = 0.0f;
                 last_model_type = 0;
             }
-            float turn_gyro_differ = gyro_dir_inner.actual_out * TURN_DIFF_BOOST;
-            turn_gyro_differ = limit_value(turn_gyro_differ, 0.8 * constant_speed, -0.8 * constant_speed);
+            float turn_gyro_differ = gyro_dir_inner.actual_out * TURN_DIFF_BOOST; // 转向差补偿
+            turn_gyro_differ = limit_value(turn_gyro_differ, 0.7 * left_pulse, -0.7 * left_pulse);
             if(gyro_dir_inner.actual_out > 0) // 偏右
             {
                 left_speed.set = left_pulse - turn_gyro_differ;
@@ -464,7 +463,8 @@ void motor_control(float out_max)
  */
 void prevent_motor_rotation(void)
 {
-    if((abs(encoder.left) < 100 && abs(left_speed.actual_out) > 3000) || (abs(encoder.right) < 100 && abs(right_speed.actual_out) > 3000))
+    if((abs(encoder.left) < OVERLOAD_SPEED_THRESHOLD && abs(left_speed.actual_out) > DETECT_DECREASE_SPEED) 
+        || (abs(encoder.right) < OVERLOAD_SPEED_THRESHOLD && abs(right_speed.actual_out) > DETECT_DECREASE_SPEED))
     {
         duzhuan_count++;
     }
@@ -548,7 +548,7 @@ void pid_inc_init(void)
     left_speed.integral = 0.0;                      // 积分  
     left_speed.differential = 0.0;                  // PID微分项
     left_speed.out = 0.0;                           // PID返回值，电机输出
-    left_speed.limit_actual_out = 5000.0;
+    left_speed.limit_actual_out = 6000.0;
 
     right_speed.Kp = 23.0;                          // p参数 15.0 17.0 23.0
     right_speed.Ki = 4.1;                           // i参数 3.5  7.5  4.1
@@ -564,7 +564,7 @@ void pid_inc_init(void)
     right_speed.integral = 0.0;                     // 积分
     right_speed.differential = 0.0;                 // PID微分项
     right_speed.out = 0.0;                          // PID返回值，电机输出
-    right_speed.limit_actual_out = 5000.0;
+    right_speed.limit_actual_out = 6000.0;
 }
 
 /**
