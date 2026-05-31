@@ -96,8 +96,7 @@ int main(int, char**)
                             {
                                 // 连续未检测到红色色块时清除状态，避免卡在低速状态
                                 static uint8_t red_miss_count = 0;
-                                red_miss_count++;
-                                if(red_miss_count >= 10)
+                                if(++red_miss_count >= 10)
                                 {
                                     stop.detect_RGB_red = false;
                                     model_coord_flag = 0;

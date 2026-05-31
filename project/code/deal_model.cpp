@@ -61,9 +61,15 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     cv::cvtColor(roi_bgr, hsv, cv::COLOR_BGR2HSV);
     // 红色 HSV 检测
     static cv::Mat mask1, mask2, mask3, mask4, red_mask;
-    cv::inRange(hsv, cv::Scalar(0, 125, 143), cv::Scalar(179, 255, 255), mask1);
+    // cv::inRange(hsv, cv::Scalar(0, 125, 143), cv::Scalar(179, 255, 255), mask1);
+    // cv::inRange(hsv, cv::Scalar(144, 136, 109), cv::Scalar(179, 255, 255), mask2);
+    // cv::inRange(hsv, cv::Scalar(0, 114, 138), cv::Scalar(93, 255, 255), mask3);
+    // cv::inRange(hsv, cv::Scalar(163, 46, 94), cv::Scalar(179, 255, 189), mask4);
+    // 低红
+    cv::inRange(hsv, cv::Scalar(0, 125, 143), cv::Scalar(62, 255, 255), mask1);
     cv::inRange(hsv, cv::Scalar(144, 136, 109), cv::Scalar(179, 255, 255), mask2);
-    cv::inRange(hsv, cv::Scalar(0, 114, 138), cv::Scalar(93, 255, 255), mask3);
+    // 高红
+    cv::inRange(hsv, cv::Scalar(0, 114, 138), cv::Scalar(62, 255, 255), mask3);
     cv::inRange(hsv, cv::Scalar(163, 46, 94), cv::Scalar(179, 255, 189), mask4);
     red_mask = mask1 | mask2 | mask3 | mask4;
     // 无红色像素直接返回
@@ -148,6 +154,7 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             if(red_block_area > max_area)
             {
                 max_area = red_block_area;
+                // printf("\033[1;33m[DEBUG]\033[0m New best block found: area = %.2f\n", max_area);
                 best_rect = current_rect;
             }
             if(model_coord_flag == 0)
