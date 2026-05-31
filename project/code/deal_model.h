@@ -9,12 +9,12 @@
 #define  MIN_AREA                   (90.0)      // 最小色块面积 55cm 90.0
 #define  MAX_AREA                   (840.0)     // 最大色块面积 15cm 840.0
 #define  DEAL_MODEL_AREA            (170.0)     // 模型识别最小面积阈值 40cm 170.0
-#define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 20cm 600.0
+// #define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 20cm 600.0
 #define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
 #define  ROI_MIN_AREA               (32 * 32)   // ROI最小面积（像素），过小可能是噪声
 #define  DEVIATION_THRESHOLD_LOW    (10.0f)     // 偏差阈值(低等级)
 #define  DEVIATION_THRESHOLD_HIGH   (25.0f)     // 偏差阈值(高等级)
-#define  CONFIDENCE_THRESHOLD       (0.5f)      // 置信度阈值，低于此值的预测直接丢弃（0~1）
+#define  CONFIDENCE_THRESHOLD       (0.3f)      // 置信度阈值，低于此值的预测直接丢弃（0~1）
 enum image_categories
 {
     Supplies = 0,   // 物资
@@ -31,7 +31,7 @@ enum image_subcategory
     Ambulance = 5,                 // 救护车
 };
 /****************************** filter ******************************/
-#define  MAJORITY_FILTER_SIZE       (3) // 多数投票滤波窗口大小
+#define  MAJORITY_FILTER_SIZE       (5) // 多数投票滤波窗口大小
 /****************************** tensorflow ******************************/
 #define  TFLITE_INPUT_WIDTH         (32) // tensorflow模型输入图像宽度（根据实际模型调整）
 #define  TFLITE_INPUT_HEIGHT        (32) // tensorflow模型输入图像高度（根据实际模型调整）
@@ -50,7 +50,7 @@ enum image_subcategory
 /****************************** debug ******************************/
 #define  LOG_PRINT_FREQUENCY        (1) // 每N帧打印一次推理结果（降低刷屏频率）
 #define  ENABLE_FIRST_FRAME_DEBUG   (true) // 打印第一帧的完整预处理日志（调试用）
-#define  MODEL_TESTING              (1)  // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块 
+#define  MODEL_TESTING              (0)  // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块 
 
 // model
 extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3

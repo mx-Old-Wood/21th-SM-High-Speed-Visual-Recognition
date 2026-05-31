@@ -329,7 +329,7 @@ void UI_menu_display(void)
                     model_control.return_flag = false;
                     if(detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN))
                     {
-                        if(model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA && Active_classifier.captureFrame())
+                        if(model_area > DEAL_MODEL_AREA && Active_classifier.captureFrame())
                         {
                             Active_classifier.runInference();
                             roi_valid = true;

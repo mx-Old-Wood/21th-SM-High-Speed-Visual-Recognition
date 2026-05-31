@@ -13,7 +13,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
+int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
 int16_t constant_speed = 0;
 struct departure_struct departure =
 {
@@ -312,11 +312,11 @@ void speed_calculate_dir(void)
                 if(model_control.middle_end_column < -20) // 左弯 左转回正
                 {
                     return_angle = 18.0f - model_location_differ * 1.0f;
-                    return_angle = limit_value(return_angle, 22.0f, 15.0f);
+                    return_angle = limit_value(return_angle, 22.0f, 10.0f);
                 }
                 else if(model_control.middle_end_column > 20) // 右弯 左转回正
                 {
-                    return_angle = 62.0f + model_location_differ * 2.0f;
+                    return_angle = 62.0f + model_location_differ * 1.3f;
                     return_angle = limit_value(return_angle, 128.0f, 62.0f);
                 }
                 else
@@ -338,13 +338,13 @@ void speed_calculate_dir(void)
                 float return_angle = 0.0f;
                 if(model_control.middle_end_column < -20) // 左弯 右转回正
                 {
-                    return_angle = 62.0f + model_location_differ * 2.0f;
+                    return_angle = 62.0f + model_location_differ * 1.3f;
                     return_angle = limit_value(return_angle, 128.0f, 62.0f);
                 }
                 else if(model_control.middle_end_column > 20) // 右弯 右转回正
                 {
                     return_angle = 18.0f - model_location_differ * 1.0f;
-                    return_angle = limit_value(return_angle, 22.0f, 15.0f);
+                    return_angle = limit_value(return_angle, 22.0f, 10.0f);
                 }
                 else
                 {

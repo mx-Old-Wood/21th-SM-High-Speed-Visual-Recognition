@@ -340,35 +340,40 @@ void detect_model(void)
         model_output[i] = -1; // 低于阈值，丢弃本次预测
     }
     i = (i + 1) % 5;
-    if(model_output[0] == model_output[1] && model_output[0] != -1 && model_finish_flag == false)
+    // 5帧窗口多数投票：统计各类别出现次数
+    int count[NCNN_OUTPUT_CLASS_NUM] = {0};
+    int valid_frames = 0;
+    for(int j = 0; j < 5; j++)
+    {
+        if(model_output[j] >= 0)
+        {
+            count[model_output[j]]++;
+            valid_frames++;
+        }
+    }
+    int best_class = -1, best_cnt = 0;
+    for(int j = 0; j < NCNN_OUTPUT_CLASS_NUM; j++)
+    {
+        if(count[j] > best_cnt)
+        {
+            best_cnt = count[j];
+            best_class = j;
+        }
+    }
+    // 强力共识(≥3票) 或 窗口满5帧且有≥2票 → 输出结果
+    if(!model_finish_flag && (best_cnt >= 3 || (valid_frames >= 5 && best_cnt >= 2)))
     {
         model_type = model_index_categorize();
         model_finish_flag = true;
-        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
+        printf("model output: %s (%.2f) | votes: %d/%d | model type: %d\n",
+               Active_classifier.getPredictionLabel(), confidence, best_cnt, valid_frames, model_type);
     }
-    else if (model_output[1] == model_output[2] && model_output[1] != -1 && model_finish_flag == false)
+    else if(!model_finish_flag && valid_frames >= 5 && best_cnt < 2) // 5帧满但无2票一致
     {
-        model_type = model_index_categorize();
+        model_type = 3; // 识别失败默认载具
         model_finish_flag = true;
-        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
-    }
-    else if (model_output[2] == model_output[3] && model_output[2] != -1 && model_finish_flag == false)
-    {
-        model_type = model_index_categorize();
-        model_finish_flag = true;
-        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
-    }
-    else if (model_output[3] == model_output[4] && model_output[3] != -1 && model_finish_flag == false)
-    {
-        model_type = model_index_categorize();
-        model_finish_flag = true;
-        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
-    }
-    else if (i > 3 && model_finish_flag == false)
-    {
-        model_type = 3; // 识别失败时默认为载具(直行)，避免卡在低速状态
-        model_finish_flag = true;
-        printf("model output failed; model type: %d (default Vehicle)\n", model_type);
+        printf("model output failed (best=%d cnt=%d/%d); model type: %d (default Vehicle)\n",
+               best_class, best_cnt, valid_frames, model_type);
     }
     if(model_finish_flag == true)
     {
