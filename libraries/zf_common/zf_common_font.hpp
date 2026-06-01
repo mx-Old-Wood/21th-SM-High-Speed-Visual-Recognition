@@ -63,5 +63,6 @@ extern const uint8      oled_16x16_chinese[][16];
 extern const uint8      gImage_seekfree_logo[38400];
 extern const uint8      gImage_1[93120];
 extern const uint8      gImage_2[114720];
+extern const uint8      gImage_3[94560];
 
 #endif

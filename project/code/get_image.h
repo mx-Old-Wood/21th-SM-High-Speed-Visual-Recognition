@@ -7,7 +7,7 @@
 #define ROW                        UVC_HEIGHT/2     // 图像行数
 #define COL                        UVC_WIDTH/2      // 图像列数
 #define DETECT_MIN_ROW             (100)            // 色块检测最小行
-#define DETECT_MAX_ROW             (200)            // 色块检测最大行   
+#define DETECT_MAX_ROW             (210)            // 色块检测最大行   
 #define DETECT_MIN_COLUMN          (40)             // 色块检测最小列
 #define DETECT_MAX_COLUMN          (280)            // 色块检测最大列
 #define WHITE                      (255)            // 白色
@@ -29,7 +29,7 @@
 #define NEAR_DIFFER_MAX            (20.0)           // 20.0 近端偏差最大
 #define BLDC_DIFFER_MAX            (20.0)           // 20.0 BLDC偏差最大
 #define AMPLIFICATION_DIFFER       (30.0)           // 30.0 放大偏差标准值
-#define MAX_DIFFER_BIAS            (40.0)           // 40.0 基础转向偏差阈值
+#define MAX_DIFFER_BIAS            (50.0)           // 50.0 基础转向偏差阈值
 #define IMAGE_DIFFER_MAX           (180.0)          // 180.0 图像偏差最大
 #define PID_DIFFER_MAX             (500.0)          // 500.0 PID图像偏差最大
 #define RAMP_MAX_DIFFER            (24.0)           // 坡道偏差最大值

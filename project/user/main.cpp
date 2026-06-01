@@ -9,25 +9,50 @@ int main(int, char**)
     }
     while(1)
     {
-        if(system_self_lock == false) // 菜单界面
+        if(system_self_lock == false || green_detect == false) // 菜单界面
         {
             UI_menu_display(); // 显示菜单系统
+            #if 1 == USE_GREEN_DETECT
+            if(uvc_dev.wait_image_refresh() == 0) // 阻塞等待摄像头完成新一帧图像的采集和刷新
+            {
+                rgb_image = uvc_dev.get_rgb_image_ptr(); // 获取RGB图像指针
+                float green_area = 0.0f; // 绿色色块面积
+                green_area = detect_green_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN); // 检测绿色块
+                // printf("green_area: %.2f\n", green_area);
+                if(green_area < MIN_START_AERA)
+                {
+                    green_detect = true;
+                    printf("[SUCCESS]发车成功\n");
+                }
+            }
+            #endif
             #if 1 == USE_WECHAT_APP // 微信小程序
             
             #endif
         }
         else
         {
-            #if 1 == USE_BLDC
-            if(judge_zebra_line.flag == 2 || stop.stop_flag == 2)
+            if(BLDC_control.start_lock == false)
             {
-                esc_set_duty(500);
+                system_delay_ms(BLDC_START_WAIT_TIME); // 等待BLDC起动
+                #if 1 == USE_BLDC
+                bldc_control_start(); // BLDC控制起动
+                #endif
+                BLDC_control.start_lock = true;
             }
             else
             {
-                esc_set_duty(600);
+                #if 1 == USE_BLDC
+                if(stop.stop_flag == 2)
+                {
+                    esc_set_duty(BLDC_MIN_PWM);
+                }
+                else
+                {
+                    esc_set_duty(BLDC_control.bldc_constant_pwm);
+                }
+                #endif
             }
-            #endif
             if(uvc_dev.wait_image_refresh() == 0) // 阻塞等待摄像头完成新一帧图像的采集和刷新
             {
                 rgb_image = uvc_dev.get_rgb_image_ptr(); // 获取RGB图像指针
@@ -50,7 +75,7 @@ int main(int, char**)
                     // 检测红色色块
                     if(stop.misjudge_flag == false && judge_ramp.flag == false
                         && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false && element_cooldown.roadblock_cooldown == 0
-                        && judge_island.left_island_type == 0 && judge_island.right_island_type == 0) // 部分元素内不判断红色色块
+                        ) // 部分元素内不判断红色色块 && judge_island.left_island_type == 0 && judge_island.right_island_type == 0
                     {
                         static uint8_t detect_red_block_count = 0;
                         if(stop.detect_RGB_red == false)
@@ -71,8 +96,7 @@ int main(int, char**)
                             {
                                 // 连续未检测到红色色块时清除状态，避免卡在低速状态
                                 static uint8_t red_miss_count = 0;
-                                red_miss_count++;
-                                if(red_miss_count >= 10)
+                                if(++red_miss_count >= 10)
                                 {
                                     stop.detect_RGB_red = false;
                                     model_coord_flag = 0;
@@ -85,7 +109,7 @@ int main(int, char**)
                     // 模型识别
                     if(stop.detect_RGB_red == true)
                     {
-                        if(model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA && Active_classifier.captureFrame())
+                        if(model_area > DEAL_MODEL_AREA && Active_classifier.captureFrame())
                         {
                             Active_classifier.runInference();
                             detect_model();
@@ -97,6 +121,8 @@ int main(int, char**)
                     // ips200.displayimage_rgb565(rgb_image, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
                     // ips200.displayimage_gray(gray_image, COL, ROW); // 显示二值化图像
                 }
+                // ips200.show_int(0, 120, model_control.middle_end_row, 3);
+                // ips200.show_int(80, 120, model_control.middle_end_column, 3);
                 #if USE_TCP_SERVER != 0
                 static uint8_t TCP_count = 0;
                 TCP_count++;
@@ -163,7 +189,8 @@ int main(int, char**)
  */
 void pit_callback(void)
 {
-    if(system_self_lock)
+    #if 0 == USE_GREEN_DETECT
+    if(system_self_lock && BLDC_control.start_lock)
     {
         // 转向环
         static uint8_t PIT_5ms_count = 0;
@@ -197,11 +224,54 @@ void pit_callback(void)
         {
             static uint16_t misjudge_count = 0;
             misjudge_count++;
-            if(misjudge_count > 300) // 1.5s
+            if(misjudge_count > 300)
             {
                 stop.misjudge_flag = false;
                 misjudge_count = 0;
             }
         }
     }
+    #elif 1 == USE_GREEN_DETECT
+    if(system_self_lock && BLDC_control.start_lock && green_detect)
+    {
+        // 转向环
+        static uint8_t PIT_5ms_count = 0;
+        PIT_5ms_count++;
+        if(PIT_5ms_count >= 4)
+        {
+            PIT_5ms_count = 0;
+        }
+        if(PIT_5ms_count == 0)
+        {
+            differ_outer_pid(); // 偏差环
+        }
+        if(PIT_5ms_count % 2 == 0)
+        {
+            gyroscope_get_data(); // 更新陀螺仪数据
+            dir_inner_pid(); // 转向环
+        }
+        speed_control(); // 电机控制
+        // // 测量距离
+        // if(NO_FIND_DEVICE != dl1x_dev_type) // 仅当设备初始化成功时读取
+        // {
+        //     static uint8_t PIT_T2_count = 0;
+        //     PIT_T2_count++;
+        //     if(PIT_T2_count == 20)
+        //     {
+        //         dl1x_distance = dl1x_dev.get_distance();
+        //         PIT_T2_count = 0;
+        //     }
+        // }
+        if(stop.misjudge_flag == true)
+        {
+            static uint16_t misjudge_count = 0;
+            misjudge_count++;
+            if(misjudge_count > 300)
+            {
+                stop.misjudge_flag = false;
+                misjudge_count = 0;
+            }
+        }
+    }
+    #endif
 }

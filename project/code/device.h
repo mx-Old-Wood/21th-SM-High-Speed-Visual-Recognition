@@ -6,10 +6,10 @@
 /****************************** TCP网络配置 ******************************/
 #define  USE_TCP_SERVER      (0)              // 0：不开启TCP 1：TCP传输RGB彩色图像 2：TCP传输灰度图像 3：TCP传输赛道图像 4：示波器示数
 #define  USE_GRAY_DETECT     (1)              // 0：不开启灰度显示色块 1：开启灰度显示色块
-#define  SHOW_MODEL_ROI      (1)              // 0：不显示模型识别ROI 1：显示模型识别ROI 仅在彩色图像传输模式下有效
+#define  SHOW_MODEL_ROI      (0)              // 0：不显示模型识别ROI 1：显示模型识别ROI 仅在彩色图像传输模式下有效
 // #define  SERVER_IP           "192.168.43.7"   // TCP服务端的IP地址
-// #define  SERVER_IP           "192.168.43.26"   // TCP服务端的IP地址
-#define  SERVER_IP           "192.168.172.180"   // TCP服务端的IP地址
+#define  SERVER_IP           "192.168.43.26"   // TCP服务端的IP地址
+// #define  SERVER_IP           "192.168.172.144"   // TCP服务端的IP地址
 #define  PORT                8080             // TCP通信端口号
 /****************************** device initial ******************************/
 #define  BEEP_PATH           ZF_GPIO_BEEP     // 蜂鸣器引脚
@@ -26,7 +26,6 @@
 #define  ESC_PATH            ZF_PWM_ESC_1       // 电调ESC引脚
 /****************************** model initial ******************************/
 #define  MODEL_SELECTION            (2)         // 模型选择 1-启用TFLITE 2-启用NCNN
-#define  MODEL_TESTING              (0)         // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块 
 #if MODEL_SELECTION == 1
 #define Active_classifier TFLiteclassifier
 #elif MODEL_SELECTION == 2
@@ -46,12 +45,14 @@ extern pwm_info drv8701e_pwm_1_info;
 extern pwm_info drv8701e_pwm_2_info;
 extern pwm_info esc_info;
 extern bool system_self_lock;
+extern bool green_detect;
 class TFLiteCameraClassifier;
 extern TFLiteCameraClassifier TFLiteclassifier;
 class NCNNCameraClassifier;
 extern NCNNCameraClassifier NCNNclassifier;
-void draw_rect_rgb565(uint16_t* buf, int width, int height, int x, int y, int w, int h, uint16_t color);
 
+/****************************** model display ******************************/
+void draw_rect_rgb565(uint16_t* buf, int16_t width, int16_t height, int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color);
 /****************************** TCP ******************************/
 uint32_t tcp_send_wrap(const uint8_t *buf, uint32_t len); // TCP发送数据
 uint32_t tcp_read_wrap( uint8_t *buf, uint32_t len); // TCP接收数据

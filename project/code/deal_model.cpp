@@ -23,7 +23,7 @@ const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与trai
  */
 bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
 {
-    if(model_control.return_flag == true)
+    if(model_control.turn_flag == true || model_control.return_flag == true)
     {
         return false;
     }
@@ -61,9 +61,15 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     cv::cvtColor(roi_bgr, hsv, cv::COLOR_BGR2HSV);
     // 红色 HSV 检测
     static cv::Mat mask1, mask2, mask3, mask4, red_mask;
-    cv::inRange(hsv, cv::Scalar(0, 125, 143), cv::Scalar(179, 255, 255), mask1);
+    // cv::inRange(hsv, cv::Scalar(0, 125, 143), cv::Scalar(179, 255, 255), mask1);
+    // cv::inRange(hsv, cv::Scalar(144, 136, 109), cv::Scalar(179, 255, 255), mask2);
+    // cv::inRange(hsv, cv::Scalar(0, 114, 138), cv::Scalar(93, 255, 255), mask3);
+    // cv::inRange(hsv, cv::Scalar(163, 46, 94), cv::Scalar(179, 255, 189), mask4);
+    // 低红
+    cv::inRange(hsv, cv::Scalar(0, 125, 143), cv::Scalar(62, 255, 255), mask1);
     cv::inRange(hsv, cv::Scalar(144, 136, 109), cv::Scalar(179, 255, 255), mask2);
-    cv::inRange(hsv, cv::Scalar(0, 114, 138), cv::Scalar(93, 255, 255), mask3);
+    // 高红
+    cv::inRange(hsv, cv::Scalar(0, 114, 138), cv::Scalar(62, 255, 255), mask3);
     cv::inRange(hsv, cv::Scalar(163, 46, 94), cv::Scalar(179, 255, 189), mask4);
     red_mask = mask1 | mask2 | mask3 | mask4;
     // 无红色像素直接返回
@@ -84,27 +90,18 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         int16_t right_bound = col_max;
         if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 1)
         {
-            left_bound = (verge.left[gray_r].column * 2) + 4;
-            right_bound = (verge.right[gray_r].column * 2) - 4;
+            left_bound = (verge.left[gray_r].column * 2) + 5;
+            right_bound = (verge.right[gray_r].column * 2) - 5;
         }
         else if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 0)
         {
-            left_bound = (verge.left[gray_r].column * 2) + 4;
-            right_bound = (RIGHT_BOUNDARY_COLUMN * 2) - 4;
+            left_bound = (verge.left[gray_r].column * 2) + 5;
+            right_bound = (verge.right[verge.right_last_point.row + 5].column * 2) - 5; // verge.right[verge.right_last_point.row + 5].column RIGHT_BOUNDARY_COLUMN
         }
         else if(verge.left[gray_r].flag == 0 && verge.right[gray_r].flag == 1)
         {
-            left_bound = (LEFT_BOUNDARY_COLUMN * 2) + 4;
-            right_bound = (verge.right[gray_r].column * 2) - 4;
-        }
-        else
-        {
-            if(gray_r < center.middle_end_row)
-            {
-                break;
-            }
-            left_bound = (LEFT_BOUNDARY_COLUMN * 2) + 4;
-            right_bound = (RIGHT_BOUNDARY_COLUMN * 2) - 4;
+            left_bound = (verge.left[verge.left_last_point.row + 5].column * 2) + 5; // verge.left[verge.left_last_point.row + 5].column LEFT_BOUNDARY_COLUMN
+            right_bound = (verge.right[gray_r].column * 2) - 5;
         }
         // 与矩形框取交集
         left_bound = std::max(left_bound, col_min);
@@ -146,28 +143,29 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         if(m.m00 == 0) continue;
         double cx = m.m10 / m.m00 + col_min;  // 绝对 x
         cv::Rect current_rect = cv::boundingRect(contours[i]);
-        // 过滤宽高比不符的候选区域
-        if(current_rect.height >= current_rect.width) continue;
+        // // 过滤宽高比不符的候选区域
+        // if(current_rect.height >= current_rect.width) continue;
         double absolute_y = current_rect.y + row_min + current_rect.height / 2;
-        bool box_center = ((cx - col_min) >= (col_max - col_min) * CENTER_TOLERANCE) 
-                       && ((cx - col_min) <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
+        bool box_center = ((cx - col_min) >= (col_max - col_min) * CENTER_TOLERANCE) && ((cx - col_min) <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
         bool box_enough = red_block_area > MIN_AREA && red_block_area < MAX_AREA;
         if(box_center && box_enough)
         {
             find_block = true;
+            if(red_block_area > max_area)
+            {
+                max_area = red_block_area;
+                // printf("\033[1;33m[DEBUG]\033[0m New best block found: area = %.2f\n", max_area);
+                best_rect = current_rect;
+            }
             if(model_coord_flag == 0)
             {
                 model_coord_flag = 1;
                 model_control.block_x = (uint8_t)(cx/2); // y 轴坐标
                 model_control.block_y = (uint8_t)(absolute_y/2); // x 轴坐标
+                model_control.middle_end_row = center.middle_end_row + 5;
                 model_control.middle_end_column = center.middle[center.middle_end_row + 5].column - START_MIDDLE_COLUMN;
                 printf("[SUCCESS] Red Block Found!\r\n");
-                printf("\033[1;33m[DEBUG]\033[0m red block: (row = %d, column = %d)   end column = %d\n", model_control.block_y, model_control.block_x, model_control.middle_end_column);
-            }
-            if(red_block_area > max_area)
-            {
-                max_area = red_block_area;
-                best_rect = current_rect;
+                printf("\033[1;33m[DEBUG]\033[0m red block: (row = %d, column = %d)   end point = (row = %d, column = %d) \n", model_control.block_y, model_control.block_x, model_control.middle_end_row, model_control.middle_end_column);
             }
         }
     }
@@ -185,6 +183,76 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         model_coord_flag = 0; // 未找到有效色块，重置坐标标志
     }
     return find_block;
+}
+
+/**
+ * @brief 检测绿色块
+ * 
+ * @param min_row 最小行索引
+ * @param max_row 最大行索引
+ * @param min_col 最小列索引
+ * @param max_col 最大列索引
+ * @return float 绿色色块面积
+ */
+float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
+{
+    // 基础安全检查
+    if(rgb_image == NULL)
+    {
+        return 0.0f;
+    }
+    // 边界处理
+    int16_t row_min = std::min(min_row, max_row);
+    int16_t row_max = std::max(min_row, max_row);
+    int16_t col_min = std::min(min_col, max_col);
+    int16_t col_max = std::max(min_col, max_col);
+    row_min = std::max(static_cast<int16_t>(0), row_min);
+    row_max = std::min(static_cast<int16_t>(UVC_HEIGHT), row_max);
+    col_min = std::max(static_cast<int16_t>(0), col_min);
+    col_max = std::min(static_cast<int16_t>(UVC_WIDTH), col_max);
+    // 检查是否有效
+    if(row_max <= row_min || col_max <= col_min)
+    {
+        return 0.0f;
+    }
+    // 提取矩形框ROI
+    int16_t roi_w = col_max - col_min;
+    int16_t roi_h = row_max - row_min;
+    cv::Mat roi_rgb565(roi_h, roi_w, CV_8UC2);
+    for(int16_t r = 0; r < roi_h; r++)
+    {
+        memcpy(roi_rgb565.ptr(r), rgb_image + (row_min + r) * UVC_WIDTH + col_min, roi_w * 2);
+    }
+    // 颜色空间转换
+    static cv::Mat roi_bgr, hsv;
+    cv::cvtColor(roi_rgb565, roi_bgr, cv::COLOR_BGR5652BGR);
+    cv::cvtColor(roi_bgr, hsv, cv::COLOR_BGR2HSV);
+    // 绿色HSV阈值过滤
+    // H: 35-77, S: 43-255, V: 46-255
+    static cv::Mat green_mask;
+    cv::inRange(hsv, cv::Scalar(35, 43, 46), cv::Scalar(77, 255, 255), green_mask);
+    // 形态学操作
+    static cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
+    cv::morphologyEx(green_mask, green_mask, cv::MORPH_OPEN, kernel, cv::Point(-1, -1), 1);
+    cv::morphologyEx(green_mask, green_mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1);
+    // 查找轮廓,找出面积最大的绿色块
+    static std::vector<std::vector<cv::Point>> contours;
+    contours.clear();
+    cv::findContours(green_mask, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+    float max_area = 0.0f; // 记录当前帧找到的最大面积
+    for(size_t i = 0; i < contours.size(); ++i)
+    {
+        float area = cv::contourArea(contours[i]);
+        if(area < MIN_AREA) 
+        {
+            continue; // 过滤掉太小的噪点
+        }
+        if(area > max_area)
+        {
+            max_area = area;
+        }
+    }
+    return max_area;
 }
 
 uint8_t model_index_categorize(void)
@@ -253,6 +321,7 @@ void detect_model(void)
     if(i >= 2)
     {
         model_type = 2;
+        printf("model type: %d\n", model_type);
     }
     if(i >= 4) // 假设0.03s识别完模型
     {
@@ -261,31 +330,50 @@ void detect_model(void)
     }
     #else
     static uint8_t i = 0;
-    model_output[i] = Active_classifier.getPredictionIndex();
+    float confidence = Active_classifier.getPredictionConfidence();
+    if(confidence >= CONFIDENCE_THRESHOLD)
+    {
+        model_output[i] = Active_classifier.getPredictionIndex();
+    }
+    else
+    {
+        model_output[i] = -1; // 低于阈值，丢弃本次预测
+    }
     i = (i + 1) % 5;
-    if(model_output[0] == model_output[1] && model_output[0] != -1 && model_finish_flag == false)
+    // 5帧窗口多数投票：统计各类别出现次数
+    int count[NCNN_OUTPUT_CLASS_NUM] = {0};
+    int valid_frames = 0;
+    for(int j = 0; j < 5; j++)
+    {
+        if(model_output[j] >= 0)
+        {
+            count[model_output[j]]++;
+            valid_frames++;
+        }
+    }
+    int best_class = -1, best_cnt = 0;
+    for(int j = 0; j < NCNN_OUTPUT_CLASS_NUM; j++)
+    {
+        if(count[j] > best_cnt)
+        {
+            best_cnt = count[j];
+            best_class = j;
+        }
+    }
+    // 强力共识(≥3票) 或 窗口满5帧且有≥2票 → 输出结果
+    if(!model_finish_flag && (best_cnt >= 3 || (valid_frames >= 5 && best_cnt >= 2)))
     {
         model_type = model_index_categorize();
         model_finish_flag = true;
-        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
+        printf("model output: %s (%.2f) | votes: %d/%d | model type: %d\n",
+               Active_classifier.getPredictionLabel(), confidence, best_cnt, valid_frames, model_type);
     }
-    else if (model_output[1] == model_output[2] && model_output[1] != -1 && model_finish_flag == false)
+    else if(!model_finish_flag && valid_frames >= 5 && best_cnt < 2) // 5帧满但无2票一致
     {
-        model_type = model_index_categorize();
+        model_type = 3; // 识别失败默认载具
         model_finish_flag = true;
-        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
-    }
-    else if (model_output[2] == model_output[3] && model_output[2] != -1 && model_finish_flag == false)
-    {
-        model_type = model_index_categorize();
-        model_finish_flag = true;
-        printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
-    }
-    else if (i > 3 && model_finish_flag == false)
-    {
-        model_type = 3; // 识别失败时默认为载具(直行)，避免卡在低速状态
-        model_finish_flag = true;
-        printf("model output failed; model type: %d (default Vehicle)\n", model_type);
+        printf("model output failed (best=%d cnt=%d/%d); model type: %d (default Vehicle)\n",
+               best_class, best_cnt, valid_frames, model_type);
     }
     if(model_finish_flag == true)
     {
@@ -470,7 +558,7 @@ bool get_model_roi(const cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect)
             if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
             {
                 x0 = x0 - extra_w;
-                w = size + extra_w / 2;
+                w = size + extra_w / 3;
             }
             else if(fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
             {
@@ -482,7 +570,7 @@ bool get_model_roi(const cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect)
             if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
             {
                 x0 = x0 + extra_w / 2;
-                w = size - extra_w / 4;
+                w = size + extra_w / 3;
             }
             else if(fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
             {

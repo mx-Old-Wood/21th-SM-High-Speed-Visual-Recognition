@@ -630,25 +630,41 @@ void calculate_far_differ(uint8_t far_angle_line)
     else if(last_model_type == 1) // 左转弯
     {
         float prevent_differ = 0.0f;
+        float speed_differ = (set_speed - 80) * 0.1f; // 根据速度调整基础偏差
+        speed_differ = limit_value(speed_differ, MAX_DIFFER_BIAS * 0.3f, -MAX_DIFFER_BIAS * 0.3f);
         if(model_control.turn_flag == true)
         {
-            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.25f;
-            if(modle_differ > 0) // 模型在右侧
+            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.3f;
+            modle_differ = limit_value(modle_differ, MAX_DIFFER_BIAS * 0.5f, -MAX_DIFFER_BIAS * 0.5f);
+            if(model_control.middle_end_row >= 45 && modle_differ < -30) // 模型在左侧
             {
-                prevent_differ = MAX_DIFFER_BIAS + modle_differ;
+                prevent_differ = (MAX_DIFFER_BIAS + speed_differ) + modle_differ;
             }
-            else if(modle_differ < 0) // 模型在左侧
+            else if(model_control.middle_end_row >= 45 && modle_differ > 30) // 模型在右侧
             {
-                prevent_differ = MAX_DIFFER_BIAS - modle_differ;
+                prevent_differ = (MAX_DIFFER_BIAS + speed_differ) - modle_differ;
             }
             else
             {
-                prevent_differ = MAX_DIFFER_BIAS;
+                prevent_differ = (MAX_DIFFER_BIAS + speed_differ * 1.2);
             }
         }
         else if(model_control.return_flag == true)
         {
-            prevent_differ = -MAX_DIFFER_BIAS;
+            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.5f;
+            modle_differ = limit_value(modle_differ, MAX_DIFFER_BIAS, -MAX_DIFFER_BIAS);
+            if(model_control.middle_end_row >= 45 && modle_differ < -30) // 模型在左侧
+            {
+                prevent_differ = -(MAX_DIFFER_BIAS + speed_differ) - modle_differ;
+            }
+            else if(model_control.middle_end_row >= 45 && modle_differ > 30) // 模型在右侧
+            {
+                prevent_differ = -(MAX_DIFFER_BIAS + speed_differ) - modle_differ;
+            }
+            else
+            {
+                prevent_differ = -(MAX_DIFFER_BIAS + speed_differ * 1.2);
+            }
         }
         angle_line.differ_far = 0.9f * prevent_differ + 0.1f * angle_line.last_differ_far;
         angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
@@ -657,25 +673,41 @@ void calculate_far_differ(uint8_t far_angle_line)
     else if(last_model_type == 2) // 右转弯
     {
         float prevent_differ = 0.0f;
+        float speed_differ = (set_speed - 80) * 0.1f; // 根据速度调整基础偏差
+        speed_differ = limit_value(speed_differ, MAX_DIFFER_BIAS * 0.3f, -MAX_DIFFER_BIAS * 0.3f);
         if(model_control.turn_flag == true)
         {
-            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.25f;
-            if(modle_differ > 0) // 模型在右侧
+            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.3f;
+            modle_differ = limit_value(modle_differ, MAX_DIFFER_BIAS * 0.5f, -MAX_DIFFER_BIAS * 0.5f);
+            if(model_control.middle_end_row >= 45 && modle_differ > 30) // 模型在右侧
             {
-                prevent_differ = -MAX_DIFFER_BIAS - modle_differ;
+                prevent_differ = -(MAX_DIFFER_BIAS + speed_differ) - modle_differ;
             }
-            else if(modle_differ < 0) // 模型在左侧
+            else if(model_control.middle_end_row >= 45 && modle_differ < -30) // 模型在左侧
             {
-                prevent_differ = -MAX_DIFFER_BIAS + modle_differ;
+                prevent_differ = -(MAX_DIFFER_BIAS + speed_differ) - modle_differ;
             }
             else
             {
-                prevent_differ = -MAX_DIFFER_BIAS;
+                prevent_differ = -(MAX_DIFFER_BIAS + speed_differ * 1.2);
             }
         }
         else if(model_control.return_flag == true)
         {
-            prevent_differ = MAX_DIFFER_BIAS;
+            float modle_differ = (model_control.block_x - START_MIDDLE_COLUMN) * 0.5f;
+            modle_differ = limit_value(modle_differ, MAX_DIFFER_BIAS, -MAX_DIFFER_BIAS);
+            if(model_control.middle_end_row >= 45 && modle_differ > 30) // 模型在右侧
+            {
+                prevent_differ = (MAX_DIFFER_BIAS + speed_differ) - modle_differ;
+            }
+            else if(model_control.middle_end_row >= 45 && modle_differ < -30) // 模型在左侧
+            {
+                prevent_differ = (MAX_DIFFER_BIAS + speed_differ) + modle_differ;
+            }
+            else
+            {
+                prevent_differ = (MAX_DIFFER_BIAS + speed_differ * 1.2);
+            }
         }
         angle_line.differ_far = 0.9f * prevent_differ + 0.1f * angle_line.last_differ_far;
         angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);

@@ -4,14 +4,17 @@
 #include "zf_common_headfile.hpp"
 
 /****************************** model ******************************/
-#define  MIN_AREA                   (50.0)      // 最小色块面积 70cm 50.0
-#define  MAX_AREA                   (925.0)     // 最大色块面积 15cm 625.0
-#define  DEAL_MODEL_AREA            (225.0)     // 模型识别最小面积阈值 45cm 225.0
-#define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 30cm 600.0
-#define  CENTER_TOLERANCE           (0.2)       // 中心色块位置容差 10% 0.1
+#define  USE_GREEN_DETECT           (1)         // 是否使用绿色检测进行发车
+#define  MIN_START_AERA             (2000.0)    // 最小发车面积阈值 2000.0 ( < 4000 )
+#define  MIN_AREA                   (90.0)      // 最小色块面积 55cm 90.0
+#define  MAX_AREA                   (840.0)     // 最大色块面积 15cm 840.0
+#define  DEAL_MODEL_AREA            (170.0)     // 模型识别最小面积阈值 40cm 170.0
+// #define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 20cm 600.0
+#define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
 #define  ROI_MIN_AREA               (32 * 32)   // ROI最小面积（像素），过小可能是噪声
-#define  DEVIATION_THRESHOLD_LOW    (10.0f)    // 偏差阈值(低等级)
-#define  DEVIATION_THRESHOLD_HIGH   (25.0f)    // 偏差阈值(高等级)
+#define  DEVIATION_THRESHOLD_LOW    (10.0f)     // 偏差阈值(低等级)
+#define  DEVIATION_THRESHOLD_HIGH   (25.0f)     // 偏差阈值(高等级)
+#define  CONFIDENCE_THRESHOLD       (0.3f)      // 置信度阈值，低于此值的预测直接丢弃（0~1）
 enum image_categories
 {
     Supplies = 0,   // 物资
@@ -20,33 +23,34 @@ enum image_categories
 };
 enum image_subcategory
 {
-    Firearms = 0,                  //武器
-    Explosive = 1,                 //武器
-    First_Aid_Kit = 2,             //物资
-    Telescope = 3,                 //物资
-    Armoured = 4,                  //载具
-    Ambulance = 5,                 //载具
+    Firearms = 0,                  // 武器
+    Explosive = 1,                 // 爆炸物
+    First_Aid_Kit = 2,             // 急救包
+    Telescope = 3,                 // 望远镜
+    Armoured = 4,                  // 装甲车
+    Ambulance = 5,                 // 救护车
 };
 /****************************** filter ******************************/
-#define  MAJORITY_FILTER_SIZE  (3) // 多数投票滤波窗口大小
+#define  MAJORITY_FILTER_SIZE       (5) // 多数投票滤波窗口大小
 /****************************** tensorflow ******************************/
-#define  TFLITE_INPUT_WIDTH        32 // tensorflow模型输入图像宽度（根据实际模型调整）
-#define  TFLITE_INPUT_HEIGHT       32 // tensorflow模型输入图像高度（根据实际模型调整）
-#define  TFLITE_INPUT_CHANNEL      3 // tensorflow模型输入图像通道数（RGB=3）
-#define  TFLITE_OUTPUT_CLASS_NUM   3 // tensorflow模型输出类别数（根据实际任务调整）
-#define  TFLITE_INPUT_SIZE         (TFLITE_INPUT_WIDTH * TFLITE_INPUT_HEIGHT * TFLITE_INPUT_CHANNEL) // 输入总元素数
-#define  TFLITE_OP_RESOLVER_MAX_NUM 20 // 算子解析器最大支持算子数
+#define  TFLITE_INPUT_WIDTH         (32) // tensorflow模型输入图像宽度（根据实际模型调整）
+#define  TFLITE_INPUT_HEIGHT        (32) // tensorflow模型输入图像高度（根据实际模型调整）
+#define  TFLITE_INPUT_CHANNEL       (3) // tensorflow模型输入图像通道数（RGB=3）
+#define  TFLITE_OUTPUT_CLASS_NUM    (3) // tensorflow模型输出类别数（根据实际任务调整）
+#define  TFLITE_INPUT_SIZE          (TFLITE_INPUT_WIDTH * TFLITE_INPUT_HEIGHT * TFLITE_INPUT_CHANNEL) // 输入总元素数
+#define  TFLITE_OP_RESOLVER_MAX_NUM (20) // 算子解析器最大支持算子数
 #define  TENSOR_ARENA_SIZE          (128 * 1024) // 张量空间大小（单位：字节，根据模型大小调整）
 /****************************** NCNN ******************************/
-#define  NCNN_INPUT_WIDTH          32 // NCNN模型输入图像宽度（根据实际模型调整）
-#define  NCNN_INPUT_HEIGHT         32 // NCNN模型输入图像高度（根据实际模型调整）
-#define  NCNN_OUTPUT_CLASS_NUM     6  // NCNN模型输出类别数（根据实际任务调整）
-#define  NCNN_NUM_THREADS          1  // NCNN推理线程数
-#define  NCNN_DEFAULT_PARAM_PATH   "tiny_classifier_fp32.ncnn.param" // 默认模型参数文件路径
-#define  NCNN_DEFAULT_BIN_PATH     "tiny_classifier_fp32.ncnn.bin"   // 默认模型权重文件路径
+#define  NCNN_INPUT_WIDTH           (40) // NCNN模型输入图像宽度（根据实际模型调整）
+#define  NCNN_INPUT_HEIGHT          (40) // NCNN模型输入图像高度（根据实际模型调整）
+#define  NCNN_OUTPUT_CLASS_NUM      (6) // NCNN模型输出类别数（根据实际任务调整）
+#define  NCNN_NUM_THREADS           (1) // NCNN推理线程数
+#define  NCNN_DEFAULT_PARAM_PATH    "tiny_classifier_fp32.ncnn.param" // 默认模型参数文件路径
+#define  NCNN_DEFAULT_BIN_PATH      "tiny_classifier_fp32.ncnn.bin"   // 默认模型权重文件路径
 /****************************** debug ******************************/
-#define  LOG_PRINT_FREQUENCY        1 // 每N帧打印一次推理结果（降低刷屏频率）
-#define  ENABLE_FIRST_FRAME_DEBUG   true // 打印第一帧的完整预处理日志（调试用）
+#define  LOG_PRINT_FREQUENCY        (1) // 每N帧打印一次推理结果（降低刷屏频率）
+#define  ENABLE_FIRST_FRAME_DEBUG   (true) // 打印第一帧的完整预处理日志（调试用）
+#define  MODEL_TESTING              (0)  // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块 
 
 // model
 extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3
@@ -67,6 +71,7 @@ struct MajorityVoteFilter // 多数投票滤波器结构体
     int16_t head;           // 循环队列的头部索引（下一个覆盖的位置）
     int16_t filled;         // 窗口已填充的数量（小于window_size时表示未满）
 };
+
 /****************************** tensorflow ******************************/
 class TFLiteCameraClassifier // 模型处理类
 {
@@ -109,6 +114,7 @@ private:
     void parseOutput(); // 模型输出解析函数：从模型输出到预测结果的转换
     MajorityVoteFilter* majority_filter_; // 多数投票滤波器指针
 };
+
 /****************************** NCNN ******************************/
 class NCNNCameraClassifier // NCNN模型处理类
 {
@@ -157,8 +163,10 @@ private:
     float max_confidence_; // 模型输出的最大置信度值
     ncnn::Mat ncnn_input_; // NCNN输入矩阵（from_pixels + normalize后的结果）
 };
+
 /****************************** model ******************************/
 bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 搜索红色色块
+float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 搜索绿色色块
 void detect_model(void); // 搜索模型
 bool extract_model_roi(const cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect); // 从全帧BGR图像中根据色块坐标计算并裁剪ROI
 void majority_vote_free(MajorityVoteFilter *filter); // 释放多数投票滤波器内存

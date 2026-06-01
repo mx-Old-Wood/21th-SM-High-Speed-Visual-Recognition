@@ -3,18 +3,26 @@
 
 #include "zf_common_headfile.hpp"
 
-/****************************** system acc time max ******************************/
+/****************************** motor control ******************************/
 #define  SYSTEM_ACC_TIME_MAX        (150)
+#define  OVERLOAD_PWM_THRESHOLD     (3000)  // 过载PWM阈值
+#define  OVERLOAD_SPEED_THRESHOLD   (50)    // 过载速度阈值
 /****************************** filter ******************************/
 #define  FILTER_SIZE                (4)     // 滤波窗口大小
 /****************************** PID ******************************/
-#define  ERROR_INTEGRAL             (40)
+#define  ERROR_INTEGRAL             (40)    
 /****************************** model speed ******************************/
-#define  MODEL_SPEED                (0.6f)  // 红色色块减速速度系数
-/****************************** speed decision ******************************/
+#define  DETECT_DECREASE_SPEED      (0.5f)  // 红色色块减速速度系数
+#define  TURN_SPEED                 (0.9f)  // 转弯速度系数
+#define  TURN_DIFF_BOOST            (1.2f)  // 转弯差速放大系数
+#define  RETURN_OVERSHOOT_GUARD     (1.2f)  // 回正超调保护系数，超过目标角度的N倍强制退出
+/****************************** BLDC control ******************************/
 #define  USE_BLDC                   (0)     // 是否使用BLDC控制
+#define  BLDC_MIN_PWM               (500)   // BLDC最小PWM
+#define  BLDC_MAX_PWM               (1000)  // BLDC最大PWM
+#define  BLDC_START_WAIT_TIME       (1000)  // BLDC起动等待时间(ms)
 /****************************** speed decision ******************************/
-#define  USE_SPEED_DECISION         (0)
+#define  USE_SPEED_DECISION         (0)     // 是否使用速度决策
 #define  SPEED_DEAD_ZONE            (8.0)   // 直道误差死区
 #define  STRAIGHT_SPEED             (1.4)   // 直道最大速度
 #define  RAMP_DECREASE_SPEED        (0.8)   // 坡道最大速度 0.8 * set_speed
@@ -58,6 +66,7 @@ struct model_control_speed // 模型控制速度结构体
 {
     uint8_t block_x;
     uint8_t block_y;
+    uint8_t middle_end_row;
     int8_t middle_end_column;
     bool turn_flag;
     bool return_flag;
@@ -100,6 +109,13 @@ struct low_pass_filter // 低通滤波结构体
     float last_prev;   // 上一次输出值
 };
 extern low_pass_filter gyro_yaw_filter;
+// BLDC control
+struct BLDC_control_struct // BLDC控制结构体
+{
+    bool start_lock;
+    uint16_t bldc_constant_pwm;
+};
+extern BLDC_control_struct BLDC_control;
 // speed decision
 struct speed_decision_struct // 速度决策结构体
 {
