@@ -558,7 +558,7 @@ bool get_model_roi(const cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect)
             if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
             {
                 x0 = x0 - extra_w;
-                w = size + extra_w / 2;
+                w = size + extra_w / 3;
             }
             else if(fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
             {
@@ -570,7 +570,7 @@ bool get_model_roi(const cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect)
             if(fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
             {
                 x0 = x0 + extra_w / 2;
-                w = size - extra_w / 4;
+                w = size + extra_w / 3;
             }
             else if(fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
             {

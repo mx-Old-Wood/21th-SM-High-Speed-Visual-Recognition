@@ -2186,7 +2186,8 @@ void judge_element(void)
      *   斑马线->十字路口->坡道->避障->环岛->直道
      *   已有元素判断时不进行其余元素判断，降低元素判断之间的干扰
      ************************************************************/
-    if(integral_limit_flag == 1)
+    // 模型转向/回正期间跳过元素判断，防止十字路口等误判干扰方向控制
+    if(integral_limit_flag == 1 && model_control.turn_flag == false && model_control.return_flag == false)
     {
         if(judge_crossroad.cross_flag == false && judge_crossroad.cross_left_flag == false && judge_crossroad.cross_right_flag == false
             && judge_ramp.flag == false

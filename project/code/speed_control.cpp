@@ -13,7 +13,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
+int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
 int16_t constant_speed = 0;
 struct departure_struct departure =
 {
@@ -223,6 +223,7 @@ void speed_calculate_dir(void)
             float left_pulse = set_speed * TURN_SPEED;
             float right_pulse = set_speed * TURN_SPEED;
             uint8_t model_location_differ = abs(model_control.block_x - START_MIDDLE_COLUMN);
+            printf("\033[1;33m[DEBUG]\033[0m model_location_differ: %d\n", model_location_differ);
             if(last_model_type == 1) // 左转
             {
                 float turn_angle = 0.0f;
@@ -241,7 +242,7 @@ void speed_calculate_dir(void)
                     turn_angle = 34.0f + model_location_differ * 1.0f;
                     turn_angle = limit_value(turn_angle, 72.0f, 34.0f);
                 }
-                // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
+                printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
                 // 退出转向
                 if(fabs(gyro_element.model_turn_angle) > turn_angle)
                 {
@@ -268,7 +269,7 @@ void speed_calculate_dir(void)
                     turn_angle = 34.0f + model_location_differ * 1.0f;
                     turn_angle = limit_value(turn_angle, 72.0f, 34.0f);
                 }
-                // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
+                printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
                 // 退出转向
                 if(fabs(gyro_element.model_turn_angle) > turn_angle)
                 {
@@ -306,13 +307,14 @@ void speed_calculate_dir(void)
             float left_pulse = set_speed * TURN_SPEED;
             float right_pulse = set_speed * TURN_SPEED;
             uint8_t model_location_differ = abs(model_control.block_x - START_MIDDLE_COLUMN);
+            printf("\033[1;33m[DEBUG]\033[0m model_location_differ: %d\n", model_location_differ);
             if(last_model_type == 1) // 左转
             {
                 float return_angle = 0.0f;
                 if(model_control.middle_end_column < -20) // 左弯 左转回正
                 {
-                    return_angle = 18.0f - model_location_differ * 1.0f;
-                    return_angle = limit_value(return_angle, 22.0f, 10.0f);
+                    return_angle = 10.0f + model_location_differ * 0.75f;
+                    return_angle = limit_value(return_angle, 32.0f, 10.0f);
                 }
                 else if(model_control.middle_end_column > 20) // 右弯 左转回正
                 {
@@ -324,9 +326,18 @@ void speed_calculate_dir(void)
                     return_angle = 40.0f + model_location_differ * 1.0f;
                     return_angle = limit_value(return_angle, 80.0f, 40.0f);
                 }
-                // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
-                // 退出转向
-                if(fabs(gyro_element.model_return_angle) > return_angle)
+                printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
+                // 超调保护：回正角度超过 2 倍目标，强制退出
+                if(fabs(gyro_element.model_return_angle) > return_angle * RETURN_OVERSHOOT_GUARD)
+                {
+                    printf("[WARN] return overshoot! angle=%.1f > %.1f, force exit\n",
+                           fabs(gyro_element.model_return_angle), return_angle * RETURN_OVERSHOOT_GUARD);
+                    model_control.return_flag = false;
+                    gyro_element.model_return_angle = 0.0f;
+                    last_model_type = 0;
+                }
+                // 正常退出转向
+                else if(fabs(gyro_element.model_return_angle) > return_angle)
                 {
                     model_control.return_flag = false;
                     gyro_element.model_return_angle = 0.0f;
@@ -343,17 +354,26 @@ void speed_calculate_dir(void)
                 }
                 else if(model_control.middle_end_column > 20) // 右弯 右转回正
                 {
-                    return_angle = 18.0f - model_location_differ * 1.0f;
-                    return_angle = limit_value(return_angle, 22.0f, 10.0f);
+                    return_angle = 10.0f + model_location_differ * 0.75f;
+                    return_angle = limit_value(return_angle, 32.0f, 10.0f);
                 }
                 else
                 {
                     return_angle = 40.0f + model_location_differ * 1.0f;
                     return_angle = limit_value(return_angle, 80.0f, 40.0f);
                 }
-                // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
-                // 退出转向
-                if(fabs(gyro_element.model_return_angle) > return_angle)
+                printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
+                // 超调保护：回正角度超过 2 倍目标，强制退出
+                if(fabs(gyro_element.model_return_angle) > return_angle * RETURN_OVERSHOOT_GUARD)
+                {
+                    printf("[WARN] return overshoot! angle=%.1f > %.1f, force exit\n",
+                           fabs(gyro_element.model_return_angle), return_angle * RETURN_OVERSHOOT_GUARD);
+                    model_control.return_flag = false;
+                    gyro_element.model_return_angle = 0.0f;
+                    last_model_type = 0;
+                }
+                // 正常退出转向
+                else if(fabs(gyro_element.model_return_angle) > return_angle)
                 {
                     model_control.return_flag = false;
                     gyro_element.model_return_angle = 0.0f;

@@ -15,13 +15,14 @@
 #define  DETECT_DECREASE_SPEED      (0.5f)  // 红色色块减速速度系数
 #define  TURN_SPEED                 (0.9f)  // 转弯速度系数
 #define  TURN_DIFF_BOOST            (1.2f)  // 转弯差速放大系数
+#define  RETURN_OVERSHOOT_GUARD     (1.2f)  // 回正超调保护系数，超过目标角度的N倍强制退出
 /****************************** BLDC control ******************************/
 #define  USE_BLDC                   (0)     // 是否使用BLDC控制
 #define  BLDC_MIN_PWM               (500)   // BLDC最小PWM
 #define  BLDC_MAX_PWM               (1000)  // BLDC最大PWM
 #define  BLDC_START_WAIT_TIME       (1000)  // BLDC起动等待时间(ms)
 /****************************** speed decision ******************************/
-#define  USE_SPEED_DECISION         (0)
+#define  USE_SPEED_DECISION         (0)     // 是否使用速度决策
 #define  SPEED_DEAD_ZONE            (8.0)   // 直道误差死区
 #define  STRAIGHT_SPEED             (1.4)   // 直道最大速度
 #define  RAMP_DECREASE_SPEED        (0.8)   // 坡道最大速度 0.8 * set_speed
