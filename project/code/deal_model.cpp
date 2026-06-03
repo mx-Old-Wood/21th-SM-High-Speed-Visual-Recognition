@@ -972,6 +972,8 @@ bool NCNNCameraClassifier::init()
     // 设置NCNN选项
     net_.opt.use_vulkan_compute = false;
     net_.opt.num_threads = NCNN_NUM_THREADS;
+    net_.opt.lightmode = true;            // 减少 workspace 内存分配
+    net_.opt.use_packing_layout = false;  // 64x64 输入太小，packing 收益为负
 
     // 加载模型参数
     if (net_.load_param(param_path_.c_str()) != 0)
@@ -1044,7 +1046,15 @@ bool NCNNCameraClassifier::captureFrame()
  */
 bool NCNNCameraClassifier::preprocessImage()
 {
-    cv::resize(roi_img_, resized_img_, cv::Size(input_width_, input_height_));
+    // 保持宽高比缩放 + 居中补零（对齐训练端 KeepAspectResizePad）
+    int max_side = std::max(roi_img_.cols, roi_img_.rows);
+    float scale = (float)input_width_ / max_side;
+    int new_w = (int)std::round(roi_img_.cols * scale);
+    int new_h = (int)std::round(roi_img_.rows * scale);
+    cv::Mat tmp;
+    cv::resize(roi_img_, tmp, cv::Size(new_w, new_h), 0, 0, cv::INTER_LINEAR);
+    resized_img_ = cv::Mat(input_height_, input_width_, CV_8UC3, cv::Scalar(0, 0, 0));
+    tmp.copyTo(resized_img_(cv::Rect((input_width_ - new_w) / 2, (input_height_ - new_h) / 2, new_w, new_h)));
     cv::cvtColor(resized_img_, rgb_img_, cv::COLOR_BGR2RGB);
 
     // 转换为NCNN格式并归一化
@@ -1065,7 +1075,8 @@ bool NCNNCameraClassifier::preprocessImage()
         printf("ROI 矩形:x=%d, y=%d, w=%d, h=%d\n", roi_rect_.x, roi_rect_.y, roi_rect_.width, roi_rect_.height);
         printf("ROI 图像尺寸：%d x %d\n", roi_img_.cols, roi_img_.rows);
         printf("ROI 图像数据类型：%s\n", roi_img_.type() == CV_8UC3 ? "CV_8UC3 (8位BGR)" : "未知类型");
-        printf("缩放后尺寸：%d x %d\n", resized_img_.cols, resized_img_.rows);
+        printf("缩放后尺寸：%d x %d (keep-aspect, scale=%.3f)\n",
+               resized_img_.cols, resized_img_.rows, scale);
         printf("NCNN输入尺寸：%d x %d x %d\n", ncnn_input_.w, ncnn_input_.h, ncnn_input_.c);
         printf("归一化参数: mean=[%.2f, %.2f, %.2f] norm=[%.6f, %.6f, %.6f]\n",
                mean_vals_[0], mean_vals_[1], mean_vals_[2],

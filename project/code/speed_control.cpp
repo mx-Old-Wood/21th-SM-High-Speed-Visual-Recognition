@@ -13,7 +13,7 @@ zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
+int16_t set_speed = 100; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
 int16_t constant_speed = 0;
 struct departure_struct departure =
 {
@@ -239,8 +239,8 @@ void speed_calculate_dir(void)
                 }
                 else
                 {
-                    turn_angle = 34.0f + model_location_differ * 1.0f;
-                    turn_angle = limit_value(turn_angle, 72.0f, 34.0f);
+                    turn_angle = 40.0f + model_location_differ * 1.0f;
+                    turn_angle = limit_value(turn_angle, 72.0f, 40.0f);
                 }
                 printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
                 // 退出转向
@@ -266,8 +266,8 @@ void speed_calculate_dir(void)
                 }
                 else
                 {
-                    turn_angle = 34.0f + model_location_differ * 1.0f;
-                    turn_angle = limit_value(turn_angle, 72.0f, 34.0f);
+                    turn_angle = 40.0f + model_location_differ * 1.0f;
+                    turn_angle = limit_value(turn_angle, 72.0f, 40.0f);
                 }
                 printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
                 // 退出转向
@@ -323,8 +323,8 @@ void speed_calculate_dir(void)
                 }
                 else
                 {
-                    return_angle = 40.0f + model_location_differ * 1.0f;
-                    return_angle = limit_value(return_angle, 80.0f, 40.0f);
+                    return_angle = 36.0f + model_location_differ * 1.0f;
+                    return_angle = limit_value(return_angle, 80.0f, 36.0f);
                 }
                 printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
                 // 超调保护：回正角度超过 2 倍目标，强制退出
@@ -359,8 +359,8 @@ void speed_calculate_dir(void)
                 }
                 else
                 {
-                    return_angle = 40.0f + model_location_differ * 1.0f;
-                    return_angle = limit_value(return_angle, 80.0f, 40.0f);
+                    return_angle = 36.0f + model_location_differ * 1.0f;
+                    return_angle = limit_value(return_angle, 80.0f, 36.0f);
                 }
                 printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
                 // 超调保护：回正角度超过 2 倍目标，强制退出

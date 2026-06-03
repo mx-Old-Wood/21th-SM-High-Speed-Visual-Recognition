@@ -41,8 +41,8 @@ enum image_subcategory
 #define  TFLITE_OP_RESOLVER_MAX_NUM (20) // 算子解析器最大支持算子数
 #define  TENSOR_ARENA_SIZE          (128 * 1024) // 张量空间大小（单位：字节，根据模型大小调整）
 /****************************** NCNN ******************************/
-#define  NCNN_INPUT_WIDTH           (40) // NCNN模型输入图像宽度（根据实际模型调整）
-#define  NCNN_INPUT_HEIGHT          (40) // NCNN模型输入图像高度（根据实际模型调整）
+#define  NCNN_INPUT_WIDTH           (64) // NCNN模型输入图像宽度（根据实际模型调整）
+#define  NCNN_INPUT_HEIGHT          (64) // NCNN模型输入图像高度（根据实际模型调整）
 #define  NCNN_OUTPUT_CLASS_NUM      (6) // NCNN模型输出类别数（根据实际任务调整）
 #define  NCNN_NUM_THREADS           (1) // NCNN推理线程数
 #define  NCNN_DEFAULT_PARAM_PATH    "tiny_classifier_fp32.ncnn.param" // 默认模型参数文件路径
