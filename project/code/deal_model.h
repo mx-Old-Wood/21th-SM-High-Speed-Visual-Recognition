@@ -9,27 +9,11 @@
 #define  MIN_AREA                   (90.0)      // 最小色块面积 55cm 90.0
 #define  MAX_AREA                   (840.0)     // 最大色块面积 15cm 840.0
 #define  DEAL_MODEL_AREA            (170.0)     // 模型识别最小面积阈值 40cm 170.0
-// #define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 20cm 600.0
 #define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
 #define  ROI_MIN_AREA               (32 * 32)   // ROI最小面积（像素），过小可能是噪声
-#define  DEVIATION_THRESHOLD_LOW    (10.0f)     // 偏差阈值(低等级)
-#define  DEVIATION_THRESHOLD_HIGH   (25.0f)     // 偏差阈值(高等级)
+#define  MODEL_INOUT_SIZE           (48)        // 模型输入图像尺寸（假设输入为正方形）
+#define  USE_PERSPECTIVE_CORRECT    (1)         // 1: 透视矫正ROI  0: 轴对齐裁剪（保持原始透视）
 #define  CONFIDENCE_THRESHOLD       (0.3f)      // 置信度阈值，低于此值的预测直接丢弃（0~1）
-enum image_categories
-{
-    Supplies = 0,   // 物资
-    Vehicle = 1,    // 载具
-    Weapon = 2,     // 武器
-};
-enum image_subcategory
-{
-    Firearms = 0,                  // 武器
-    Explosive = 1,                 // 爆炸物
-    First_Aid_Kit = 2,             // 急救包
-    Telescope = 3,                 // 望远镜
-    Armoured = 4,                  // 装甲车
-    Ambulance = 5,                 // 救护车
-};
 /****************************** filter ******************************/
 #define  MAJORITY_FILTER_SIZE       (5) // 多数投票滤波窗口大小
 /****************************** tensorflow ******************************/
@@ -52,16 +36,34 @@ enum image_subcategory
 #define  ENABLE_FIRST_FRAME_DEBUG   (true) // 打印第一帧的完整预处理日志（调试用）
 #define  MODEL_TESTING              (0)  // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块 
 
-// model
-extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3
-extern uint8_t last_model_type; // 上一次模型类型
-extern const char* class_labels[]; // 模型类别标签数组（根据实际模型调整）
-extern uint8_t model_x; // 模型中心x坐标
-extern uint8_t model_y; // 模型中心y坐标
-extern uint8_t model_coord_flag; // 模型坐标标志位
-extern float red_block_area; // 红色色块面积
-extern float model_area; // 模型面积
-extern int16_t bottom_left_x, bottom_left_y, red_block_w, red_block_h;
+enum image_categories
+{
+    Supplies = 0,   // 物资
+    Vehicle = 1,    // 载具
+    Weapon = 2,     // 武器
+};
+
+enum image_subcategory
+{
+    Firearms = 0,                  // 武器
+    Explosive = 1,                 // 爆炸物
+    First_Aid_Kit = 2,             // 急救包
+    Telescope = 3,                 // 望远镜
+    Armoured = 4,                  // 装甲车
+    Ambulance = 5,                 // 救护车
+};
+
+struct FindBlockResult // 寻找红色色块结果结构体
+{
+    bool found;                     // 是否找到红色色块
+    float area;                     // 色块面积
+    float angle;                    // 色块旋转角度
+    cv::Rect bounding_box;          // 色块边界框（左上角坐标和宽高）
+    cv::RotatedRect rotated_box;    // 旋转矩形边界框（中心坐标、尺寸和旋转角度）
+    cv::Point2f quad[4];            // 有序四边形（左上、右上、右下、左下）
+    bool quad_valid;                // 四边形是否有效
+};
+
 struct MajorityVoteFilter // 多数投票滤波器结构体
 {
     int16_t window_size;    // 滑动窗口大小
@@ -71,6 +73,16 @@ struct MajorityVoteFilter // 多数投票滤波器结构体
     int16_t head;           // 循环队列的头部索引（下一个覆盖的位置）
     int16_t filled;         // 窗口已填充的数量（小于window_size时表示未满）
 };
+
+// model
+extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3
+extern uint8_t last_model_type; // 上一次模型类型
+extern const char* class_labels[]; // 模型类别标签数组（根据实际模型调整）
+extern uint8_t model_coord_flag; // 模型坐标标志位
+extern float red_block_area; // 红色色块面积
+extern float model_area; // 模型面积
+extern int16_t bottom_left_x, bottom_left_y, red_block_w, red_block_h;
+extern FindBlockResult Red;
 
 /****************************** tensorflow ******************************/
 class TFLiteCameraClassifier // 模型处理类
@@ -168,7 +180,8 @@ private:
 bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 搜索红色色块
 float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 搜索绿色色块
 void detect_model(void); // 搜索模型
-bool extract_model_roi(const cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect); // 从全帧BGR图像中根据色块坐标计算并裁剪ROI
+bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
+                   bool draw_result = false);  // 红块四边形 → 透视矫正 → 分类输入
 void majority_vote_free(MajorityVoteFilter *filter); // 释放多数投票滤波器内存
 
 #endif

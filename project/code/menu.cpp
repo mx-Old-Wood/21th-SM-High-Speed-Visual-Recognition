@@ -307,7 +307,7 @@ void UI_menu_display(void)
                 else if(strcmp(menu_action_name, "Model Detect") == 0 && rgb_img != NULL && gray_img != NULL)
                 {
                     bool roi_valid = false;
-                    // 保存关键状态，避免影响主循环的模型识别逻辑
+                    bool roi_debug_valid = false;
                     bool saved_detect = stop.detect_RGB_red;
                     int16_t saved_blx = bottom_left_x, saved_bly = bottom_left_y;
                     int16_t saved_brw = red_block_w, saved_brh = red_block_h;
@@ -316,63 +316,111 @@ void UI_menu_display(void)
                     uint8_t saved_block_x = model_control.block_x;
                     uint8_t saved_block_y = model_control.block_y;
                     bool saved_return_flag = model_control.return_flag;
-                    // 处理灰度图像：二值化 + 边界搜索 + 中线提取
+                    static cv::Mat debug_roi_img;
+                    static cv::Rect debug_roi_rect;
+                    cv::Mat rgb565_menu(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, (void*)rgb_img);
+                    static cv::Mat bgr_menu;
+                    static cv::Mat frame_rgb565;
+                    static cv::Mat roi_preview;
+                    static cv::Mat roi_preview_rgb565;
+                    cv::cvtColor(rgb565_menu, bgr_menu, cv::COLOR_BGR5652BGR);
+
                     memcpy(image_buffer[0], gray_img, COL * ROW * sizeof(uint8_t));
                     cv::Mat menu_binary(ROW, COL, CV_8UC1, image_buffer[0]);
                     float OTSU_threshold = cv::threshold(menu_binary, menu_binary, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
                     cv::threshold(menu_binary, menu_binary, OTSU_threshold - adaption_threshold, 255, cv::THRESH_BINARY);
-                    gray_image = gray_img; // 更新灰度图像指针
-                    rgb_image = rgb_img; // 更新彩色图像指针
+                    gray_image = gray_img;
+                    rgb_image = rgb_img;
                     search_image_edge();
                     obtain_middle_line();
-                    // 检测红色色块并计算模型ROI区域
+
                     model_control.return_flag = false;
-                    if(detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN))
+                    bool detected = detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+                    if(detected)
                     {
-                        if(model_area > DEAL_MODEL_AREA && Active_classifier.captureFrame())
-                        {
-                            Active_classifier.runInference();
-                            roi_valid = true;
-                        }
+                        roi_debug_valid = get_model_roi(bgr_menu, debug_roi_img, debug_roi_rect, true);
                     }
-                    // 恢复关键状态
+                    if(detected && model_area > DEAL_MODEL_AREA && Active_classifier.captureFrame())
+                    {
+                        Active_classifier.runInference();
+                        roi_valid = true;
+                    }
+
+                    cv::cvtColor(bgr_menu, frame_rgb565, cv::COLOR_BGR2BGR565);
+                    ips200.show_rgb565_image(0, 0, (const uint16 *)frame_rgb565.data,
+                                             UVC_WIDTH, UVC_HEIGHT,
+                                             SCREEN_WIDTH, 176, 0);
+
+                    fill_rect(0, 176, SCREEN_WIDTH, SCREEN_HEIGHT - 176, RGB565_BLACK);
+                    ips200.show_string(0, 178, "Perspective ROI Debug");
+
+                    if(roi_debug_valid && !debug_roi_img.empty())
+                    {
+                        const int preview_size = 64;
+                        const int preview_x = SCREEN_WIDTH - preview_size - 8;
+                        const int preview_y = 232;
+                        cv::resize(debug_roi_img, roi_preview, cv::Size(preview_size, preview_size), 0, 0, cv::INTER_NEAREST);
+                        cv::cvtColor(roi_preview, roi_preview_rgb565, cv::COLOR_BGR2BGR565);
+                        ips200.show_rgb565_image(preview_x, preview_y, (const uint16 *)roi_preview_rgb565.data,
+                                                 preview_size, preview_size,
+                                                 preview_size, preview_size, 0);
+                        ips200.draw_line(preview_x - 1, preview_y - 1, preview_x + preview_size, preview_y - 1, RGB565_GREEN);
+                        ips200.draw_line(preview_x - 1, preview_y + preview_size, preview_x + preview_size, preview_y + preview_size, RGB565_GREEN);
+                        ips200.draw_line(preview_x - 1, preview_y - 1, preview_x - 1, preview_y + preview_size, RGB565_GREEN);
+                        ips200.draw_line(preview_x + preview_size, preview_y - 1, preview_x + preview_size, preview_y + preview_size, RGB565_GREEN);
+                        // ips200.show_string(preview_x, 196, "ROI 40x40");
+                    }
+                    else
+                    {
+                        ips200.show_string(156, 178, "ROI invalid");
+                    }
+
+                    ips200.show_string(0, 196, detected ? "red: yes" : "red: no");
+                    ips200.show_string(76, 196, roi_debug_valid ? "warp: ok" : "warp: fail");
+                    ips200.show_string(0, 214, "area:");
+                    ips200.show_float(46, 214, Red.area, 5, 1);
+                    ips200.show_string(90, 214, "ang:");
+                    ips200.show_float(126, 214, Red.angle, 4, 1);
+                    ips200.show_string(0, 232, "ctr:");
+                    ips200.show_int(36, 232, (int)Red.rotated_box.center.x, 3);
+                    ips200.show_string(68, 232, ",");
+                    ips200.show_int(78, 232, (int)Red.rotated_box.center.y, 3);
+                    ips200.show_string(0, 250, "size:");
+                    ips200.show_int(46, 250, (int)Red.rotated_box.size.width, 3);
+                    ips200.show_string(78, 250, ",");
+                    ips200.show_int(88, 250, (int)Red.rotated_box.size.height, 3);
+                    ips200.show_string(0, 268, "rect:");
+                    ips200.show_int(46, 268, debug_roi_rect.x, 3);
+                    ips200.show_string(78, 268, ",");
+                    ips200.show_int(88, 268, debug_roi_rect.y, 3);
+                    ips200.show_string(0, 286, "wh:");
+                    ips200.show_int(28, 286, debug_roi_rect.width, 3);
+                    ips200.show_string(60, 286, ",");
+                    ips200.show_int(70, 286, debug_roi_rect.height, 3);
+
+                    if(roi_valid && Active_classifier.hasRoiRect())
+                    {
+                        ips200.show_string(0, 304, "cls:");
+                        ips200.show_string(40, 304, Active_classifier.getPredictionLabel());
+                        ips200.show_string(122, 304, "cf:");
+                        ips200.show_float(152, 304, Active_classifier.getPredictionConfidence(), 1, 2);
+                        Active_classifier.resetMajorityFilter();
+                    }
+                    else
+                    {
+                        ips200.show_string(0, 304, "cls: ---");
+                    }
+
                     stop.detect_RGB_red = saved_detect;
-                    bottom_left_x = saved_blx; bottom_left_y = saved_bly;
-                    red_block_w = saved_brw; red_block_h = saved_brh;
+                    bottom_left_x = saved_blx;
+                    bottom_left_y = saved_bly;
+                    red_block_w = saved_brw;
+                    red_block_h = saved_brh;
                     model_area = saved_area;
                     model_coord_flag = saved_coord_flag;
                     model_control.block_x = saved_block_x;
                     model_control.block_y = saved_block_y;
                     model_control.return_flag = saved_return_flag;
-                    // 显示彩色图像并叠加ROI矩形框
-                    ips200.displayimage_rgb565(rgb_img, UVC_WIDTH, UVC_HEIGHT);
-                    if(roi_valid == true && Active_classifier.hasRoiRect())
-                    {
-                        cv::Rect r = Active_classifier.getRoiRect();
-                        int x0 = r.x, y0 = r.y, x1 = r.x + r.width - 1, y1 = r.y + r.height - 1;
-                        ips200.draw_line(x0, y0, x1, y0, RGB565_RED);
-                        ips200.draw_line(x0, y1, x1, y1, RGB565_RED);
-                        ips200.draw_line(x0, y0, x0, y1, RGB565_RED);
-                        ips200.draw_line(x1, y0, x1, y1, RGB565_RED);
-                        // 在ROI框上方绘制标签
-                        char label_text[32];
-                        snprintf(label_text, sizeof(label_text), "%s %.2f", Active_classifier.getPredictionLabel(), Active_classifier.getPredictionConfidence());
-                        int16_t label_w = calculate_string_width(label_text);
-                        int16_t label_x = x0;
-                        int16_t label_y = y0 - SCREEN_FONT_SIZE;
-                        if(label_y < 0) label_y = y0;
-                        // 若标签超出屏幕右边界，则反方向以ROI框右边为基准向左扩展
-                        if((label_x + label_w + 4) > SCREEN_WIDTH) label_x = (x1 - label_w - 4);
-                        if(label_x < 0) label_x = 0;
-                        fill_rect(label_x, label_y, label_w + 4, SCREEN_FONT_SIZE, RGB565_RED);
-                        ips200.set_pen_color(RGB565_WHITE);
-                        ips200.set_background_color(RGB565_RED);
-                        ips200.show_string(label_x + 2, label_y, label_text);
-                        ips200.set_pen_color(DEFAULT_PENCOLOR);
-                        ips200.set_background_color(DEFAULT_BGCOLOR);
-                        // 清除菜单模式下产生的多数投票历史，避免污染主循环推理
-                        Active_classifier.resetMajorityFilter();
-                    }
                 }
             }
             uint8_t key = key_scan();
