@@ -8,7 +8,7 @@
 #define  MIN_START_AERA             (2000.0)    // 最小发车面积阈值 2000.0 ( < 4000 )
 #define  MIN_AREA                   (90.0)      // 最小色块面积 55cm 90.0
 #define  MAX_AREA                   (840.0)     // 最大色块面积 15cm 840.0
-#define  DEAL_MODEL_AREA            (170.0)     // 模型识别最小面积阈值 40cm 170.0
+#define  DEAL_MODEL_AREA            (170.0)     // 模型识别最小面积阈值（轮廓面积）
 #define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
 #define  ROI_MIN_AREA               (32 * 32)   // ROI最小面积（像素），过小可能是噪声
 #define  MODEL_INOUT_SIZE           (48)        // 模型输入图像尺寸（假设输入为正方形）
@@ -35,6 +35,7 @@
 #define  LOG_PRINT_FREQUENCY        (1) // 每N帧打印一次推理结果（降低刷屏频率）
 #define  ENABLE_FIRST_FRAME_DEBUG   (true) // 打印第一帧的完整预处理日志（调试用）
 #define  MODEL_TESTING              (0)  // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块 
+#define  RED_DEBUG_STAGE_COUNT      (13)
 
 enum image_categories
 {
@@ -62,6 +63,9 @@ struct FindBlockResult // 寻找红色色块结果结构体
     cv::RotatedRect rotated_box;    // 旋转矩形边界框（中心坐标、尺寸和旋转角度）
     cv::Point2f quad[4];            // 有序四边形（左上、右上、右下、左下）
     bool quad_valid;                // 四边形是否有效
+    cv::Point2f panel_quad[4];      // 红条上方的牌面候选四边形（左上、右上、右下、左下）
+    bool panel_valid;               // 上方面板候选是否可靠
+    float panel_score;              // 上方面板候选得分，供ROI融合时决定信任度
 };
 
 struct MajorityVoteFilter // 多数投票滤波器结构体
@@ -80,9 +84,27 @@ extern uint8_t last_model_type; // 上一次模型类型
 extern const char* class_labels[]; // 模型类别标签数组（根据实际模型调整）
 extern uint8_t model_coord_flag; // 模型坐标标志位
 extern float red_block_area; // 红色色块面积
-extern float model_area; // 模型面积
 extern int16_t bottom_left_x, bottom_left_y, red_block_w, red_block_h;
 extern FindBlockResult Red;
+extern cv::Mat red_mask_debug; // 当前帧红色二值mask（检测ROI局部坐标）
+extern cv::Rect red_mask_debug_roi; // red_mask_debug 对应的原图ROI区域
+extern cv::Mat red_debug_stage_images[RED_DEBUG_STAGE_COUNT];
+extern cv::Rect red_debug_stage_rois[RED_DEBUG_STAGE_COUNT];
+extern const char* red_debug_stage_names[RED_DEBUG_STAGE_COUNT];
+extern cv::RotatedRect red_debug_coarse_rr;
+extern cv::Point2f red_debug_coarse_quad[4];
+extern bool red_debug_coarse_valid;
+extern cv::Point2f red_debug_projected_quad[4];
+extern bool red_debug_projected_valid;
+extern cv::Point2f red_debug_local_bbox_quad[4];
+extern bool red_debug_local_bbox_valid;
+extern cv::Point2f red_debug_fallback_quad[4];
+extern bool red_debug_fallback_valid;
+extern cv::Point2f red_debug_chosen_quad[4];
+extern bool red_debug_chosen_valid;
+extern cv::RotatedRect red_debug_refined_rr;
+extern cv::Point2f red_debug_refined_quad[4];
+extern bool red_debug_refined_valid;
 
 /****************************** tensorflow ******************************/
 class TFLiteCameraClassifier // 模型处理类
@@ -111,7 +133,7 @@ private:
     cv::Mat resized_img_; // 模型输入尺寸的图像（BGR格式）
     cv::Mat float_img_; // 模型输入格式的图像（浮点数格式，归一化）
     cv::Mat roi_img_; // 模型输入的ROI图像（根据需要裁剪）
-    cv::Rect roi_rect_; // ROI矩形定义（相对于原始图像坐标系）
+    cv::Rect roi_rect_; // 实际分类ROI在原始图像中的投影外接矩形
     int16_t frame_count_; // 已处理帧数（用于日志控制）
     bool first_frame_logged_; // 是否已打印第一帧的预处理日志（调试用）
     long long last_inference_time_us_; // 上次推理耗时（微秒，用于性能监控）
@@ -167,7 +189,7 @@ private:
     cv::Mat resized_img_; // 模型输入尺寸的图像
     cv::Mat rgb_img_; // BGR转RGB后的图像
     cv::Mat roi_img_; // 模型输入的ROI图像（从src_img_裁剪）
-    cv::Rect roi_rect_; // ROI矩形定义（相对于原始图像坐标系）
+    cv::Rect roi_rect_; // 实际分类ROI在原始图像中的投影外接矩形
     int16_t frame_count_; // 已处理帧数
     bool first_frame_logged_; // 是否已打印第一帧的预处理日志（调试用）
     long long last_inference_time_us_; // 上次推理耗时（微秒）

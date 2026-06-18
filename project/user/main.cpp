@@ -109,7 +109,7 @@ int main(int, char**)
                     // 模型识别
                     if(stop.detect_RGB_red == true)
                     {
-                        if(model_area > DEAL_MODEL_AREA && Active_classifier.captureFrame())
+                        if(red_block_area > DEAL_MODEL_AREA && Active_classifier.captureFrame())
                         {
                             Active_classifier.runInference();
                             detect_model();
