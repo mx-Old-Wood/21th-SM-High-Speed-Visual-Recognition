@@ -78,6 +78,23 @@ struct MajorityVoteFilter // 多数投票滤波器结构体
     int16_t filled;         // 窗口已填充的数量（小于window_size时表示未满）
 };
 
+enum RedRoiStrategyMode
+{
+    RedRoiStrategyAuto = 0,          // 自动模式：按默认方案+滞回切换
+    RedRoiStrategyLockMain = 1,      // 手动锁定主方案
+    RedRoiStrategyLockFallback = 2,  // 手动锁定备用方案
+    RedRoiStrategyLockSafeguard = 3, // 手动锁定兜底方案
+};
+
+enum RedRoiStrategyId
+{
+    RedRoiStrategyNone = 0,
+    RedRoiStrategyMain = 1,
+    RedRoiStrategyFallback = 2,
+    RedRoiStrategySafeguard = 3,
+    RedRoiStrategyCoarse = 4,
+};
+
 // model
 extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3
 extern uint8_t last_model_type; // 上一次模型类型
@@ -105,6 +122,12 @@ extern bool red_debug_chosen_valid;
 extern cv::RotatedRect red_debug_refined_rr;
 extern cv::Point2f red_debug_refined_quad[4];
 extern bool red_debug_refined_valid;
+extern const char* red_debug_strategy_name;
+extern uint8_t red_roi_strategy_mode;              // 当前切换模式：自动/手动锁定
+extern uint8_t red_roi_default_strategy;           // 自动模式默认优先策略
+extern uint8_t red_roi_switch_fail_frames;         // 连续失败多少帧后允许切换到其他方案
+extern uint8_t red_roi_switch_recover_frames;      // 连续恢复多少帧后允许切回默认方案
+extern float red_roi_switch_conf_margin;           // 方案置信度领先阈值，避免轻微抖动触发切换
 
 /****************************** tensorflow ******************************/
 class TFLiteCameraClassifier // 模型处理类

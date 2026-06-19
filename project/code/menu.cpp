@@ -606,6 +606,7 @@ void UI_menu_display(void)
                     ips200.show_string(0, 286, "step:");
                     ips200.show_string(44, 286, red_debug_stage_names[red_block_debug_stage_index]);
                     ips200.show_string(118, 286, "U/D");
+                    ips200.show_string(150, 286, red_debug_strategy_name);
                     ips200.show_string(0, 214, "area:");
                     ips200.show_float(46, 214, Red.area, 5, 1);
                     ips200.show_string(90, 214, "ang:");

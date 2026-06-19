@@ -27,6 +27,12 @@ bool red_debug_chosen_valid = false;
 cv::RotatedRect red_debug_refined_rr;
 cv::Point2f red_debug_refined_quad[4];
 bool red_debug_refined_valid = false;
+const char* red_debug_strategy_name = "None";
+uint8_t red_roi_strategy_mode = RedRoiStrategyAuto;
+uint8_t red_roi_default_strategy = RedRoiStrategyMain;
+uint8_t red_roi_switch_fail_frames = 1;
+uint8_t red_roi_switch_recover_frames = 1;
+float red_roi_switch_conf_margin = 0.08f;
 const char* red_debug_stage_names[RED_DEBUG_STAGE_COUNT] =
 {
     "ROI",
@@ -49,6 +55,72 @@ namespace
 {
 constexpr float kCoarseHullLongScale = 1.27f;
 constexpr float kCoarseHullShortScale = 1.24f;
+constexpr int kPatchWidth = 96;
+constexpr int kPatchHeight = 48;
+uint8_t g_red_roi_active_strategy = RedRoiStrategyNone;
+uint8_t g_red_roi_pending_strategy = RedRoiStrategyNone;
+uint8_t g_red_roi_pending_frames = 0;
+cv::RotatedRect g_red_roi_locked_rr;
+cv::Point2f g_red_roi_locked_quad[4];
+float g_red_roi_locked_confidence = 0.0f;
+bool g_red_roi_locked_valid = false;
+
+const char* red_roi_strategy_to_name(uint8_t strategy)
+{
+    switch (strategy)
+    {
+    case RedRoiStrategyMain: return "Main";
+    case RedRoiStrategyFallback: return "Fallback";
+    case RedRoiStrategySafeguard: return "Safeguard";
+    case RedRoiStrategyCoarse: return "Coarse";
+    default: return "None";
+    }
+}
+
+bool intersect_fit_lines(const cv::Vec4f& lhs, const cv::Vec4f& rhs, cv::Point2f& out)
+{
+    cv::Point2f p(lhs[2], lhs[3]);
+    cv::Point2f q(rhs[2], rhs[3]);
+    cv::Point2f r(lhs[0], lhs[1]);
+    cv::Point2f s(rhs[0], rhs[1]);
+    float det = r.x * s.y - r.y * s.x;
+    if (std::fabs(det) < 1e-5f) return false;
+    cv::Point2f qp = q - p;
+    float t = (qp.x * s.y - qp.y * s.x) / det;
+    out = p + r * t;
+    return true;
+}
+
+float point_line_distance(const cv::Point2f& pt, const cv::Vec4f& line)
+{
+    cv::Point2f anchor(line[2], line[3]);
+    cv::Point2f dir(line[0], line[1]);
+    float norm = cv::norm(dir);
+    if (norm < 1e-5f) return 1e6f;
+    cv::Point2f diff = pt - anchor;
+    return std::fabs(diff.x * dir.y - diff.y * dir.x) / norm;
+}
+
+float mean_line_distance(const std::vector<cv::Point2f>& pts, const cv::Vec4f& line)
+{
+    if (pts.empty()) return 1e6f;
+    float sum = 0.0f;
+    for (const auto& pt : pts) sum += point_line_distance(pt, line);
+    return sum / static_cast<float>(pts.size());
+}
+
+float angle_between_lines_deg(const cv::Vec4f& lhs, const cv::Vec4f& rhs)
+{
+    cv::Point2f a(lhs[0], lhs[1]);
+    cv::Point2f b(rhs[0], rhs[1]);
+    float an = cv::norm(a);
+    float bn = cv::norm(b);
+    if (an < 1e-5f || bn < 1e-5f) return 180.0f;
+    float cosine = std::clamp((a.dot(b)) / (an * bn), -1.0f, 1.0f);
+    float angle = std::acos(cosine) * 57.29578f;
+    if (angle > 90.0f) angle = 180.0f - angle;
+    return angle;
+}
 
 // 将旋转矩形统一整理为左上、右上、右下、左下，供后续透视 ROI 直接使用。
 void order_rotated_rect_quad(const cv::RotatedRect& rr, cv::Point2f ordered[4])
@@ -77,6 +149,53 @@ void order_rotated_rect_quad(const cv::RotatedRect& rr, cv::Point2f ordered[4])
     int bi0 = bot_edge, bi1 = (bot_edge + 1) % 4;
     ordered[3] = (rr_pts[bi0].x <= rr_pts[bi1].x) ? rr_pts[bi0] : rr_pts[bi1];
     ordered[2] = (rr_pts[bi0].x <= rr_pts[bi1].x) ? rr_pts[bi1] : rr_pts[bi0];
+}
+
+bool order_general_quad_points(const std::vector<cv::Point2f>& pts_in,
+                               const cv::RotatedRect& ref_rr,
+                               cv::Point2f ordered[4])
+{
+    if (pts_in.size() != 4) return false;
+    cv::Point2f ref_quad[4];
+    order_rotated_rect_quad(ref_rr, ref_quad);
+
+    std::array<int, 4> perm = {0, 1, 2, 3};
+    std::array<int, 4> best_perm = perm;
+    float best_cost = FLT_MAX;
+    do
+    {
+        float cost = 0.0f;
+        for (int i = 0; i < 4; ++i)
+        {
+            cv::Point2f d = pts_in[perm[i]] - ref_quad[i];
+            cost += d.dot(d);
+        }
+        if (cost < best_cost)
+        {
+            best_cost = cost;
+            best_perm = perm;
+        }
+    } while (std::next_permutation(perm.begin(), perm.end()));
+
+    for (int i = 0; i < 4; ++i) ordered[i] = pts_in[best_perm[i]];
+    if (cv::norm(ordered[0] - ordered[1]) < 1.0f ||
+        cv::norm(ordered[1] - ordered[2]) < 1.0f ||
+        cv::norm(ordered[2] - ordered[3]) < 1.0f ||
+        cv::norm(ordered[3] - ordered[0]) < 1.0f)
+    {
+        return false;
+    }
+    std::vector<cv::Point2f> ordered_pts(ordered, ordered + 4);
+    if (std::fabs(static_cast<float>(cv::contourArea(ordered_pts))) < 4.0f) return false;
+
+    cv::Point2f upper_mid = (ordered[0] + ordered[1]) * 0.5f;
+    cv::Point2f lower_mid = (ordered[3] + ordered[2]) * 0.5f;
+    cv::Point2f ref_upper_mid = (ref_quad[0] + ref_quad[1]) * 0.5f;
+    cv::Point2f ref_lower_mid = (ref_quad[3] + ref_quad[2]) * 0.5f;
+    cv::Point2f curr_up = upper_mid - lower_mid;
+    cv::Point2f ref_up = ref_upper_mid - ref_lower_mid;
+    if (cv::norm(curr_up) < 1.0f || cv::norm(ref_up) < 1.0f) return false;
+    return curr_up.dot(ref_up) > 0.0f;
 }
 
 cv::RotatedRect inflate_rotated_rect_axes(const cv::RotatedRect& rr, float long_scale, float short_scale)
@@ -143,6 +262,13 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         red_debug_coarse_rr = cv::RotatedRect();
         red_debug_refined_rr = cv::RotatedRect();
         red_debug_coarse_valid = false;
+        red_debug_strategy_name = "None";
+        g_red_roi_active_strategy = RedRoiStrategyNone;
+        g_red_roi_pending_strategy = RedRoiStrategyNone;
+        g_red_roi_pending_frames = 0;
+        g_red_roi_locked_rr = cv::RotatedRect();
+        g_red_roi_locked_confidence = 0.0f;
+        g_red_roi_locked_valid = false;
         red_debug_refined_valid = false;
         red_debug_projected_valid = false;
         red_debug_local_bbox_valid = false;
@@ -156,6 +282,7 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             red_debug_fallback_quad[i] = cv::Point2f();
             red_debug_chosen_quad[i] = cv::Point2f();
             red_debug_refined_quad[i] = cv::Point2f();
+            g_red_roi_locked_quad[i] = cv::Point2f();
         }
     };
 
@@ -659,416 +786,12 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                        !(blank_penalty > 0.5f));
         return panel_score;
     };
-    // 下边缘外法向背景判别：
-    // 真正红条的下边外侧更像低红、低饱和的赛道背景；
-    // 若候选其实是急救包本体，其下边外侧更容易马上再次碰到红色块。
-    auto compute_normal_profile_score =
-        [&](const cv::Point2f quad[4]) -> float
-    {
-        if (roi_bgr.empty()) return 0.0f;
-        cv::Point2f upper_left = quad[0], upper_right = quad[1];
-        cv::Point2f lower_right = quad[2], lower_left = quad[3];
-        cv::Point2f upper_mid = (upper_left + upper_right) * 0.5f;
-        cv::Point2f lower_mid = (lower_left + lower_right) * 0.5f;
-        cv::Point2f up_dir = upper_mid - lower_mid;
-        float red_h = cv::norm(up_dir);
-        if (red_h < 1.0f) return 0.0f;
-        up_dir /= red_h;
-
-        cv::Point2f side_dir = lower_right - lower_left;
-        float red_w = cv::norm(side_dir);
-        if (red_w < 1.0f) return 0.0f;
-        side_dir /= red_w;
-        cv::Point2f out_dir = -up_dir;  // 从下边向赛道外侧延申
-        float outer_len = std::clamp(red_h * 0.95f, 6.0f, 26.0f);
-        float inner_len = std::clamp(red_h * 0.28f, 2.0f, 7.0f);
-        float start_gap = std::clamp(red_h * 0.10f, 1.0f, 3.0f);
-        float side_pad = std::clamp(red_w * 0.08f, 1.0f, 5.0f);
-        cv::Point2f strip_src[4] = {
-            lower_left  + out_dir * start_gap - side_dir * side_pad,
-            lower_right + out_dir * start_gap + side_dir * side_pad,
-            lower_right + out_dir * (start_gap + outer_len) + side_dir * side_pad,
-            lower_left  + out_dir * (start_gap + outer_len) - side_dir * side_pad
-        };
-
-        float min_x = std::min({strip_src[0].x, strip_src[1].x, strip_src[2].x, strip_src[3].x});
-        float max_x = std::max({strip_src[0].x, strip_src[1].x, strip_src[2].x, strip_src[3].x});
-        float min_y = std::min({strip_src[0].y, strip_src[1].y, strip_src[2].y, strip_src[3].y});
-        float max_y = std::max({strip_src[0].y, strip_src[1].y, strip_src[2].y, strip_src[3].y});
-        int crop_x = std::max(0, static_cast<int>(std::floor(min_x)) - 1);
-        int crop_y = std::max(0, static_cast<int>(std::floor(min_y)) - 1);
-        int crop_w = std::min(roi_bgr.cols - crop_x, static_cast<int>(std::ceil(max_x - min_x)) + 3);
-        int crop_h = std::min(roi_bgr.rows - crop_y, static_cast<int>(std::ceil(max_y - min_y)) + 3);
-        if (crop_w < 6 || crop_h < 8) return 0.0f;
-
-        cv::Mat crop_img = roi_bgr(cv::Rect(crop_x, crop_y, crop_w, crop_h));
-        cv::Point2f crop_src[4];
-        for (int i = 0; i < 4; i++)
-        {
-            crop_src[i].x = strip_src[i].x - crop_x;
-            crop_src[i].y = strip_src[i].y - crop_y;
-        }
-
-        int dst_w = std::clamp(static_cast<int>(std::lround(red_w + side_pad * 2.0f)), 12, 52);
-        int dst_h = std::clamp(static_cast<int>(std::lround(outer_len)), 10, 36);
-        cv::Point2f dst_pts[4] = {
-            cv::Point2f(0.0f, 0.0f),
-            cv::Point2f(static_cast<float>(dst_w - 1), 0.0f),
-            cv::Point2f(static_cast<float>(dst_w - 1), static_cast<float>(dst_h - 1)),
-            cv::Point2f(0.0f, static_cast<float>(dst_h - 1))
-        };
-
-        cv::Mat strip_img;
-        cv::Mat mat = cv::getPerspectiveTransform(crop_src, dst_pts);
-        cv::warpPerspective(crop_img, strip_img, mat, cv::Size(dst_w, dst_h),
-                            cv::INTER_LINEAR, cv::BORDER_CONSTANT, cv::Scalar(255, 255, 255));
-        if (strip_img.empty()) return 0.0f;
-
-        // 在候选下边内部再取一小条，作为“这里本来应是红条”的参考。
-        cv::Point2f inner_src[4] = {
-            lower_left  + up_dir * inner_len - side_dir * side_pad,
-            lower_right + up_dir * inner_len + side_dir * side_pad,
-            lower_right - side_dir * (-side_pad),
-            lower_left  - side_dir * side_pad
-        };
-        float inner_min_x = std::min({inner_src[0].x, inner_src[1].x, inner_src[2].x, inner_src[3].x});
-        float inner_max_x = std::max({inner_src[0].x, inner_src[1].x, inner_src[2].x, inner_src[3].x});
-        float inner_min_y = std::min({inner_src[0].y, inner_src[1].y, inner_src[2].y, inner_src[3].y});
-        float inner_max_y = std::max({inner_src[0].y, inner_src[1].y, inner_src[2].y, inner_src[3].y});
-        int in_crop_x = std::max(0, static_cast<int>(std::floor(inner_min_x)) - 1);
-        int in_crop_y = std::max(0, static_cast<int>(std::floor(inner_min_y)) - 1);
-        int in_crop_w = std::min(roi_bgr.cols - in_crop_x, static_cast<int>(std::ceil(inner_max_x - inner_min_x)) + 3);
-        int in_crop_h = std::min(roi_bgr.rows - in_crop_y, static_cast<int>(std::ceil(inner_max_y - inner_min_y)) + 3);
-        if (in_crop_w < 6 || in_crop_h < 4) return 0.0f;
-
-        cv::Mat inner_crop = roi_bgr(cv::Rect(in_crop_x, in_crop_y, in_crop_w, in_crop_h));
-        cv::Point2f inner_crop_src[4];
-        for (int i = 0; i < 4; i++)
-        {
-            inner_crop_src[i].x = inner_src[i].x - in_crop_x;
-            inner_crop_src[i].y = inner_src[i].y - in_crop_y;
-        }
-        int inner_h = std::clamp(static_cast<int>(std::lround(inner_len)), 4, 12);
-        cv::Mat inner_img;
-        cv::Mat inner_mat = cv::getPerspectiveTransform(inner_crop_src, dst_pts);
-        cv::warpPerspective(inner_crop, inner_img, inner_mat, cv::Size(dst_w, inner_h),
-                            cv::INTER_LINEAR, cv::BORDER_CONSTANT, cv::Scalar(255, 255, 255));
-        if (inner_img.empty()) return 0.0f;
-
-        cv::Mat strip_hsv, strip_gray, red_lo, red_hi, red_mask_strip;
-        cv::cvtColor(strip_img, strip_hsv, cv::COLOR_BGR2HSV);
-        cv::cvtColor(strip_img, strip_gray, cv::COLOR_BGR2GRAY);
-        cv::inRange(strip_hsv, cv::Scalar(0, 125, 143), cv::Scalar(62, 255, 255), red_lo);
-        cv::inRange(strip_hsv, cv::Scalar(144, 136, 109), cv::Scalar(179, 255, 255), red_hi);
-        red_mask_strip = red_lo | red_hi;
-
-        cv::Mat inner_hsv, inner_red_lo, inner_red_hi, inner_red_mask;
-        cv::cvtColor(inner_img, inner_hsv, cv::COLOR_BGR2HSV);
-        cv::inRange(inner_hsv, cv::Scalar(0, 125, 143), cv::Scalar(62, 255, 255), inner_red_lo);
-        cv::inRange(inner_hsv, cv::Scalar(144, 136, 109), cv::Scalar(179, 255, 255), inner_red_hi);
-        inner_red_mask = inner_red_lo | inner_red_hi;
-
-        float outer_area = static_cast<float>(dst_w * dst_h);
-        float inner_area = static_cast<float>(dst_w * inner_h);
-        if (outer_area <= 1.0f || inner_area <= 1.0f) return 0.0f;
-
-        float outer_red = static_cast<float>(cv::countNonZero(red_mask_strip)) / outer_area;
-        float inner_red = static_cast<float>(cv::countNonZero(inner_red_mask)) / inner_area;
-
-        std::vector<cv::Mat> hsv_ch;
-        cv::split(strip_hsv, hsv_ch);
-        cv::Scalar sat_mean, sat_std, gray_mean, gray_std;
-        cv::meanStdDev(hsv_ch[1], sat_mean, sat_std);
-        cv::meanStdDev(strip_gray, gray_mean, gray_std);
-        float outer_sat = static_cast<float>(sat_mean[0]) / 255.0f;
-        float outer_var = static_cast<float>(gray_std[0]) / 32.0f;
-        float outer_brightness = static_cast<float>(gray_mean[0]) / 255.0f;
-
-        int first_red_row = dst_h;
-        int red_run = 0;
-        int max_red_run = 0;
-        for (int y = 0; y < dst_h; y++)
-        {
-            int row_red = cv::countNonZero(red_mask_strip.row(y));
-            if (row_red > dst_w * 0.16f)
-            {
-                if (first_red_row == dst_h) first_red_row = y;
-                red_run++;
-                max_red_run = std::max(max_red_run, red_run);
-            }
-            else
-            {
-                red_run = 0;
-            }
-        }
-
-        float first_red_dist = (first_red_row == dst_h) ? 1.0f : static_cast<float>(first_red_row) / std::max(1, dst_h - 1);
-        float no_red_bonus = std::clamp((0.12f - outer_red) / 0.12f, 0.0f, 1.0f);
-        float low_sat_bonus = std::clamp((0.42f - outer_sat) / 0.30f, 0.0f, 1.0f);
-        float smooth_bg_bonus = std::clamp((0.55f - outer_var) / 0.35f, 0.0f, 1.0f);
-        float mid_bright_bonus = std::clamp((outer_brightness - 0.32f) / 0.40f, 0.0f, 1.0f);
-        float inner_red_bonus = std::clamp((inner_red - 0.28f) / 0.38f, 0.0f, 1.0f);
-        float outer_red_penalty = std::clamp((outer_red - 0.10f) / 0.22f, 0.0f, 1.0f);
-        float red_near_penalty = std::clamp((0.28f - first_red_dist) / 0.28f, 0.0f, 1.0f);
-        float red_run_penalty = std::clamp(static_cast<float>(max_red_run) / std::max(2.0f, dst_h * 0.45f), 0.0f, 1.0f);
-
-        return inner_red_bonus * 10.0f
-             + no_red_bonus * 18.0f
-             + low_sat_bonus * 10.0f
-             + smooth_bg_bonus * 8.0f
-             + mid_bright_bonus * 5.0f
-             - outer_red_penalty * 20.0f
-             - red_near_penalty * 14.0f
-             - red_run_penalty * 8.0f;
-    };
-    auto compute_temporal_consistency_score =
-        [&](const cv::Point2f quad[4], const cv::RotatedRect& rr) -> float
-    {
-        if (!smooth_valid) return 0.0f;
-        cv::Point2f curr_c = (quad[0] + quad[1] + quad[2] + quad[3]) * 0.25f;
-        cv::Point2f prev_c = (smooth_quad[0] + smooth_quad[1] + smooth_quad[2] + smooth_quad[3]) * 0.25f;
-        float center_dist = cv::norm(curr_c - prev_c);
-        float pos_score = 1.0f - center_dist / std::max(6.0f, rr.size.height * 0.9f + rr.size.width * 0.3f);
-        pos_score = std::clamp(pos_score, 0.0f, 1.0f);
-
-        float angle_diff = std::fabs(rr.angle - smooth_rr.angle);
-        while (angle_diff > 90.0f) angle_diff = std::fabs(angle_diff - 180.0f);
-        float angle_score = 1.0f - angle_diff / 35.0f;
-        angle_score = std::clamp(angle_score, 0.0f, 1.0f);
-
-        return pos_score * 10.0f + angle_score * 8.0f;
-    };
-    auto fit_quad_from_local_bbox =
-        [&](const cv::Mat& mask_img, const cv::Rect& mask_rect,
-            const std::vector<cv::Point2f>& contour_pts_global,
-            const cv::RotatedRect& ref_rr, cv::Point2f ordered[4],
-            cv::Point2f debug_projected_quad[4], bool& debug_projected_valid,
-            cv::Point2f debug_fallback_quad[4], bool& debug_fallback_valid) -> bool
-    {
-        debug_projected_valid = false;
-        debug_fallback_valid = false;
-        for (int i = 0; i < 4; i++)
-        {
-            debug_projected_quad[i] = cv::Point2f();
-            debug_fallback_quad[i] = cv::Point2f();
-        }
-        if (mask_img.empty() || mask_rect.width <= 0 || mask_rect.height <= 0) return false;
-        if (contour_pts_global.size() < 4) return false;
-
-        std::vector<cv::Point> contour_local_i;
-        contour_local_i.reserve(contour_pts_global.size());
-        for (const auto& pt : contour_pts_global)
-        {
-            contour_local_i.emplace_back((int)std::lround(pt.x - mask_rect.x),
-                                         (int)std::lround(pt.y - mask_rect.y));
-        }
-
-        cv::Rect local_box = cv::boundingRect(contour_local_i);
-        local_box.x = std::max(0, local_box.x - 3);
-        local_box.y = std::max(0, local_box.y - 3);
-        local_box.width = std::min(mask_img.cols - local_box.x, local_box.width + 6);
-        local_box.height = std::min(mask_img.rows - local_box.y, local_box.height + 6);
-        if (local_box.width < 4 || local_box.height < 4) return false;
-        cv::Mat local_crop = mask_img(local_box).clone();
-        std::vector<std::vector<cv::Point>> crop_contours;
-        cv::findContours(local_crop, crop_contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
-        if (crop_contours.empty()) return false;
-
-        int best_crop_idx = -1;
-        float best_crop_area = 0.0f;
-        for (size_t i = 0; i < crop_contours.size(); i++)
-        {
-            float area = static_cast<float>(cv::contourArea(crop_contours[i]));
-            if (area > best_crop_area)
-            {
-                best_crop_area = area;
-                best_crop_idx = static_cast<int>(i);
-            }
-        }
-        if (best_crop_idx < 0 || best_crop_area < 8.0f) return false;
-
-        std::vector<cv::Point2f> crop_pts_f;
-        crop_pts_f.reserve(crop_contours[best_crop_idx].size());
-        for (const auto& pt : crop_contours[best_crop_idx])
-        {
-            crop_pts_f.emplace_back(static_cast<float>(pt.x), static_cast<float>(pt.y));
-        }
-
-        auto score_quad_against_mask =
-            [&](const cv::Point2f quad[4]) -> float
-        {
-            cv::Mat quad_mask = cv::Mat::zeros(local_box.height, local_box.width, CV_8UC1);
-            cv::Point quad_pts[4];
-            for (int i = 0; i < 4; i++)
-            {
-                quad_pts[i].x = (int)std::lround(quad[i].x - mask_rect.x - local_box.x);
-                quad_pts[i].y = (int)std::lround(quad[i].y - mask_rect.y - local_box.y);
-            }
-            cv::fillConvexPoly(quad_mask, quad_pts, 4, cv::Scalar(255));
-
-            int quad_area = cv::countNonZero(quad_mask);
-            int mask_area = cv::countNonZero(local_crop);
-            if (quad_area <= 0 || mask_area <= 0) return -1e9f;
-
-            cv::Mat overlap;
-            cv::bitwise_and(local_crop, quad_mask, overlap);
-            int overlap_area = cv::countNonZero(overlap);
-            float precision = static_cast<float>(overlap_area) / static_cast<float>(quad_area);
-            float recall = static_cast<float>(overlap_area) / static_cast<float>(mask_area);
-            float size_ratio = static_cast<float>(quad_area) / static_cast<float>(mask_area);
-            float size_penalty = std::fabs(size_ratio - 1.0f);
-
-            float under_precision_penalty = std::clamp((0.55f - precision) / 0.16f, 0.0f, 1.0f);
-            float under_recall_penalty = std::clamp((0.88f - recall) / 0.20f, 0.0f, 1.0f);
-            float oversize_penalty = std::clamp((size_ratio - 1.18f) / 0.26f, 0.0f, 1.0f);
-            float undersize_penalty = std::clamp((0.99f - size_ratio) / 0.18f, 0.0f, 1.0f);
-
-            float top_len = cv::norm(quad[1] - quad[0]);
-            float right_len = cv::norm(quad[2] - quad[1]);
-            float bottom_len = cv::norm(quad[2] - quad[3]);
-            float left_len = cv::norm(quad[3] - quad[0]);
-            float long_len = std::max((top_len + bottom_len) * 0.5f, (left_len + right_len) * 0.5f);
-            float short_len = std::min((top_len + bottom_len) * 0.5f, (left_len + right_len) * 0.5f);
-            float aspect = long_len / std::max(1.0f, short_len);
-            float thick_penalty = std::clamp((2.8f - aspect) / 1.0f, 0.0f, 1.0f);
-
-            auto corner_support =
-                [&](const cv::Point2f& pt) -> float
-            {
-                int cx = (int)std::lround(pt.x - mask_rect.x - local_box.x);
-                int cy = (int)std::lround(pt.y - mask_rect.y - local_box.y);
-                int x0 = std::max(0, cx - 1);
-                int y0 = std::max(0, cy - 1);
-                int x1 = std::min(local_crop.cols - 1, cx + 1);
-                int y1 = std::min(local_crop.rows - 1, cy + 1);
-                if (x0 > x1 || y0 > y1) return 0.0f;
-                cv::Mat patch = local_crop(cv::Rect(x0, y0, x1 - x0 + 1, y1 - y0 + 1));
-                return std::clamp(static_cast<float>(cv::countNonZero(patch)) / std::max(1.0f, (float)patch.total()), 0.0f, 1.0f);
-            };
-            float corner_bonus = (corner_support(quad[0]) + corner_support(quad[1]) +
-                                  corner_support(quad[2]) + corner_support(quad[3])) * 0.25f;
-
-            return precision * 102.0f
-                 + recall * 58.0f
-                 + corner_bonus * 20.0f
-                 - size_penalty * 26.0f
-                 - under_precision_penalty * 16.0f
-                 - under_recall_penalty * 52.0f
-                 - oversize_penalty * 16.0f
-                 - undersize_penalty * 38.0f
-                 - thick_penalty * 18.0f;
-        };
-
-        auto try_candidate_points =
-            [&](const std::vector<cv::Point2f>& candidate_pts,
-                float source_bias, float& best_score, cv::Point2f best_quad[4]) -> void
-        {
-            if (candidate_pts.size() < 4) return;
-            cv::Point2f candidate_quad[4];
-            if (!build_quad_from_points(candidate_pts, ref_rr, candidate_quad)) return;
-
-            float score = score_quad_against_mask(candidate_quad) + source_bias;
-            if (score <= best_score) return;
-
-            best_score = score;
-            for (int i = 0; i < 4; i++) best_quad[i] = candidate_quad[i];
-        };
-        auto try_candidate_quad =
-            [&](const cv::Point2f candidate_quad[4],
-                float source_bias, float& best_score, cv::Point2f best_quad[4]) -> void
-        {
-            float score = score_quad_against_mask(candidate_quad) + source_bias;
-            if (score <= best_score) return;
-            best_score = score;
-            for (int i = 0; i < 4; i++) best_quad[i] = candidate_quad[i];
-        };
-
-        float best_score = -1e9f;
-        cv::Point2f best_quad[4];
-        bool has_local_poly_candidate = false;
-
-        std::vector<cv::Point2f> crop_pts_global;
-        crop_pts_global.reserve(crop_pts_f.size());
-        for (const auto& pt : crop_pts_f)
-        {
-            crop_pts_global.emplace_back(pt.x + local_box.x + mask_rect.x,
-                                         pt.y + local_box.y + mask_rect.y);
-        }
-
-        cv::Point2f projected_quad[4];
-        if (fit_projected_quad_from_points(crop_pts_global, projected_quad))
-        {
-            debug_projected_valid = true;
-            for (int i = 0; i < 4; i++) debug_projected_quad[i] = projected_quad[i];
-        }
-
-        std::vector<cv::Point2f> hull_pts;
-        cv::convexHull(crop_pts_f, hull_pts, true, true);
-
-        const double eps_list[] = {0.008, 0.012, 0.016, 0.022, 0.028, 0.036, 0.050};
-        for (double eps_ratio : eps_list)
-        {
-            std::vector<cv::Point2f> approx_pts;
-            double peri = cv::arcLength(crop_pts_f, true);
-            if (peri > 1.0)
-            {
-                cv::approxPolyDP(crop_pts_f, approx_pts, peri * eps_ratio, true);
-                if (approx_pts.size() == 4)
-                {
-                    std::vector<cv::Point2f> approx_global;
-                    approx_global.reserve(4);
-                    for (const auto& pt : approx_pts)
-                    {
-                        approx_global.emplace_back(pt.x + local_box.x + mask_rect.x,
-                                                   pt.y + local_box.y + mask_rect.y);
-                    }
-                    has_local_poly_candidate = true;
-                    try_candidate_points(approx_global, 5.0f, best_score, best_quad);
-                }
-            }
-
-            double hull_peri = cv::arcLength(hull_pts, true);
-            if (hull_peri > 1.0)
-            {
-                cv::approxPolyDP(hull_pts, approx_pts, hull_peri * eps_ratio, true);
-                if (approx_pts.size() == 4)
-                {
-                    std::vector<cv::Point2f> approx_global;
-                    approx_global.reserve(4);
-                    for (const auto& pt : approx_pts)
-                    {
-                        approx_global.emplace_back(pt.x + local_box.x + mask_rect.x,
-                                                   pt.y + local_box.y + mask_rect.y);
-                    }
-                    has_local_poly_candidate = true;
-                    try_candidate_points(approx_global, 1.5f, best_score, best_quad);
-                }
-            }
-        }
-
-        if (fit_fallback_quad_from_contour(crop_pts_global, ref_rr, debug_fallback_quad))
-        {
-            debug_fallback_valid = true;
-            try_candidate_quad(debug_fallback_quad, 0.0f, best_score, best_quad);
-        }
-        if (!has_local_poly_candidate)
-        {
-            try_candidate_points(crop_pts_global, -0.5f, best_score, best_quad);
-        }
-        if (debug_projected_valid && best_score < 88.0f)
-        {
-            try_candidate_quad(projected_quad, -10.0f, best_score, best_quad);
-        }
-        if (best_score < 55.0f) return false;
-
-        for (int i = 0; i < 4; i++) ordered[i] = best_quad[i];
-        return true;
-    };
     // 在未做形态学平滑的红色原始 mask 上局部精修，尽量保留梯形边界。
     auto refine_rotated_box_from_raw_mask =
         [&](const cv::Rect& candidate_rect, const cv::RotatedRect& coarse_rr,
-            cv::RotatedRect& refined_rr, cv::Point2f refined_quad[4]) -> bool
+            cv::RotatedRect& refined_rr, cv::Point2f refined_quad[4], float& refined_confidence) -> bool
     {
+        refined_confidence = 0.0f;
         if (red_mask.empty() || candidate_rect.width <= 0 || candidate_rect.height <= 0) return false;
 
         const int expand_px = 5;
@@ -1080,6 +803,11 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
 
         // 精修阶段改用未受赛道约束裁边的原始红色掩膜，减少弯道里把红条一侧切掉。
         cv::Mat local_raw = red_mask(expanded).clone();
+        cv::Mat local_bgr;
+        if (!roi_bgr.empty())
+        {
+            local_bgr = roi_bgr(expanded).clone();
+        }
         // 急救包这类红色图案可能与底部红条在竖直方向粘连。
         // 仅在行投影上出现明显“中间谷值”时，切掉上半部分，保留下方红条。
         auto keep_bottom_red_band = [&](cv::Mat& mask) -> bool
@@ -1203,10 +931,6 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         keep_bottom_red_band(local_raw);
         local_raw.copyTo(red_debug_stage_images[5]);
         red_debug_stage_rois[5] = expanded;
-
-        std::vector<std::vector<cv::Point>> raw_contours;
-        cv::findContours(local_raw, raw_contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
-        if (raw_contours.empty()) return false;
         red_debug_projected_valid = false;
         red_debug_local_bbox_valid = false;
         red_debug_fallback_valid = false;
@@ -1219,143 +943,682 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             red_debug_chosen_quad[qi] = cv::Point2f();
         }
 
-        float best_score = -1e9f;
-        std::vector<cv::Point2f> best_pts;
-        std::vector<cv::Point2f> best_contour_pts_global;
-        const cv::Point2f coarse_center = coarse_rr.center;
-        cv::Rect coarse_bound = coarse_rr.boundingRect();
-        coarse_bound &= cv::Rect(0, 0, red_mask.cols, red_mask.rows);
-        for (const auto& contour : raw_contours)
+        struct RefineStrategyCandidate
         {
-            float area = static_cast<float>(cv::contourArea(contour));
-            if (area < std::max(12.0f, static_cast<float>(MIN_AREA) * 0.18f)) continue;
+            bool valid = false;
+            uint8_t strategy = RedRoiStrategyNone;
+            cv::RotatedRect rr;
+            cv::Point2f quad[4];
+            float confidence = 0.0f;
+        };
 
-            cv::RotatedRect local_rr = cv::minAreaRect(contour);
-            cv::Point2f local_quad[4];
-            std::vector<cv::Point2f> contour_local_f;
-            contour_local_f.reserve(contour.size());
-            for (const auto& pt : contour)
-                contour_local_f.emplace_back(static_cast<float>(pt.x), static_cast<float>(pt.y));
-            if (!fit_fallback_quad_from_contour(contour_local_f, local_rr, local_quad))
-                order_rotated_rect_quad(local_rr, local_quad);
-            cv::Point2f global_quad[4];
-            for (int qi = 0; qi < 4; qi++)
+        auto fallback_fit_quad_from_mask =
+            [&](cv::RotatedRect& fallback_rr, cv::Point2f fallback_quad[4],
+                float& fallback_confidence, uint8_t& fallback_strategy) -> bool
+        {
+            fallback_confidence = 0.0f;
+            fallback_strategy = RedRoiStrategyNone;
+            std::vector<std::vector<cv::Point>> raw_contours;
+            cv::findContours(local_raw, raw_contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+            if (raw_contours.empty()) return false;
+
+            int best_idx = -1;
+            float best_score = -1e9f;
+            for (size_t idx = 0; idx < raw_contours.size(); ++idx)
             {
-                global_quad[qi].x = local_quad[qi].x + expanded.x;
-                global_quad[qi].y = local_quad[qi].y + expanded.y;
+                float area = static_cast<float>(cv::contourArea(raw_contours[idx]));
+                if (area < std::max(10.0f, static_cast<float>(MIN_AREA) * 0.12f)) continue;
+                cv::Moments m = cv::moments(raw_contours[idx]);
+                if (m.m00 == 0.0) continue;
+                cv::Point2f local_center(static_cast<float>(m.m10 / m.m00), static_cast<float>(m.m01 / m.m00));
+                cv::Point2f global_center(local_center.x + expanded.x, local_center.y + expanded.y);
+                float center_dist = cv::norm(global_center - coarse_rr.center);
+                float score = area - center_dist * 5.0f;
+                if (score > best_score)
+                {
+                    best_score = score;
+                    best_idx = static_cast<int>(idx);
+                }
             }
-            cv::Point2f global_center(local_rr.center.x + expanded.x, local_rr.center.y + expanded.y);
-            float center_dist = cv::norm(global_center - coarse_center);
-            cv::Rect local_bound = local_rr.boundingRect();
-            local_bound.x += expanded.x;
-            local_bound.y += expanded.y;
-            float rr_area = std::max(1.0f, local_rr.size.width * local_rr.size.height);
-            float fill_ratio = std::clamp(area / rr_area, 0.0f, 1.2f);
-            float rr_w = std::max(local_rr.size.width, local_rr.size.height);
-            float rr_h = std::max(1.0f, std::min(local_rr.size.width, local_rr.size.height));
-            float rr_aspect = rr_w / rr_h;
-            float bottom_y = static_cast<float>(local_bound.y + local_bound.height);
-            float bottom_offset = std::max(0.0f, static_cast<float>(coarse_bound.y + coarse_bound.height - (local_bound.y + local_bound.height)));
-            float flat_bonus = std::clamp((rr_aspect - 1.15f) * 12.0f, 0.0f, 24.0f);
-            float width_bonus = std::min(rr_w, static_cast<float>(coarse_bound.width) * 1.25f) * 0.55f;
-            float band_score = compute_bottom_band_score(local_raw, contour);
-            float profile_score = compute_normal_profile_score(global_quad);
+            if (best_idx < 0) return false;
 
-            float expand_left   = std::max(0, coarse_bound.x - local_bound.x);
-            float expand_right  = std::max(0, (local_bound.x + local_bound.width) - (coarse_bound.x + coarse_bound.width));
-            float expand_top    = std::max(0, coarse_bound.y - local_bound.y);
-            float expand_bottom = std::max(0, (local_bound.y + local_bound.height) - (coarse_bound.y + coarse_bound.height));
-            float max_left_expand = std::max(3.0f, coarse_bound.width * 0.30f);
-            float max_right_expand = std::max(2.0f, coarse_bound.width * 0.18f);
-            if (expand_left > max_left_expand || expand_right > max_right_expand) continue;
+            std::vector<cv::Point2f> contour_pts;
+            contour_pts.reserve(raw_contours[best_idx].size());
+            for (const auto& pt : raw_contours[best_idx])
+            {
+                contour_pts.emplace_back(pt.x + expanded.x, pt.y + expanded.y);
+            }
+            if (contour_pts.size() < 4) return false;
 
-            float side_imbalance = std::fabs(expand_left - expand_right);
-            float right_overrun = std::max(0.0f, expand_right - expand_left * 0.70f);
-            float side_expand_sum = expand_left + expand_right;
-            float vertical_expand = expand_top + expand_bottom;
-            float width_diff = std::fabs(static_cast<float>(local_bound.width - coarse_bound.width));
-            float width_match = 1.0f - width_diff / std::max(6.0f, static_cast<float>(coarse_bound.width) * 0.75f);
-            width_match = std::clamp(width_match, 0.0f, 1.0f);
-            float score = area
-                        - center_dist * 4.0f
-                        - side_imbalance * 12.0f
-                        - side_expand_sum * 4.5f
-                        - right_overrun * 20.0f
-                        - vertical_expand * 3.0f
-                        + fill_ratio * 36.0f
-                        + width_match * 6.0f
-                        + bottom_y * 0.9f
-                        + width_bonus * 0.55f
-                        + flat_bonus
-                        + band_score
-                        + profile_score
-                        - bottom_offset * 4.5f;
-            if (score <= best_score) continue;
+            std::vector<cv::Point2f> hull_pts;
+            cv::convexHull(contour_pts, hull_pts, true, true);
+            std::vector<cv::Point2f> approx_pts;
+            double peri = cv::arcLength(hull_pts, true);
+            const double eps_list[] = {0.010, 0.016, 0.024, 0.034, 0.050, 0.070};
+            bool used_poly = false;
+            for (double eps_ratio : eps_list)
+            {
+                if (peri <= 1.0) break;
+                cv::approxPolyDP(hull_pts, approx_pts, peri * eps_ratio, true);
+                if (approx_pts.size() == 4 && cv::isContourConvex(approx_pts) &&
+                    order_general_quad_points(approx_pts, coarse_rr, fallback_quad))
+                {
+                    used_poly = true;
+                    break;
+                }
+            }
+            if (!used_poly)
+            {
+                fallback_rr = cv::minAreaRect(contour_pts);
+                order_rotated_rect_quad(fallback_rr, fallback_quad);
+                fallback_strategy = RedRoiStrategySafeguard;
+            }
+            else
+            {
+                fallback_strategy = RedRoiStrategyFallback;
+            }
 
-            std::vector<cv::Point2f> contour_f;
-            contour_f.reserve(contour.size());
-            for (const auto& pt : contour)
-                contour_f.emplace_back(pt.x + expanded.x, pt.y + expanded.y);
+            std::vector<cv::Point2f> quad_pts(fallback_quad, fallback_quad + 4);
+            fallback_rr = cv::minAreaRect(quad_pts);
+            float quad_area = std::fabs(static_cast<float>(cv::contourArea(quad_pts)));
+            float mask_area = static_cast<float>(cv::countNonZero(local_raw));
+            float area_ratio = quad_area / std::max(1.0f, mask_area);
+            fallback_confidence = used_poly ? 0.66f : 0.38f;
+            if (area_ratio < 0.55f || area_ratio > 1.85f) fallback_confidence *= 0.75f;
+            return true;
+        };
 
-            best_score = score;
-            best_pts = std::move(contour_f);
-            best_contour_pts_global = best_pts;
+        auto fit_quad_from_patch_edges =
+            [&](cv::RotatedRect& patch_rr, cv::Point2f patch_quad_global[4], float& patch_confidence) -> bool
+        {
+            patch_confidence = 0.0f;
+            if (local_bgr.empty()) return false;
+            cv::RotatedRect patch_rr_seed = inflate_rotated_rect_axes(coarse_rr, 1.18f, 2.10f);
+            cv::Point2f src_quad[4];
+            order_rotated_rect_quad(patch_rr_seed, src_quad);
+            for (int qi = 0; qi < 4; ++qi)
+            {
+                src_quad[qi].x -= expanded.x;
+                src_quad[qi].y -= expanded.y;
+            }
+
+            cv::Point2f dst_quad[4] = {
+                {0.0f, 0.0f},
+                {static_cast<float>(kPatchWidth - 1), 0.0f},
+                {static_cast<float>(kPatchWidth - 1), static_cast<float>(kPatchHeight - 1)},
+                {0.0f, static_cast<float>(kPatchHeight - 1)}
+            };
+
+            cv::Mat patch_M = cv::getPerspectiveTransform(src_quad, dst_quad);
+            if (patch_M.empty()) return false;
+            cv::Mat patch_bgr;
+            cv::Mat patch_mask;
+            cv::warpPerspective(local_bgr, patch_bgr, patch_M, cv::Size(kPatchWidth, kPatchHeight),
+                                cv::INTER_LINEAR, cv::BORDER_REPLICATE);
+            cv::warpPerspective(local_raw, patch_mask, patch_M, cv::Size(kPatchWidth, kPatchHeight),
+                                cv::INTER_NEAREST, cv::BORDER_CONSTANT, cv::Scalar(0));
+            if (patch_mask.empty() || patch_bgr.empty() || cv::countNonZero(patch_mask) < 12) return false;
+
+            cv::Mat patch_mask_dilated;
+            cv::dilate(patch_mask, patch_mask_dilated,
+                       cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3)));
+
+            std::vector<cv::Mat> bgr_ch;
+            cv::split(patch_bgr, bgr_ch);
+            if (bgr_ch.size() != 3) return false;
+
+            cv::Mat b32, g32, r32;
+            bgr_ch[0].convertTo(b32, CV_32F);
+            bgr_ch[1].convertTo(g32, CV_32F);
+            bgr_ch[2].convertTo(r32, CV_32F);
+
+            cv::Mat max_bg;
+            cv::max(b32, g32, max_bg);
+            cv::Mat red_strength = r32 - max_bg;
+            cv::max(red_strength, 0.0f, red_strength);
+
+            cv::Mat gray, gray32;
+            cv::cvtColor(patch_bgr, gray, cv::COLOR_BGR2GRAY);
+            gray.convertTo(gray32, CV_32F);
+
+            cv::Mat grad_rx, grad_ry, grad_gx, grad_gy;
+            cv::Sobel(red_strength, grad_rx, CV_32F, 1, 0, 3);
+            cv::Sobel(red_strength, grad_ry, CV_32F, 0, 1, 3);
+            cv::Sobel(gray32, grad_gx, CV_32F, 1, 0, 3);
+            cv::Sobel(gray32, grad_gy, CV_32F, 0, 1, 3);
+
+            cv::Mat abs_grad_x = 0.70f * cv::abs(grad_rx) + 0.30f * cv::abs(grad_gx);
+            cv::Mat abs_grad_y = 0.70f * cv::abs(grad_ry) + 0.30f * cv::abs(grad_gy);
+
+            double mean_grad_x = cv::mean(abs_grad_x, patch_mask_dilated)[0];
+            double mean_grad_y = cv::mean(abs_grad_y, patch_mask_dilated)[0];
+            float min_score_y = std::max(8.0f, static_cast<float>(mean_grad_y) * 0.65f);
+            float min_score_x = std::max(8.0f, static_cast<float>(mean_grad_x) * 0.65f);
+
+            cv::Mat debug_edge_vis = cv::Mat::zeros(patch_mask.size(), CV_8UC1);
+            for (int y = 0; y < patch_mask.rows; ++y)
+            {
+                for (int x = 0; x < patch_mask.cols; ++x)
+                {
+                    float score = 0.45f * abs_grad_x.at<float>(y, x) + 0.55f * abs_grad_y.at<float>(y, x);
+                    if (patch_mask_dilated.at<uint8_t>(y, x) > 0) score += 18.0f;
+                    debug_edge_vis.at<uint8_t>(y, x) = static_cast<uint8_t>(std::clamp(score, 0.0f, 255.0f));
+                }
+            }
+            debug_edge_vis.copyTo(red_debug_stage_images[5]);
+            red_debug_stage_rois[5] = expanded;
+
+            std::vector<cv::Point2f> top_pts, bottom_pts, left_pts, right_pts;
+            top_pts.reserve(kPatchWidth);
+            bottom_pts.reserve(kPatchWidth);
+            left_pts.reserve(kPatchHeight);
+            right_pts.reserve(kPatchHeight);
+
+            for (int x = 0; x < patch_mask.cols; ++x)
+            {
+                int top = -1, bottom = -1;
+                int count = 0;
+                for (int y = 0; y < patch_mask.rows; ++y)
+                {
+                    if (patch_mask.at<uint8_t>(y, x) == 0) continue;
+                    if (top < 0) top = y;
+                    bottom = y;
+                    count++;
+                }
+                if (count < 2) continue;
+
+                int top_search0 = std::max(0, top - 2);
+                int top_search1 = std::min(patch_mask.rows - 1, top + std::clamp(count / 2, 3, 10));
+                float best_top_score = -FLT_MAX;
+                int best_top_y = top;
+                for (int y = top_search0; y <= top_search1; ++y)
+                {
+                    float score = abs_grad_y.at<float>(y, x)
+                                + red_strength.at<float>(y, x) * 0.22f
+                                + (patch_mask_dilated.at<uint8_t>(y, x) > 0 ? 12.0f : 0.0f);
+                    if (score > best_top_score)
+                    {
+                        best_top_score = score;
+                        best_top_y = y;
+                    }
+                }
+                if (best_top_score >= min_score_y)
+                {
+                    top_pts.emplace_back(static_cast<float>(x), static_cast<float>(best_top_y));
+                }
+
+                int bottom_search0 = std::max(0, bottom - std::clamp(count / 2, 3, 10));
+                int bottom_search1 = std::min(patch_mask.rows - 1, bottom + 2);
+                float best_bottom_score = -FLT_MAX;
+                int best_bottom_y = bottom;
+                for (int y = bottom_search0; y <= bottom_search1; ++y)
+                {
+                    float score = abs_grad_y.at<float>(y, x)
+                                + red_strength.at<float>(y, x) * 0.22f
+                                + (patch_mask_dilated.at<uint8_t>(y, x) > 0 ? 12.0f : 0.0f);
+                    if (score > best_bottom_score)
+                    {
+                        best_bottom_score = score;
+                        best_bottom_y = y;
+                    }
+                }
+                if (best_bottom_score >= min_score_y)
+                {
+                    bottom_pts.emplace_back(static_cast<float>(x), static_cast<float>(best_bottom_y));
+                }
+            }
+            for (int y = 0; y < patch_mask.rows; ++y)
+            {
+                int left = -1, right = -1;
+                int count = 0;
+                for (int x = 0; x < patch_mask.cols; ++x)
+                {
+                    if (patch_mask.at<uint8_t>(y, x) == 0) continue;
+                    if (left < 0) left = x;
+                    right = x;
+                    count++;
+                }
+                if (count < 3) continue;
+
+                int left_search0 = std::max(0, left - 2);
+                int left_search1 = std::min(patch_mask.cols - 1, left + std::clamp(count / 3, 3, 10));
+                float best_left_score = -FLT_MAX;
+                int best_left_x = left;
+                for (int x = left_search0; x <= left_search1; ++x)
+                {
+                    float score = abs_grad_x.at<float>(y, x)
+                                + red_strength.at<float>(y, x) * 0.22f
+                                + (patch_mask_dilated.at<uint8_t>(y, x) > 0 ? 12.0f : 0.0f);
+                    if (score > best_left_score)
+                    {
+                        best_left_score = score;
+                        best_left_x = x;
+                    }
+                }
+                if (best_left_score >= min_score_x)
+                {
+                    left_pts.emplace_back(static_cast<float>(best_left_x), static_cast<float>(y));
+                }
+
+                int right_search0 = std::max(0, right - std::clamp(count / 3, 3, 10));
+                int right_search1 = std::min(patch_mask.cols - 1, right + 2);
+                float best_right_score = -FLT_MAX;
+                int best_right_x = right;
+                for (int x = right_search0; x <= right_search1; ++x)
+                {
+                    float score = abs_grad_x.at<float>(y, x)
+                                + red_strength.at<float>(y, x) * 0.22f
+                                + (patch_mask_dilated.at<uint8_t>(y, x) > 0 ? 12.0f : 0.0f);
+                    if (score > best_right_score)
+                    {
+                        best_right_score = score;
+                        best_right_x = x;
+                    }
+                }
+                if (best_right_score >= min_score_x)
+                {
+                    right_pts.emplace_back(static_cast<float>(best_right_x), static_cast<float>(y));
+                }
+            }
+
+            const int min_vertical_support = patch_mask.cols / 5;
+            const int min_horizontal_support = patch_mask.rows / 4;
+            if (static_cast<int>(top_pts.size()) < min_vertical_support ||
+                static_cast<int>(bottom_pts.size()) < min_vertical_support ||
+                static_cast<int>(left_pts.size()) < min_horizontal_support ||
+                static_cast<int>(right_pts.size()) < min_horizontal_support)
+            {
+                return false;
+            }
+
+            cv::Vec4f top_line, bottom_line, left_line, right_line;
+            cv::fitLine(top_pts, top_line, cv::DIST_L2, 0, 0.01, 0.01);
+            cv::fitLine(bottom_pts, bottom_line, cv::DIST_L2, 0, 0.01, 0.01);
+            cv::fitLine(left_pts, left_line, cv::DIST_L2, 0, 0.01, 0.01);
+            cv::fitLine(right_pts, right_line, cv::DIST_L2, 0, 0.01, 0.01);
+
+            cv::Point2f patch_quad[4];
+            if (!intersect_fit_lines(top_line, left_line, patch_quad[0])) return false;
+            if (!intersect_fit_lines(top_line, right_line, patch_quad[1])) return false;
+            if (!intersect_fit_lines(bottom_line, right_line, patch_quad[2])) return false;
+            if (!intersect_fit_lines(bottom_line, left_line, patch_quad[3])) return false;
+
+            auto sample_mat_nearest =
+                [&](const cv::Mat& mat, const cv::Point2f& pt) -> float
+            {
+                int x = std::clamp(static_cast<int>(std::lround(pt.x)), 0, mat.cols - 1);
+                int y = std::clamp(static_cast<int>(std::lround(pt.y)), 0, mat.rows - 1);
+                return mat.at<float>(y, x);
+            };
+            auto sample_mask_nearest =
+                [&](const cv::Mat& mat, const cv::Point2f& pt) -> int
+            {
+                int x = std::clamp(static_cast<int>(std::lround(pt.x)), 0, mat.cols - 1);
+                int y = std::clamp(static_cast<int>(std::lround(pt.y)), 0, mat.rows - 1);
+                return mat.at<uint8_t>(y, x) > 0 ? 1 : 0;
+            };
+            auto collect_edge_points_by_normal =
+                [&](const cv::Point2f& a, const cv::Point2f& b,
+                    const cv::Mat& dominant_grad,
+                    float inward_radius, float outward_radius,
+                    int sample_count, float min_score,
+                    std::vector<cv::Point2f>& out_pts) -> bool
+            {
+                out_pts.clear();
+                cv::Point2f edge = b - a;
+                float edge_len = cv::norm(edge);
+                if (edge_len < 2.0f) return false;
+                cv::Point2f edge_dir = edge * (1.0f / edge_len);
+                cv::Point2f center = (patch_quad[0] + patch_quad[1] + patch_quad[2] + patch_quad[3]) * 0.25f;
+                cv::Point2f mid = (a + b) * 0.5f;
+                cv::Point2f normal(-edge_dir.y, edge_dir.x);
+                if (normal.dot(center - mid) < 0.0f) normal = -normal; // 指向内部
+
+                sample_count = std::max(sample_count, 6);
+                for (int i = 0; i < sample_count; ++i)
+                {
+                    float t = (sample_count == 1) ? 0.5f : static_cast<float>(i) / static_cast<float>(sample_count - 1);
+                    cv::Point2f base = a * (1.0f - t) + b * t;
+                    float best_score = -FLT_MAX;
+                    cv::Point2f best_pt = base;
+                    bool found = false;
+                    for (float d = -outward_radius; d <= inward_radius; d += 0.5f)
+                    {
+                        cv::Point2f cand = base + normal * d;
+                        if (cand.x < 1.0f || cand.x > patch_mask.cols - 2.0f ||
+                            cand.y < 1.0f || cand.y > patch_mask.rows - 2.0f)
+                        {
+                            continue;
+                        }
+                        cv::Point2f inside_probe = cand + normal * 1.5f;
+                        cv::Point2f outside_probe = cand - normal * 1.5f;
+                        float grad_score = sample_mat_nearest(dominant_grad, cand);
+                        float red_here = sample_mat_nearest(red_strength, cand);
+                        float red_in = sample_mat_nearest(red_strength, inside_probe);
+                        float red_out = sample_mat_nearest(red_strength, outside_probe);
+                        int mask_in = sample_mask_nearest(patch_mask, inside_probe);
+                        int mask_out = sample_mask_nearest(patch_mask, outside_probe);
+                        float transition = (mask_in ? 9.0f : -4.0f) + (!mask_out ? 7.0f : -3.0f);
+                        float red_step = std::clamp(red_in - red_out, -40.0f, 80.0f) * 0.18f;
+                        float shell_bonus = sample_mask_nearest(patch_mask_dilated, cand) ? 4.0f : 0.0f;
+                        float center_penalty = std::fabs(d) * 0.7f;
+                        float score = grad_score + red_here * 0.08f + transition + red_step + shell_bonus - center_penalty;
+                        if (score > best_score)
+                        {
+                            best_score = score;
+                            best_pt = cand;
+                            found = true;
+                        }
+                    }
+                    if (found && best_score >= min_score)
+                    {
+                        out_pts.push_back(best_pt);
+                    }
+                }
+                return static_cast<int>(out_pts.size()) >= std::max(5, sample_count / 2);
+            };
+
+            std::vector<cv::Point2f> top_pts_refined, bottom_pts_refined, left_pts_refined, right_pts_refined;
+            float refine_score_y = std::max(min_score_y - 2.5f, 7.0f);
+            float refine_score_x = std::max(min_score_x - 2.5f, 7.0f);
+            bool top_refined = collect_edge_points_by_normal(
+                patch_quad[0], patch_quad[1], abs_grad_y, 5.0f, 4.0f,
+                std::max(10, static_cast<int>(cv::norm(patch_quad[1] - patch_quad[0]) / 2.5f)),
+                refine_score_y, top_pts_refined);
+            bool bottom_refined = collect_edge_points_by_normal(
+                patch_quad[3], patch_quad[2], abs_grad_y, 5.0f, 4.0f,
+                std::max(10, static_cast<int>(cv::norm(patch_quad[2] - patch_quad[3]) / 2.5f)),
+                refine_score_y, bottom_pts_refined);
+            bool left_refined = collect_edge_points_by_normal(
+                patch_quad[0], patch_quad[3], abs_grad_x, 4.5f, 3.5f,
+                std::max(8, static_cast<int>(cv::norm(patch_quad[3] - patch_quad[0]) / 1.8f)),
+                refine_score_x, left_pts_refined);
+            bool right_refined = collect_edge_points_by_normal(
+                patch_quad[1], patch_quad[2], abs_grad_x, 4.5f, 3.5f,
+                std::max(8, static_cast<int>(cv::norm(patch_quad[2] - patch_quad[1]) / 1.8f)),
+                refine_score_x, right_pts_refined);
+
+            if (top_refined && bottom_refined && left_refined && right_refined)
+            {
+                top_pts = std::move(top_pts_refined);
+                bottom_pts = std::move(bottom_pts_refined);
+                left_pts = std::move(left_pts_refined);
+                right_pts = std::move(right_pts_refined);
+
+                cv::fitLine(top_pts, top_line, cv::DIST_L2, 0, 0.01, 0.01);
+                cv::fitLine(bottom_pts, bottom_line, cv::DIST_L2, 0, 0.01, 0.01);
+                cv::fitLine(left_pts, left_line, cv::DIST_L2, 0, 0.01, 0.01);
+                cv::fitLine(right_pts, right_line, cv::DIST_L2, 0, 0.01, 0.01);
+
+                if (!intersect_fit_lines(top_line, left_line, patch_quad[0])) return false;
+                if (!intersect_fit_lines(top_line, right_line, patch_quad[1])) return false;
+                if (!intersect_fit_lines(bottom_line, right_line, patch_quad[2])) return false;
+                if (!intersect_fit_lines(bottom_line, left_line, patch_quad[3])) return false;
+            }
+
+            for (int qi = 0; qi < 4; ++qi)
+            {
+                if (patch_quad[qi].x < -6.0f || patch_quad[qi].x > patch_mask.cols + 6.0f ||
+                    patch_quad[qi].y < -6.0f || patch_quad[qi].y > patch_mask.rows + 6.0f)
+                {
+                    return false;
+                }
+            }
+
+            float top_bottom_angle = angle_between_lines_deg(top_line, bottom_line);
+            float left_right_angle = angle_between_lines_deg(left_line, right_line);
+            if (top_bottom_angle > 10.0f || left_right_angle > 12.0f) return false;
+
+            float top_err = mean_line_distance(top_pts, top_line);
+            float bottom_err = mean_line_distance(bottom_pts, bottom_line);
+            float left_err = mean_line_distance(left_pts, left_line);
+            float right_err = mean_line_distance(right_pts, right_line);
+            float mean_err = (top_err + bottom_err + left_err + right_err) * 0.25f;
+            if (mean_err > 1.9f) return false;
+
+            std::vector<cv::Point2f> quad_pts_patch(patch_quad, patch_quad + 4);
+            float quad_area = std::fabs(static_cast<float>(cv::contourArea(quad_pts_patch)));
+            float mask_area = static_cast<float>(cv::countNonZero(patch_mask));
+            float area_ratio = quad_area / std::max(1.0f, mask_area);
+            if (area_ratio < 0.68f || area_ratio > 1.48f) return false;
+
+            float top_len = cv::norm(patch_quad[1] - patch_quad[0]);
+            float bottom_len = cv::norm(patch_quad[2] - patch_quad[3]);
+            float left_len = cv::norm(patch_quad[3] - patch_quad[0]);
+            float right_len = cv::norm(patch_quad[2] - patch_quad[1]);
+            float width = 0.5f * (top_len + bottom_len);
+            float height = 0.5f * (left_len + right_len);
+            if (width < 8.0f || height < 3.0f) return false;
+            float aspect = width / std::max(1.0f, height);
+            if (aspect < 1.5f || aspect > 7.8f) return false;
+
+            cv::Mat inv_patch_M;
+            if (cv::invert(patch_M, inv_patch_M) <= 0.0) return false;
+            std::vector<cv::Point2f> patch_vec(patch_quad, patch_quad + 4);
+            std::vector<cv::Point2f> global_vec;
+            cv::perspectiveTransform(patch_vec, global_vec, inv_patch_M);
+            if (global_vec.size() != 4) return false;
+            for (int qi = 0; qi < 4; ++qi)
+            {
+                patch_quad_global[qi].x = global_vec[qi].x + expanded.x;
+                patch_quad_global[qi].y = global_vec[qi].y + expanded.y;
+            }
+            std::vector<cv::Point2f> global_quad_pts(patch_quad_global, patch_quad_global + 4);
+            patch_rr = cv::minAreaRect(global_quad_pts);
+            patch_confidence = 0.55f
+                             + std::clamp((area_ratio - 0.72f) / 0.60f, 0.0f, 0.25f)
+                             + std::clamp((2.2f - mean_err) / 2.2f, 0.0f, 0.20f);
+            patch_confidence = std::clamp(patch_confidence, 0.0f, 0.98f);
+            return true;
+        };
+
+        RefineStrategyCandidate main_candidate;
+        {
+            cv::RotatedRect patch_rr;
+            cv::Point2f patch_quad[4];
+            float patch_confidence = 0.0f;
+            bool patch_ok = fit_quad_from_patch_edges(patch_rr, patch_quad, patch_confidence);
+            if (patch_ok)
+            {
+                main_candidate.valid = true;
+                main_candidate.strategy = RedRoiStrategyMain;
+                main_candidate.rr = patch_rr;
+                main_candidate.confidence = patch_confidence;
+                for (int qi = 0; qi < 4; ++qi) main_candidate.quad[qi] = patch_quad[qi];
+                red_debug_projected_valid = true;
+                red_debug_local_bbox_valid = true;
+                for (int qi = 0; qi < 4; ++qi)
+                {
+                    red_debug_projected_quad[qi] = patch_quad[qi];
+                    red_debug_local_bbox_quad[qi] = patch_quad[qi];
+                }
+            }
         }
 
-        if (best_pts.size() < 4) return false;
-        refined_rr = cv::minAreaRect(best_pts);
-        cv::Point2f projected_quad[4], local_bbox_quad[4], fallback_quad[4], local_debug_projected[4], local_debug_fallback[4];
-        bool projected_ok = fit_projected_quad_from_points(best_pts, projected_quad);
-        bool local_debug_projected_valid = false, local_debug_fallback_valid = false;
-        bool local_bbox_ok = fit_quad_from_local_bbox(local_raw, expanded, best_contour_pts_global, refined_rr, local_bbox_quad,
-                                                      local_debug_projected, local_debug_projected_valid,
-                                                      local_debug_fallback, local_debug_fallback_valid);
-        bool fallback_ok = fit_fallback_quad_from_contour(best_pts, refined_rr, fallback_quad);
-        if (projected_ok)
+        RefineStrategyCandidate fallback_candidate;
         {
-            red_debug_projected_valid = true;
-            for (int qi = 0; qi < 4; qi++) red_debug_projected_quad[qi] = projected_quad[qi];
+            cv::RotatedRect fallback_rr;
+            cv::Point2f fallback_quad[4];
+            float fallback_confidence = 0.0f;
+            uint8_t fallback_strategy = RedRoiStrategyNone;
+            if (fallback_fit_quad_from_mask(fallback_rr, fallback_quad, fallback_confidence, fallback_strategy))
+            {
+                fallback_candidate.valid = true;
+                fallback_candidate.strategy = fallback_strategy;
+                fallback_candidate.rr = fallback_rr;
+                fallback_candidate.confidence = fallback_confidence;
+                for (int qi = 0; qi < 4; ++qi) fallback_candidate.quad[qi] = fallback_quad[qi];
+                red_debug_fallback_valid = true;
+                for (int qi = 0; qi < 4; ++qi) red_debug_fallback_quad[qi] = fallback_quad[qi];
+            }
         }
-        else if (local_debug_projected_valid)
+
+        auto candidate_available =
+            [&](uint8_t strategy) -> bool
         {
-            red_debug_projected_valid = true;
-            for (int qi = 0; qi < 4; qi++) red_debug_projected_quad[qi] = local_debug_projected[qi];
-        }
-        if (local_bbox_ok)
+            return (main_candidate.valid && main_candidate.strategy == strategy) ||
+                   (fallback_candidate.valid && fallback_candidate.strategy == strategy);
+        };
+        auto get_candidate =
+            [&](uint8_t strategy) -> const RefineStrategyCandidate*
         {
-            red_debug_local_bbox_valid = true;
-            for (int qi = 0; qi < 4; qi++) red_debug_local_bbox_quad[qi] = local_bbox_quad[qi];
-        }
-        if (fallback_ok)
+            if (main_candidate.valid && main_candidate.strategy == strategy) return &main_candidate;
+            if (fallback_candidate.valid && fallback_candidate.strategy == strategy) return &fallback_candidate;
+            return nullptr;
+        };
+        auto choose_backup_for_target =
+            [&](uint8_t desired_strategy) -> uint8_t
         {
-            red_debug_fallback_valid = true;
-            for (int qi = 0; qi < 4; qi++) red_debug_fallback_quad[qi] = fallback_quad[qi];
-        }
-        else if (local_debug_fallback_valid)
+            if (candidate_available(desired_strategy)) return desired_strategy;
+            if (desired_strategy == RedRoiStrategyFallback)
+            {
+                if (candidate_available(RedRoiStrategySafeguard)) return RedRoiStrategySafeguard;
+                if (candidate_available(RedRoiStrategyMain)) return RedRoiStrategyMain;
+            }
+            else if (desired_strategy == RedRoiStrategyMain)
+            {
+                if (candidate_available(RedRoiStrategyFallback)) return RedRoiStrategyFallback;
+                if (candidate_available(RedRoiStrategySafeguard)) return RedRoiStrategySafeguard;
+            }
+            else if (desired_strategy == RedRoiStrategySafeguard)
+            {
+                if (candidate_available(RedRoiStrategyFallback)) return RedRoiStrategyFallback;
+                if (candidate_available(RedRoiStrategyMain)) return RedRoiStrategyMain;
+            }
+            if (candidate_available(RedRoiStrategyMain)) return RedRoiStrategyMain;
+            if (candidate_available(RedRoiStrategyFallback)) return RedRoiStrategyFallback;
+            if (candidate_available(RedRoiStrategySafeguard)) return RedRoiStrategySafeguard;
+            return RedRoiStrategyNone;
+        };
+        auto clear_pending_switch = [&]()
         {
-            red_debug_fallback_valid = true;
-            for (int qi = 0; qi < 4; qi++) red_debug_fallback_quad[qi] = local_debug_fallback[qi];
-        }
-        if (local_bbox_ok)
+            g_red_roi_pending_strategy = RedRoiStrategyNone;
+            g_red_roi_pending_frames = 0;
+        };
+        auto update_pending_switch =
+            [&](uint8_t target_strategy, uint8_t required_frames) -> bool
         {
-            for (int qi = 0; qi < 4; qi++) refined_quad[qi] = local_bbox_quad[qi];
-        }
-        else if (fallback_ok)
+            if (target_strategy == RedRoiStrategyNone) return false;
+            if (g_red_roi_pending_strategy != target_strategy)
+            {
+                g_red_roi_pending_strategy = target_strategy;
+                g_red_roi_pending_frames = 1;
+            }
+            else
+            {
+                g_red_roi_pending_frames++;
+            }
+            if (g_red_roi_pending_frames >= std::max<uint8_t>(1, required_frames))
+            {
+                g_red_roi_active_strategy = target_strategy;
+                clear_pending_switch();
+                return true;
+            }
+            return false;
+        };
+        auto lock_selected_candidate =
+            [&](const RefineStrategyCandidate& candidate)
         {
-            for (int qi = 0; qi < 4; qi++) refined_quad[qi] = fallback_quad[qi];
-        }
-        else if (projected_ok)
+            g_red_roi_locked_rr = candidate.rr;
+            g_red_roi_locked_confidence = candidate.confidence;
+            g_red_roi_locked_valid = true;
+            for (int qi = 0; qi < 4; ++qi) g_red_roi_locked_quad[qi] = candidate.quad[qi];
+        };
+        auto fill_output_from_candidate =
+            [&](const RefineStrategyCandidate& candidate)
         {
-            for (int qi = 0; qi < 4; qi++) refined_quad[qi] = projected_quad[qi];
-        }
-        else if (!fit_quad_from_contour(best_pts, refined_rr, refined_quad))
+            refined_rr = candidate.rr;
+            refined_confidence = candidate.confidence;
+            for (int qi = 0; qi < 4; ++qi)
+            {
+                refined_quad[qi] = candidate.quad[qi];
+                red_debug_chosen_quad[qi] = candidate.quad[qi];
+            }
+            red_debug_chosen_valid = true;
+            red_debug_strategy_name = red_roi_strategy_to_name(candidate.strategy);
+        };
+        uint8_t preferred_strategy = red_roi_default_strategy;
+        if (red_roi_strategy_mode == RedRoiStrategyLockMain) preferred_strategy = RedRoiStrategyMain;
+        else if (red_roi_strategy_mode == RedRoiStrategyLockFallback) preferred_strategy = RedRoiStrategyFallback;
+        else if (red_roi_strategy_mode == RedRoiStrategyLockSafeguard) preferred_strategy = RedRoiStrategySafeguard;
+        auto choose_frame_best_strategy =
+            [&]() -> uint8_t
         {
-            order_rotated_rect_quad(refined_rr, refined_quad);
+            const RefineStrategyCandidate* main = get_candidate(RedRoiStrategyMain);
+            const RefineStrategyCandidate* fallback = get_candidate(RedRoiStrategyFallback);
+            const RefineStrategyCandidate* safeguard = get_candidate(RedRoiStrategySafeguard);
+
+            if (main && fallback)
+            {
+                if (main->confidence > fallback->confidence + red_roi_switch_conf_margin) return RedRoiStrategyMain;
+                if (fallback->confidence > main->confidence + red_roi_switch_conf_margin) return RedRoiStrategyFallback;
+                if (g_red_roi_active_strategy == RedRoiStrategyMain || g_red_roi_active_strategy == RedRoiStrategyFallback)
+                    return g_red_roi_active_strategy;
+                if (preferred_strategy == RedRoiStrategyFallback) return RedRoiStrategyFallback;
+                return RedRoiStrategyMain;
+            }
+            if (main) return RedRoiStrategyMain;
+            if (fallback) return RedRoiStrategyFallback;
+            if (safeguard) return RedRoiStrategySafeguard;
+            return RedRoiStrategyNone;
+        };
+
+        // 手动模式：优先锁定指定方案；若该方案当前不可用，则按更安全的备份顺序降级。
+        if (red_roi_strategy_mode != RedRoiStrategyAuto)
+        {
+            uint8_t locked_choice = choose_backup_for_target(preferred_strategy);
+            const RefineStrategyCandidate* chosen = get_candidate(locked_choice);
+            if (!chosen) return false;
+            g_red_roi_active_strategy = locked_choice;
+            clear_pending_switch();
+            lock_selected_candidate(*chosen);
+            fill_output_from_candidate(*chosen);
+            return true;
         }
-        red_debug_chosen_valid = true;
-        for (int qi = 0; qi < 4; qi++) red_debug_chosen_quad[qi] = refined_quad[qi];
-        std::vector<cv::Point2f> quad_pts(refined_quad, refined_quad + 4);
-        refined_rr = cv::minAreaRect(quad_pts);
+
+        // 自动模式：首次进入时先锁到默认方案，避免每帧重新从 Main/Fallback 中抢占。
+        if (g_red_roi_active_strategy == RedRoiStrategyNone)
+        {
+            g_red_roi_active_strategy = choose_backup_for_target(preferred_strategy);
+            clear_pending_switch();
+        }
+
+        uint8_t frame_strategy = choose_frame_best_strategy();
+        if (frame_strategy == RedRoiStrategyNone)
+        {
+            if (g_red_roi_locked_valid && g_red_roi_active_strategy != RedRoiStrategyNone)
+            {
+                // 仅当本帧完全没有任何可用候选时，才短暂复用上一帧锁定结果。
+                refined_rr = g_red_roi_locked_rr;
+                refined_confidence = g_red_roi_locked_confidence;
+                for (int qi = 0; qi < 4; ++qi)
+                {
+                    refined_quad[qi] = g_red_roi_locked_quad[qi];
+                    red_debug_chosen_quad[qi] = g_red_roi_locked_quad[qi];
+                }
+                red_debug_chosen_valid = true;
+                red_debug_strategy_name = red_roi_strategy_to_name(g_red_roi_active_strategy);
+                return true;
+            }
+            return false;
+        }
+
+        // 只对“方案身份切换”加迟滞；本帧输出始终优先跟随本帧最佳候选。
+        if (frame_strategy != g_red_roi_active_strategy)
+        {
+            uint8_t required_frames =
+                (frame_strategy == preferred_strategy) ? red_roi_switch_recover_frames : red_roi_switch_fail_frames;
+            update_pending_switch(frame_strategy, required_frames);
+        }
+        else
+        {
+            clear_pending_switch();
+        }
+
+        const RefineStrategyCandidate* chosen = get_candidate(frame_strategy);
+        if (!chosen) return false;
+        lock_selected_candidate(*chosen);
+        fill_output_from_candidate(*chosen);
         return true;
     };
     float best_outer_score = -1e9f;
@@ -1386,62 +1649,43 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             const std::vector<cv::Point>& coarse_rr_pts = (coarse_hull.size() >= 4) ? coarse_hull : contours[i];
             cv::RotatedRect coarse_rr = cv::minAreaRect(coarse_rr_pts);  // ROI局部坐标
             coarse_rr = inflate_rotated_rect_axes(coarse_rr, kCoarseHullLongScale, kCoarseHullShortScale);
-            cv::Point2f coarse_quad[4], coarse_projected_quad[4], coarse_fallback_quad[4];
+            cv::Point2f coarse_quad[4];
             std::vector<cv::Point2f> contour_f;
             contour_f.reserve(contours[i].size());
             for (const auto& pt : contours[i])
                 contour_f.emplace_back(static_cast<float>(pt.x), static_cast<float>(pt.y));
-            bool coarse_projected_valid = fit_projected_quad_from_points(contour_f, coarse_projected_quad);
-            bool coarse_fallback_valid = fit_fallback_quad_from_contour(contour_f, coarse_rr, coarse_fallback_quad);
             if (!fit_quad_from_contour(contour_f, coarse_rr, coarse_quad))
                 order_rotated_rect_quad(coarse_rr, coarse_quad);
             float box_w = static_cast<float>(std::max(1, current_rect.width));
-            float box_h = static_cast<float>(std::max(1, current_rect.height));
-            float aspect = std::max(box_w, box_h) / std::min(box_w, box_h);
-            float flat_bonus = std::clamp((aspect - 1.15f) * 16.0f, 0.0f, 30.0f);
-            float width_bonus = std::min(box_w, static_cast<float>(roi_w) * 0.5f) * 0.7f;
             float bottom_y = static_cast<float>(current_rect.y + current_rect.height);
             float center_offset = static_cast<float>(std::fabs(cx - (col_min + col_max) * 0.5));
-            float center_penalty = center_offset * 1.6f;
-            float top_penalty = static_cast<float>(current_rect.y) * 0.55f;
-            float band_score = compute_bottom_band_score(final_mask, contours[i]);
-            float profile_score = compute_normal_profile_score(coarse_quad);
-            float temporal_score = compute_temporal_consistency_score(coarse_quad, coarse_rr);
+            cv::RotatedRect refined_rr;
+            cv::Point2f raw_quad[4];
+            float refined_confidence = 0.0f;
+            bool refined_ok = refine_rotated_box_from_raw_mask(current_rect, coarse_rr, refined_rr, raw_quad, refined_confidence);
+            cv::RotatedRect panel_rr = refined_ok ? refined_rr : coarse_rr;
             cv::Point2f candidate_panel_quad[4];
             bool candidate_panel_valid = false;
-            float upper_panel_score = analyze_upper_panel_candidate(coarse_rr, candidate_panel_quad, candidate_panel_valid);
-            float outer_score = static_cast<float>(red_block_area)
-                              + bottom_y * 2.4f
-                              + width_bonus
-                              + flat_bonus
-                              + band_score
-                              + profile_score
-                              + upper_panel_score
-                              + temporal_score
-                              - center_penalty
-                              - top_penalty;
+            float upper_panel_score = analyze_upper_panel_candidate(panel_rr, candidate_panel_quad, candidate_panel_valid);
+            float outer_score = (refined_ok ? 180.0f : 0.0f)
+                              + refined_confidence * 140.0f
+                              + static_cast<float>(red_block_area)
+                              + bottom_y * 1.2f
+                              + box_w * 0.8f
+                              - center_offset * 1.35f;
             if(outer_score > best_outer_score)
             {
                 best_outer_score = outer_score;
                 best_rect = current_rect;
-                cv::RotatedRect refined_rr;
-                cv::Point2f raw_quad[4];
-                bool refined_ok = refine_rotated_box_from_raw_mask(current_rect, coarse_rr, refined_rr, raw_quad);
                 red_debug_coarse_rr = coarse_rr;
                 red_debug_coarse_valid = true;
                 for (int qi = 0; qi < 4; qi++) red_debug_coarse_quad[qi] = coarse_quad[qi];
-                red_debug_projected_valid = coarse_projected_valid;
-                red_debug_fallback_valid = coarse_fallback_valid;
-                for (int qi = 0; qi < 4; qi++)
-                {
-                    red_debug_projected_quad[qi] = coarse_projected_valid ? coarse_projected_quad[qi] : cv::Point2f();
-                    red_debug_fallback_quad[qi] = coarse_fallback_valid ? coarse_fallback_quad[qi] : cv::Point2f();
-                }
-                red_debug_refined_rr = refined_ok ? refined_rr : coarse_rr;
+                Red.rotated_box = refined_ok ? refined_rr : coarse_rr;
+                if (!refined_ok) red_debug_strategy_name = "Coarse";
+                if (!refined_ok) order_rotated_rect_quad(Red.rotated_box, raw_quad);
+                red_debug_refined_rr = Red.rotated_box;
                 red_debug_refined_valid = true;
                 for (int qi = 0; qi < 4; qi++) red_debug_refined_quad[qi] = raw_quad[qi];
-                Red.rotated_box = refined_ok ? refined_rr : coarse_rr;
-                if (!refined_ok) order_rotated_rect_quad(Red.rotated_box, raw_quad);
                 best_rect = Red.rotated_box.boundingRect();
                 best_rect &= cv::Rect(0, 0, roi_w, roi_h);
                 Red.area = red_block_area;
