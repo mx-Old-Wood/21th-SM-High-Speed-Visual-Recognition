@@ -515,27 +515,23 @@ void UI_menu_display(void)
                         {
                             draw_rr_overlay(canvas, display_rect, red_debug_coarse_rr);
                         }
-                        else if(red_block_debug_stage_index == 7 && red_debug_projected_valid)
-                        {
-                            draw_quad_overlay(canvas, display_rect, red_debug_projected_quad, draw_labels);
-                        }
-                        else if(red_block_debug_stage_index == 8 && red_debug_local_bbox_valid)
+                        else if(red_block_debug_stage_index == 7 && red_debug_local_bbox_valid)
                         {
                             draw_quad_overlay(canvas, display_rect, red_debug_local_bbox_quad, draw_labels);
                         }
-                        else if(red_block_debug_stage_index == 9 && red_debug_fallback_valid)
+                        else if(red_block_debug_stage_index == 8 && red_debug_fallback_valid)
                         {
                             draw_quad_overlay(canvas, display_rect, red_debug_fallback_quad, draw_labels);
                         }
-                        else if(red_block_debug_stage_index == 10 && red_debug_coarse_valid)
+                        else if(red_block_debug_stage_index == 9 && red_debug_coarse_valid)
                         {
                             draw_quad_overlay(canvas, display_rect, red_debug_coarse_quad, draw_labels);
                         }
-                        else if(red_block_debug_stage_index == 11 && red_debug_chosen_valid)
+                        else if(red_block_debug_stage_index == 10 && red_debug_chosen_valid)
                         {
                             draw_quad_overlay(canvas, display_rect, red_debug_chosen_quad, draw_labels);
                         }
-                        else if(red_block_debug_stage_index == 12 && Red.quad_valid)
+                        else if(red_block_debug_stage_index == 11 && Red.quad_valid)
                         {
                             draw_quad_overlay(canvas, display_rect, Red.quad, draw_labels);
                         }

@@ -25,8 +25,8 @@
 #define  TFLITE_OP_RESOLVER_MAX_NUM (20) // 算子解析器最大支持算子数
 #define  TENSOR_ARENA_SIZE          (128 * 1024) // 张量空间大小（单位：字节，根据模型大小调整）
 /****************************** NCNN ******************************/
-#define  NCNN_INPUT_WIDTH           (64) // NCNN模型输入图像宽度（根据实际模型调整）
-#define  NCNN_INPUT_HEIGHT          (64) // NCNN模型输入图像高度（根据实际模型调整）
+#define  NCNN_INPUT_WIDTH           (48) // NCNN模型输入图像宽度（根据实际模型调整）
+#define  NCNN_INPUT_HEIGHT          (48) // NCNN模型输入图像高度（根据实际模型调整）
 #define  NCNN_OUTPUT_CLASS_NUM      (6) // NCNN模型输出类别数（根据实际任务调整）
 #define  NCNN_NUM_THREADS           (1) // NCNN推理线程数
 #define  NCNN_DEFAULT_PARAM_PATH    "tiny_classifier_fp32.ncnn.param" // 默认模型参数文件路径
@@ -35,7 +35,7 @@
 #define  LOG_PRINT_FREQUENCY        (1) // 每N帧打印一次推理结果（降低刷屏频率）
 #define  ENABLE_FIRST_FRAME_DEBUG   (true) // 打印第一帧的完整预处理日志（调试用）
 #define  MODEL_TESTING              (0)  // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块 
-#define  RED_DEBUG_STAGE_COUNT      (13)
+#define  RED_DEBUG_STAGE_COUNT      (12)
 
 enum image_categories
 {
@@ -103,16 +103,12 @@ extern uint8_t model_coord_flag; // 模型坐标标志位
 extern float red_block_area; // 红色色块面积
 extern int16_t bottom_left_x, bottom_left_y, red_block_w, red_block_h;
 extern FindBlockResult Red;
-extern cv::Mat red_mask_debug; // 当前帧红色二值mask（检测ROI局部坐标）
-extern cv::Rect red_mask_debug_roi; // red_mask_debug 对应的原图ROI区域
 extern cv::Mat red_debug_stage_images[RED_DEBUG_STAGE_COUNT];
 extern cv::Rect red_debug_stage_rois[RED_DEBUG_STAGE_COUNT];
 extern const char* red_debug_stage_names[RED_DEBUG_STAGE_COUNT];
 extern cv::RotatedRect red_debug_coarse_rr;
 extern cv::Point2f red_debug_coarse_quad[4];
 extern bool red_debug_coarse_valid;
-extern cv::Point2f red_debug_projected_quad[4];
-extern bool red_debug_projected_valid;
 extern cv::Point2f red_debug_local_bbox_quad[4];
 extern bool red_debug_local_bbox_valid;
 extern cv::Point2f red_debug_fallback_quad[4];
@@ -123,11 +119,9 @@ extern cv::RotatedRect red_debug_refined_rr;
 extern cv::Point2f red_debug_refined_quad[4];
 extern bool red_debug_refined_valid;
 extern const char* red_debug_strategy_name;
-extern uint8_t red_roi_strategy_mode;              // 当前切换模式：自动/手动锁定
-extern uint8_t red_roi_default_strategy;           // 自动模式默认优先策略
-extern uint8_t red_roi_switch_fail_frames;         // 连续失败多少帧后允许切换到其他方案
-extern uint8_t red_roi_switch_recover_frames;      // 连续恢复多少帧后允许切回默认方案
-extern float red_roi_switch_conf_margin;           // 方案置信度领先阈值，避免轻微抖动触发切换
+extern long long red_detect_time_us;               // detect_red_block 单次耗时（微秒）
+extern long long red_roi_time_us;                  // get_model_roi 单次耗时（微秒）
+extern long long red_chain_time_us;                // 红块检测+ROI框取链路总耗时（微秒）
 
 /****************************** tensorflow ******************************/
 class TFLiteCameraClassifier // 模型处理类

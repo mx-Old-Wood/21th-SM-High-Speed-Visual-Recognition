@@ -223,7 +223,7 @@ void speed_calculate_dir(void)
             float left_pulse = set_speed * TURN_SPEED;
             float right_pulse = set_speed * TURN_SPEED;
             uint8_t model_location_differ = abs(model_control.block_x - START_MIDDLE_COLUMN);
-            printf("\033[1;33m[DEBUG]\033[0m model_location_differ: %d\n", model_location_differ);
+            // printf("\033[1;33m[DEBUG]\033[0m model_location_differ: %d\n", model_location_differ);
             if(last_model_type == 1) // 左转
             {
                 float turn_angle = 0.0f;
@@ -242,7 +242,7 @@ void speed_calculate_dir(void)
                     turn_angle = 40.0f + model_location_differ * 1.0f;
                     turn_angle = limit_value(turn_angle, 72.0f, 40.0f);
                 }
-                printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
+                // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
                 // 退出转向
                 if(fabs(gyro_element.model_turn_angle) > turn_angle)
                 {
@@ -269,7 +269,7 @@ void speed_calculate_dir(void)
                     turn_angle = 40.0f + model_location_differ * 1.0f;
                     turn_angle = limit_value(turn_angle, 72.0f, 40.0f);
                 }
-                printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
+                // printf("\033[1;33m[DEBUG]\033[0m turn_angle: %f\n", turn_angle);
                 // 退出转向
                 if(fabs(gyro_element.model_turn_angle) > turn_angle)
                 {
@@ -307,7 +307,7 @@ void speed_calculate_dir(void)
             float left_pulse = set_speed * TURN_SPEED;
             float right_pulse = set_speed * TURN_SPEED;
             uint8_t model_location_differ = abs(model_control.block_x - START_MIDDLE_COLUMN);
-            printf("\033[1;33m[DEBUG]\033[0m model_location_differ: %d\n", model_location_differ);
+            // printf("\033[1;33m[DEBUG]\033[0m model_location_differ: %d\n", model_location_differ);
             if(last_model_type == 1) // 左转
             {
                 float return_angle = 0.0f;
@@ -326,7 +326,7 @@ void speed_calculate_dir(void)
                     return_angle = 36.0f + model_location_differ * 1.0f;
                     return_angle = limit_value(return_angle, 80.0f, 36.0f);
                 }
-                printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
+                // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
                 // 超调保护：回正角度超过 2 倍目标，强制退出
                 if(fabs(gyro_element.model_return_angle) > return_angle * RETURN_OVERSHOOT_GUARD)
                 {
@@ -362,7 +362,7 @@ void speed_calculate_dir(void)
                     return_angle = 36.0f + model_location_differ * 1.0f;
                     return_angle = limit_value(return_angle, 80.0f, 36.0f);
                 }
-                printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
+                // printf("\033[1;33m[DEBUG]\033[0m return_angle: %f\n", return_angle);
                 // 超调保护：回正角度超过 2 倍目标，强制退出
                 if(fabs(gyro_element.model_return_angle) > return_angle * RETURN_OVERSHOOT_GUARD)
                 {
