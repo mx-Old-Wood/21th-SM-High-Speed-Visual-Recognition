@@ -511,25 +511,25 @@ void UI_menu_display(void)
                         [&](cv::Mat& canvas, const cv::Rect& display_rect, bool draw_labels)
                     {
                         if(!detected) return;
-                        if(red_block_debug_stage_index == 6 && red_debug_coarse_valid)
+                        if(red_block_debug_stage_index == 6 && g_red_debug.coarse_valid)
                         {
-                            draw_rr_overlay(canvas, display_rect, red_debug_coarse_rr);
+                            draw_rr_overlay(canvas, display_rect, g_red_debug.coarse_rr);
                         }
-                        else if(red_block_debug_stage_index == 7 && red_debug_local_bbox_valid)
+                        else if(red_block_debug_stage_index == 7 && g_red_debug.local_bbox_valid)
                         {
-                            draw_quad_overlay(canvas, display_rect, red_debug_local_bbox_quad, draw_labels);
+                            draw_quad_overlay(canvas, display_rect, g_red_debug.local_bbox_quad, draw_labels);
                         }
-                        else if(red_block_debug_stage_index == 8 && red_debug_fallback_valid)
+                        else if(red_block_debug_stage_index == 8 && g_red_debug.fallback_valid)
                         {
-                            draw_quad_overlay(canvas, display_rect, red_debug_fallback_quad, draw_labels);
+                            draw_quad_overlay(canvas, display_rect, g_red_debug.fallback_quad, draw_labels);
                         }
-                        else if(red_block_debug_stage_index == 9 && red_debug_coarse_valid)
+                        else if(red_block_debug_stage_index == 9 && g_red_debug.coarse_valid)
                         {
-                            draw_quad_overlay(canvas, display_rect, red_debug_coarse_quad, draw_labels);
+                            draw_quad_overlay(canvas, display_rect, g_red_debug.coarse_quad, draw_labels);
                         }
-                        else if(red_block_debug_stage_index == 10 && red_debug_chosen_valid)
+                        else if(red_block_debug_stage_index == 10 && g_red_debug.chosen_valid)
                         {
-                            draw_quad_overlay(canvas, display_rect, red_debug_chosen_quad, draw_labels);
+                            draw_quad_overlay(canvas, display_rect, g_red_debug.chosen_quad, draw_labels);
                         }
                         else if(red_block_debug_stage_index == 11 && Red.quad_valid)
                         {
@@ -549,15 +549,15 @@ void UI_menu_display(void)
                     {
                         red_block_debug_stage_index = 0;
                     }
-                    if(!red_debug_stage_images[red_block_debug_stage_index].empty() &&
-                       red_debug_stage_rois[red_block_debug_stage_index].width > 0 &&
-                       red_debug_stage_rois[red_block_debug_stage_index].height > 0)
+                    if(!g_red_debug.stage_images[red_block_debug_stage_index].empty() &&
+                       g_red_debug.stage_rois[red_block_debug_stage_index].width > 0 &&
+                       g_red_debug.stage_rois[red_block_debug_stage_index].height > 0)
                     {
                         const int mask_preview_size = MODEL_INOUT_SIZE;
                         const int mask_preview_x = 6;
                         const int mask_preview_y = 128;
-                        cv::Mat stage_crop = red_debug_stage_images[red_block_debug_stage_index];
-                        cv::Rect stage_display_rect = red_debug_stage_rois[red_block_debug_stage_index];
+                        cv::Mat stage_crop = g_red_debug.stage_images[red_block_debug_stage_index];
+                        cv::Rect stage_display_rect = g_red_debug.stage_rois[red_block_debug_stage_index];
                         cv::Rect red_rect = Red.rotated_box.boundingRect() & cv::Rect(0, 0, bgr_menu.cols, bgr_menu.rows);
                         if(detected && red_rect.width > 0 && red_rect.height > 0 &&
                            stage_display_rect.width > 0 && stage_display_rect.height > 0)
@@ -568,7 +568,7 @@ void UI_menu_display(void)
                                 cv::Rect local_rect(stage_crop_rect.x - stage_display_rect.x,
                                                     stage_crop_rect.y - stage_display_rect.y,
                                                     stage_crop_rect.width, stage_crop_rect.height);
-                                stage_crop = red_debug_stage_images[red_block_debug_stage_index](local_rect);
+                                stage_crop = g_red_debug.stage_images[red_block_debug_stage_index](local_rect);
                                 stage_display_rect = stage_crop_rect;
                             }
                         }
@@ -602,7 +602,7 @@ void UI_menu_display(void)
                     ips200.show_string(0, 286, "step:");
                     ips200.show_string(44, 286, red_debug_stage_names[red_block_debug_stage_index]);
                     ips200.show_string(118, 286, "U/D");
-                    ips200.show_string(150, 286, red_debug_strategy_name);
+                    ips200.show_string(150, 286, g_red_debug.strategy_name);
                     ips200.show_string(0, 214, "area:");
                     ips200.show_float(46, 214, Red.area, 5, 1);
                     ips200.show_string(90, 214, "ang:");

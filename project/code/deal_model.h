@@ -78,14 +78,6 @@ struct MajorityVoteFilter // 多数投票滤波器结构体
     int16_t filled;         // 窗口已填充的数量（小于window_size时表示未满）
 };
 
-enum RedRoiStrategyMode
-{
-    RedRoiStrategyAuto = 0,          // 自动模式：按默认方案+滞回切换
-    RedRoiStrategyLockMain = 1,      // 手动锁定主方案
-    RedRoiStrategyLockFallback = 2,  // 手动锁定备用方案
-    RedRoiStrategyLockSafeguard = 3, // 手动锁定兜底方案
-};
-
 enum RedRoiStrategyId
 {
     RedRoiStrategyNone = 0,
@@ -93,6 +85,43 @@ enum RedRoiStrategyId
     RedRoiStrategyFallback = 2,
     RedRoiStrategySafeguard = 3,
     RedRoiStrategyCoarse = 4,
+};
+
+struct RedDebugContext
+{
+    cv::Mat stage_images[RED_DEBUG_STAGE_COUNT];
+    cv::Rect stage_rois[RED_DEBUG_STAGE_COUNT];
+    cv::RotatedRect coarse_rr;
+    cv::Point2f coarse_quad[4] = {};
+    bool coarse_valid = false;
+    cv::Point2f local_bbox_quad[4] = {};
+    bool local_bbox_valid = false;
+    cv::Point2f fallback_quad[4] = {};
+    bool fallback_valid = false;
+    cv::Point2f chosen_quad[4] = {};
+    bool chosen_valid = false;
+    cv::RotatedRect refined_rr;
+    cv::Point2f refined_quad[4] = {};
+    bool refined_valid = false;
+    const char* strategy_name = "None";
+    const char* candidate_name = "None";
+};
+
+struct RedTimingStats
+{
+    long long detect_time_us = 0;
+    long long roi_time_us = 0;
+    long long chain_time_us = 0;
+};
+
+struct RedRuntimeState
+{
+    uint8_t active_strategy = RedRoiStrategyNone;
+    cv::RotatedRect locked_rr;
+    cv::Point2f locked_quad[4] = {};
+    float locked_confidence = 0.0f;
+    uint8_t locked_source_kind = 0;
+    bool locked_valid = false;
 };
 
 // model
@@ -103,25 +132,38 @@ extern uint8_t model_coord_flag; // 模型坐标标志位
 extern float red_block_area; // 红色色块面积
 extern int16_t bottom_left_x, bottom_left_y, red_block_w, red_block_h;
 extern FindBlockResult Red;
-extern cv::Mat red_debug_stage_images[RED_DEBUG_STAGE_COUNT];
-extern cv::Rect red_debug_stage_rois[RED_DEBUG_STAGE_COUNT];
+extern RedDebugContext g_red_debug;
+extern RedTimingStats g_red_timing;
+extern RedRuntimeState g_red_runtime;
 extern const char* red_debug_stage_names[RED_DEBUG_STAGE_COUNT];
-extern cv::RotatedRect red_debug_coarse_rr;
-extern cv::Point2f red_debug_coarse_quad[4];
-extern bool red_debug_coarse_valid;
-extern cv::Point2f red_debug_local_bbox_quad[4];
-extern bool red_debug_local_bbox_valid;
-extern cv::Point2f red_debug_fallback_quad[4];
-extern bool red_debug_fallback_valid;
-extern cv::Point2f red_debug_chosen_quad[4];
-extern bool red_debug_chosen_valid;
-extern cv::RotatedRect red_debug_refined_rr;
-extern cv::Point2f red_debug_refined_quad[4];
-extern bool red_debug_refined_valid;
-extern const char* red_debug_strategy_name;
-extern long long red_detect_time_us;               // detect_red_block 单次耗时（微秒）
-extern long long red_roi_time_us;                  // get_model_roi 单次耗时（微秒）
-extern long long red_chain_time_us;                // 红块检测+ROI框取链路总耗时（微秒）
+
+#define red_debug_stage_images     (g_red_debug.stage_images)
+#define red_debug_stage_rois       (g_red_debug.stage_rois)
+#define red_debug_coarse_rr        (g_red_debug.coarse_rr)
+#define red_debug_coarse_quad      (g_red_debug.coarse_quad)
+#define red_debug_coarse_valid     (g_red_debug.coarse_valid)
+#define red_debug_local_bbox_quad  (g_red_debug.local_bbox_quad)
+#define red_debug_local_bbox_valid (g_red_debug.local_bbox_valid)
+#define red_debug_fallback_quad    (g_red_debug.fallback_quad)
+#define red_debug_fallback_valid   (g_red_debug.fallback_valid)
+#define red_debug_chosen_quad      (g_red_debug.chosen_quad)
+#define red_debug_chosen_valid     (g_red_debug.chosen_valid)
+#define red_debug_refined_rr       (g_red_debug.refined_rr)
+#define red_debug_refined_quad     (g_red_debug.refined_quad)
+#define red_debug_refined_valid    (g_red_debug.refined_valid)
+#define red_debug_strategy_name    (g_red_debug.strategy_name)
+#define red_debug_candidate_name   (g_red_debug.candidate_name)
+
+#define red_detect_time_us         (g_red_timing.detect_time_us)
+#define red_roi_time_us            (g_red_timing.roi_time_us)
+#define red_chain_time_us          (g_red_timing.chain_time_us)
+
+#define g_red_roi_active_strategy   (g_red_runtime.active_strategy)
+#define g_red_roi_locked_rr         (g_red_runtime.locked_rr)
+#define g_red_roi_locked_quad       (g_red_runtime.locked_quad)
+#define g_red_roi_locked_confidence (g_red_runtime.locked_confidence)
+#define g_red_roi_locked_source_kind (g_red_runtime.locked_source_kind)
+#define g_red_roi_locked_valid      (g_red_runtime.locked_valid)
 
 /****************************** tensorflow ******************************/
 class TFLiteCameraClassifier // 模型处理类

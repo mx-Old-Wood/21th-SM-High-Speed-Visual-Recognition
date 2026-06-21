@@ -10,25 +10,9 @@ int16_t bottom_left_x = 0, bottom_left_y = 0, red_block_w = 0, red_block_h = 0;
 int8_t model_output[5] = {-1, -1, -1, -1, -1}; // 模型输出缓冲区（根据实际模型输出调整）
 const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与train.py提示顺序一致
 FindBlockResult Red;
-cv::Mat red_debug_stage_images[RED_DEBUG_STAGE_COUNT];
-cv::Rect red_debug_stage_rois[RED_DEBUG_STAGE_COUNT];
-cv::RotatedRect red_debug_coarse_rr;
-cv::Point2f red_debug_coarse_quad[4];
-bool red_debug_coarse_valid = false;
-cv::Point2f red_debug_local_bbox_quad[4];
-bool red_debug_local_bbox_valid = false;
-cv::Point2f red_debug_fallback_quad[4];
-bool red_debug_fallback_valid = false;
-cv::Point2f red_debug_chosen_quad[4];
-bool red_debug_chosen_valid = false;
-cv::RotatedRect red_debug_refined_rr;
-cv::Point2f red_debug_refined_quad[4];
-bool red_debug_refined_valid = false;
-const char* red_debug_strategy_name = "None";
-const char* red_debug_candidate_name = "None";
-long long red_detect_time_us = 0;
-long long red_roi_time_us = 0;
-long long red_chain_time_us = 0;
+RedDebugContext g_red_debug;
+RedTimingStats g_red_timing;
+RedRuntimeState g_red_runtime;
 const char* red_debug_stage_names[RED_DEBUG_STAGE_COUNT] =
 {
     "ROI",
@@ -63,12 +47,6 @@ constexpr float kCoarseHullShortScale = 1.24f;
 constexpr int kRedTimingLogInterval = 10;
 constexpr int kLocalSearchMinMarginX = 56;
 constexpr int kLocalSearchMinMarginY = 40;
-uint8_t g_red_roi_active_strategy = RedRoiStrategyNone;
-cv::RotatedRect g_red_roi_locked_rr;
-cv::Point2f g_red_roi_locked_quad[4];
-float g_red_roi_locked_confidence = 0.0f;
-uint8_t g_red_roi_locked_source_kind = RedQuadSourceNone;
-bool g_red_roi_locked_valid = false;
 unsigned int g_red_quad_pick_counts[RedQuadSourceCount] = {0};
 unsigned int g_red_quad_pick_total = 0;
 
@@ -1229,6 +1207,8 @@ retry_detect_scope:
                 cv::Point2f quad[4];
                 float score = -1.0f;
             };
+            std::vector<QuadCandidate> quad_candidates;
+            quad_candidates.reserve(4);
             auto strategy_rank =
                 [&](uint8_t strategy) -> int
             {
@@ -1245,23 +1225,29 @@ retry_detect_scope:
             {
                 for (int qi = 0; qi < 4; ++qi) dst[qi] = src[qi];
             };
-            auto add_candidate =
-                [&](QuadCandidate& best_candidate, const cv::Point2f quad[4], uint8_t strategy,
+            auto append_candidate =
+                [&](bool candidate_valid, const cv::Point2f quad[4], uint8_t strategy,
                     uint8_t source_kind)
             {
+                if (!candidate_valid) return;
                 float score = score_quad_candidate(quad);
                 if (score < 0.0f) return;
-                if (!best_candidate.valid ||
-                    score > best_candidate.score + 0.015f ||
-                    (std::fabs(score - best_candidate.score) <= 0.015f &&
-                     strategy_rank(strategy) > strategy_rank(best_candidate.strategy)))
-                {
-                    best_candidate.valid = true;
-                    best_candidate.strategy = strategy;
-                    best_candidate.source_kind = source_kind;
-                    best_candidate.score = score;
-                    for (int qi = 0; qi < 4; ++qi) best_candidate.quad[qi] = quad[qi];
-                }
+                QuadCandidate candidate;
+                candidate.valid = true;
+                candidate.strategy = strategy;
+                candidate.source_kind = source_kind;
+                candidate.score = score;
+                for (int qi = 0; qi < 4; ++qi) candidate.quad[qi] = quad[qi];
+                quad_candidates.push_back(candidate);
+            };
+            auto choose_better_candidate =
+                [&](const QuadCandidate& lhs, const QuadCandidate& rhs) -> bool
+            {
+                if (!rhs.valid) return lhs.valid;
+                if (!lhs.valid) return false;
+                if (lhs.score > rhs.score + 0.015f) return true;
+                if (rhs.score > lhs.score + 0.015f) return false;
+                return strategy_rank(lhs.strategy) > strategy_rank(rhs.strategy);
             };
 
             cv::RotatedRect raw_rr = cv::minAreaRect(contour_pts);
@@ -1313,11 +1299,19 @@ retry_detect_scope:
                 set_debug_quad(red_debug_fallback_quad, raw_rr_quad);
             }
 
+            append_candidate(edge_ok, edge_quad, RedRoiStrategyMain, RedQuadSourceEdge);
+            append_candidate(approx_ok, approx_quad, RedRoiStrategyFallback, RedQuadSourceApprox);
+            append_candidate(corner_ok, corner_quad, RedRoiStrategyFallback, RedQuadSourceCorner);
+            append_candidate(true, raw_rr_quad, RedRoiStrategySafeguard, RedQuadSourceRawRR);
+
             QuadCandidate best_candidate;
-            if (edge_ok) add_candidate(best_candidate, edge_quad, RedRoiStrategyMain, RedQuadSourceEdge);
-            if (approx_ok) add_candidate(best_candidate, approx_quad, RedRoiStrategyFallback, RedQuadSourceApprox);
-            if (corner_ok) add_candidate(best_candidate, corner_quad, RedRoiStrategyFallback, RedQuadSourceCorner);
-            add_candidate(best_candidate, raw_rr_quad, RedRoiStrategySafeguard, RedQuadSourceRawRR);
+            for (const auto& candidate : quad_candidates)
+            {
+                if (!best_candidate.valid || choose_better_candidate(candidate, best_candidate))
+                {
+                    best_candidate = candidate;
+                }
+            }
             if (!best_candidate.valid) return false;
 
             for (int qi = 0; qi < 4; ++qi) fallback_quad[qi] = best_candidate.quad[qi];
