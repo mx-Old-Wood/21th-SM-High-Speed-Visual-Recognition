@@ -219,8 +219,8 @@ void thread_image_control()
     #endif
     while (system_running.load())
     {
-        // if (system_self_lock && green_detect)
-        // {
+        if (system_self_lock && green_detect)
+        {
             // ===== BLDC 起转管理 =====
             if (BLDC_control.start_lock == false)
             {
@@ -342,7 +342,7 @@ void thread_image_control()
                 {
                     std::cerr << "\033[33m[Image Thread] 无有效图像数据，跳过处理\033[0m" << std::endl;
                 }
-            // }
+            }
             system_delay_ms(2); // 采集间隔，避免过快循环，释放CPU资源
         }
         else

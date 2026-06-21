@@ -7,26 +7,12 @@ float imu_gyro_x = 0.0f, imu_gyro_y = 0.0f, imu_gyro_z = 0.0f;
 float imu_acc_x = 0.0f, imu_acc_y = 0.0f, imu_acc_z = 0.0f;
 struct quaternion_solution gyro_quaternion =
 {
-    .acc_roll = 0.0f,
-    .acc_pitch = 0.0f,
-    .acc_yaw = 0.0f,
-    .gyro_roll = 0.0f,
-    .gyro_pitch = 0.0f,
-    .gyro_yaw = 0.0f,
     .q0 = 1.0f,
-    .q1 = 0.0f,
-    .q2 = 0.0f,
-    .q3 = 0.0f,
 };
 float I_ex = 0.0f, I_ey = 0.0f, I_ez = 0.0f;
 float param_Kp = 0.17; // 0.17
 float param_Ki = 0.004; // 0.004
-struct gyro_deal_element gyro_element =
-{
-    .island = 0.0f,
-    .model_turn_angle = 0.0f,
-    .model_return_angle = 0.0f,
-};
+struct gyro_deal_element gyro_element = {0};
 // POS PID
 struct PID_Pos gyro_dir_inner, differ_dir_outer;
 // 角速度环 set_speed = 80时gyro_Kp = 1.24，gyro_Ki = 0.005，gyro_Kd = 1.2
@@ -37,20 +23,20 @@ float gyro_Kd = 1.6f;
 float angle_Kp = 5.2f;
 float angle_Ki = 0.0f;
 float angle_Kd = 0.0f;
-float angle_island_Kp = 5.2;
+float angle_island_Kp = 7.6f;
 float angle_island_Ki = 0.0;
 float angle_island_Kd = 0.0;
 // 偏差环 set_speed = 80时differ_Kp1 = 0.0，differ_Kp2 = 1.0，differ_Kd = 0.0
 #if 0 == USE_SPEED_DECISION
-float differ_Kp1[10] = {0.0, 0.0, 0.2, 0.2, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0};
-float differ_Kp2[10] = {1.0, 1.1, 1.2, 1.3, 1.5, 1.0, 1.0, 1.0, 1.0, 1.0};
-float differ_Kp3[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}; // 近端
-float differ_Kd[10] = {0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+float differ_Kp1[] = {0.0, 0.0, 0.1, 0.1, 0.2, 0.2, 0.0, 0.0, 0.0, 0.0};
+float differ_Kp2[] = {1.0, 1.2, 1.3, 1.5, 1.7, 1.9, 1.0, 1.0, 1.0, 1.0};
+float differ_Kp3[] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}; // 近端
+float differ_Kd[] = {0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 #elif 1 == USE_SPEED_DECISION
-float differ_Kp1[10] = {0.0, 0.1, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0}; 
-float differ_Kp2[10] = {1.0, 1.1, 1.2, 1.2, 1.2, 1.0, 1.0, 1.0, 1.0, 1.0};
-float differ_Kp3[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}; // 近端
-float differ_Kd[10] = {1.0, 1.0, 1.5, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+float differ_Kp1[] = {0.0, 0.1, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0}; 
+float differ_Kp2[] = {1.0, 1.1, 1.2, 1.2, 1.2, 1.0, 1.0, 1.0, 1.0, 1.0};
+float differ_Kp3[] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}; // 近端
+float differ_Kd[] = {1.0, 1.0, 1.5, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 #endif
 // 滤波
 struct low_pass_filter gyro_yaw_filter;
@@ -89,24 +75,20 @@ void gyroscope_init(void)
         system_delay_ms(2);
     }
     // 计算陀螺仪零点漂移
-    if (gyro_count < GYROSCOPE_INIT_COUNT/5)
+    if (gyro_count < GYROSCOPE_INIT_COUNT / 5)
     {
-        gyro.init_velocity.acc_roll = 0.0;
-        gyro.init_velocity.acc_pitch = 0.0;
-        gyro.init_velocity.acc_yaw = 0.0;
-        gyro.init_velocity.gyro_roll = 0.0;
-        gyro.init_velocity.gyro_pitch = 0.0;
-        gyro.init_velocity.gyro_yaw = 0.0;
+        memset(&gyro.init_velocity, 0, sizeof(gyro.init_velocity));
         printf("gyroscope initial error.\r\n");
     }
     else
     {
-        gyro.init_velocity.gyro_roll /= gyro_count;
-        gyro.init_velocity.gyro_pitch /= gyro_count;
-        gyro.init_velocity.gyro_yaw /= gyro_count;
-        gyro.init_velocity.acc_roll /= gyro_count;
-        gyro.init_velocity.acc_pitch /= gyro_count;
-        gyro.init_velocity.acc_yaw /= gyro_count;
+        float inv = 1.0f / gyro_count;
+        gyro.init_velocity.gyro_roll  *= inv;
+        gyro.init_velocity.gyro_pitch *= inv;
+        gyro.init_velocity.gyro_yaw   *= inv;
+        gyro.init_velocity.acc_roll   *= inv;
+        gyro.init_velocity.acc_pitch  *= inv;
+        gyro.init_velocity.acc_yaw    *= inv;
         printf("gyroscope initial ok.\r\n");
     }
 }
@@ -118,52 +100,42 @@ void gyroscope_init(void)
  * @note 获取陀螺仪数据，包括加速度、角速度、磁力计
  * @author YuYu
  */
+static inline float gyro_calibrate(float raw, float offset, float scale, float deadzone)
+{
+    float value = (raw - offset) / scale;
+    return (fabs(value) < deadzone) ? 0.0f : value;
+}
+
+/**
+ * @brief 陀螺仪原始值校准
+ * @param raw 传感器原始值
+ * @param offset 零偏
+ * @param scale 缩放系数
+ * @param deadzone 死区阈值
+ * @return 校准后的值
+ * @author YuYu
+ */
 void gyroscope_get_data(void)
 {
-    // 获取陀螺仪数据
-    gyro.angular_acceleration.roll = (imu_dev.get_acc_x() - gyro.init_velocity.acc_roll)/ACC_SCALE_FACTOR;
-    if (fabs(gyro.angular_acceleration.roll) < ACC_STANDARD_DATA)
-    {
-        gyro.angular_acceleration.roll = 0.0f;
-    }
-    gyro.angular_acceleration.pitch = (imu_dev.get_acc_y() - gyro.init_velocity.acc_pitch)/ACC_SCALE_FACTOR;
-    if (fabs(gyro.angular_acceleration.pitch) < ACC_STANDARD_DATA)
-    {
-        gyro.angular_acceleration.pitch = 0.0f;
-    }
-    gyro.angular_acceleration.yaw = (imu_dev.get_acc_z() - gyro.init_velocity.acc_yaw)/ACC_SCALE_FACTOR;
-    if (fabs(gyro.angular_acceleration.yaw) < ACC_STANDARD_DATA)
-    {
-        gyro.angular_acceleration.yaw = 0.0f;
-    }
-    gyro.angular_velocity.roll = (imu_dev.get_gyro_x() - gyro.init_velocity.gyro_roll)/GYRO_SCALE_FACTOR;
-    if (fabs(gyro.angular_velocity.roll) < GYRO_STANDARD_DATA)
-    {
-        gyro.angular_velocity.roll = 0.0f;
-    }
-    gyro.angular_velocity.pitch = (imu_dev.get_gyro_y() - gyro.init_velocity.gyro_pitch)/GYRO_SCALE_FACTOR;
-    if (fabs(gyro.angular_velocity.pitch) < GYRO_STANDARD_DATA)
-    {
-        gyro.angular_velocity.pitch = 0.0f;
-    }
-    gyro.angular_velocity.yaw = (imu_dev.get_gyro_z() - gyro.init_velocity.gyro_yaw)/GYRO_SCALE_FACTOR;
-    if (fabs(gyro.angular_velocity.yaw) < GYRO_STANDARD_DATA)
-    {
-        gyro.angular_velocity.yaw = 0.0f;
-    }
+    gyro.angular_acceleration.roll  = gyro_calibrate(imu_dev.get_acc_x(), gyro.init_velocity.acc_roll,  ACC_SCALE_FACTOR, ACC_STANDARD_DATA);
+    gyro.angular_acceleration.pitch = gyro_calibrate(imu_dev.get_acc_y(), gyro.init_velocity.acc_pitch, ACC_SCALE_FACTOR, ACC_STANDARD_DATA);
+    gyro.angular_acceleration.yaw   = gyro_calibrate(imu_dev.get_acc_z(), gyro.init_velocity.acc_yaw,  ACC_SCALE_FACTOR, ACC_STANDARD_DATA);
+    gyro.angular_velocity.roll  = gyro_calibrate(imu_dev.get_gyro_x(), gyro.init_velocity.gyro_roll,  GYRO_SCALE_FACTOR, GYRO_STANDARD_DATA);
+    gyro.angular_velocity.pitch = gyro_calibrate(imu_dev.get_gyro_y(), gyro.init_velocity.gyro_pitch, GYRO_SCALE_FACTOR, GYRO_STANDARD_DATA);
+    gyro.angular_velocity.yaw   = gyro_calibrate(imu_dev.get_gyro_z(), gyro.init_velocity.gyro_yaw,   GYRO_SCALE_FACTOR, GYRO_STANDARD_DATA);
     if (DEV_IMU963RA == imu_dev.imu_type) // 九轴
     {
-        gyro.magnetometer.roll = imu_dev.get_mag_x();
+        gyro.magnetometer.roll  = imu_dev.get_mag_x();
         gyro.magnetometer.pitch = imu_dev.get_mag_y();
-        gyro.magnetometer.yaw = imu_dev.get_mag_z();
+        gyro.magnetometer.yaw   = imu_dev.get_mag_z();
     }
-    // 四元数解算
-    gyro_quaternion.acc_roll = ((float)gyro.angular_acceleration.roll * GYROSCOPE_FILTER_ALPHA) + gyro_quaternion.acc_roll * (1 - GYROSCOPE_FILTER_ALPHA);
-    gyro_quaternion.acc_pitch = ((float)gyro.angular_acceleration.pitch * GYROSCOPE_FILTER_ALPHA) + gyro_quaternion.acc_pitch * (1 - GYROSCOPE_FILTER_ALPHA);
-    gyro_quaternion.acc_yaw = ((float)gyro.angular_acceleration.yaw * GYROSCOPE_FILTER_ALPHA) + gyro_quaternion.acc_yaw * (1 - GYROSCOPE_FILTER_ALPHA);
-    gyro_quaternion.gyro_roll = ((float)gyro.angular_velocity.roll * MY_PI/180);
-    gyro_quaternion.gyro_pitch = ((float)gyro.angular_velocity.pitch * MY_PI/180);
-    gyro_quaternion.gyro_yaw = ((float)gyro.angular_velocity.yaw * MY_PI/180);
+    // 互补滤波 + 角度转换
+    gyro_quaternion.acc_roll  = gyro.angular_acceleration.roll  * GYROSCOPE_FILTER_ALPHA + gyro_quaternion.acc_roll  * (1.0f - GYROSCOPE_FILTER_ALPHA);
+    gyro_quaternion.acc_pitch = gyro.angular_acceleration.pitch * GYROSCOPE_FILTER_ALPHA + gyro_quaternion.acc_pitch * (1.0f - GYROSCOPE_FILTER_ALPHA);
+    gyro_quaternion.acc_yaw   = gyro.angular_acceleration.yaw   * GYROSCOPE_FILTER_ALPHA + gyro_quaternion.acc_yaw   * (1.0f - GYROSCOPE_FILTER_ALPHA);
+    gyro_quaternion.gyro_roll  = gyro.angular_velocity.roll  * MY_PI / 180.0f;
+    gyro_quaternion.gyro_pitch = gyro.angular_velocity.pitch * MY_PI / 180.0f;
+    gyro_quaternion.gyro_yaw   = gyro.angular_velocity.yaw   * MY_PI / 180.0f;
     gyroscope_deal_element();
 }
 
@@ -265,34 +237,23 @@ void gyro_get_angle(void)
  * @note 处理陀螺仪数据，包括元素积分
  * @author YuYu
  */
-void gyroscope_deal_element(void) 
+void gyroscope_deal_element(void)
 {
     // 环岛积分
-    if (judge_island.left_island_type >= 2 || judge_island.right_island_type >= 2)
+    if (judge_island.left_island_type != 0 || judge_island.right_island_type != 0)
     {
         gyro_get_angle();
-        static float last_yaw = 0.0f;
+        static float last_yaw;
         float delta_angle = gyro.angle.yaw - last_yaw;
-        if (delta_angle > 180.0f)
-        {
-            delta_angle -= 360.0f;
-        }
-        else if (delta_angle < -180.0f)
-        {
-            delta_angle += 360.0f;
-        }
+        delta_angle += (delta_angle >  180.0f) ? -360.0f : (delta_angle < -180.0f) ?  360.0f : 0.0f;
         last_yaw = gyro.angle.yaw;
         gyro_element.island += delta_angle;
     }
     // 转向积分
-    if (model_control.turn_flag == true)
-    {
+    if (model_control.turn_flag)
         gyro_element.model_turn_angle += gyro.angular_velocity.yaw * 0.01f;
-    }
-    else if (model_control.return_flag == true)
-    {
+    else if (model_control.return_flag)
         gyro_element.model_return_angle += gyro.angular_velocity.yaw * 0.01f;
-    }
 }
 
 /**
@@ -317,6 +278,16 @@ float fast_sqrt(float x)
 
 //=================================================== 转向环 =================================================
 /**
+ * @brief PID 状态字段归零
+ * @param p PID结构体指针
+ * @author YuYu
+ */
+static inline void pid_reset_state(struct PID_Pos *p)
+{
+    p->err = p->last_err = p->proportion = p->integral = p->differential = p->out = p->actual_out = 0.0f;
+}
+
+/**
  * @brief 初始化转向环PID
  * @param void
  * @return void
@@ -328,15 +299,9 @@ void dir_inner_init(void)
     gyro_dir_inner.Kp = gyro_Kp;
     gyro_dir_inner.Ki = gyro_Ki;
     gyro_dir_inner.Kd = gyro_Kd;
-    gyro_dir_inner.err = 0.0;
-    gyro_dir_inner.last_err = 0.0;
-    gyro_dir_inner.proportion = 0.0;
-    gyro_dir_inner.integral = 0.0;
-    gyro_dir_inner.differential = 0.0;
-    gyro_dir_inner.out = 0.0;
-    gyro_dir_inner.actual_out = 0.0;
-    gyro_dir_inner.limit_integral = set_speed * LIMIT_INNER_INTEGRAL; // 转向环积分限幅 set_speed * LIMIT_INNER_INTEGRAL
-    gyro_dir_inner.limit_actual_out = set_speed * LIMIT_INNER_OUT; // 转向环限幅 set_speed * LIMIT_INNER_OUT
+    pid_reset_state(&gyro_dir_inner);
+    gyro_dir_inner.limit_integral  = set_speed * LIMIT_INNER_INTEGRAL;
+    gyro_dir_inner.limit_actual_out = set_speed * LIMIT_INNER_OUT;
 }
 
 /**
@@ -349,30 +314,23 @@ void dir_inner_init(void)
 void dir_inner_pid(void)
 {
     // 角速度环
-    float actual_filter = lowpass_filter(&gyro_yaw_filter, gyro.angular_velocity.yaw * GYRO_SCALE_FACTOR, INNER_FILTER_ALPHA); // 使用 gyro 线程已读取的值，避免并发访问 IMU
-    gyro_dir_inner.set = differ_dir_outer.actual_out; // 30.0f（differ_dir_outer.actual_out）为基础图像偏差来确定 gyro_dir_inner.Kp, gyro_dir_inner.Kd
-    gyro_dir_inner.actual = actual_filter/GYRO_SCALE_FACTOR;
-    gyro_dir_inner.err = gyro_dir_inner.set - gyro_dir_inner.actual;
+    float actual_filter = lowpass_filter(&gyro_yaw_filter, gyro.angular_velocity.yaw * GYRO_SCALE_FACTOR, INNER_FILTER_ALPHA);
+    gyro_dir_inner.set    = differ_dir_outer.actual_out;
+    gyro_dir_inner.actual = actual_filter / GYRO_SCALE_FACTOR;
+    gyro_dir_inner.err    = gyro_dir_inner.set - gyro_dir_inner.actual;
     gyro_dir_inner.proportion = gyro_dir_inner.Kp * gyro_dir_inner.err;
     float delta_err = gyro_dir_inner.err - gyro_dir_inner.last_err;
-    if(fabs(delta_err) > INNER_DELTA_THRESHOLD)
-    {
+    // 积分：大偏差时累积，稳态时衰减
+    if (fabs(delta_err) > INNER_DELTA_THRESHOLD)
         gyro_dir_inner.integral += gyro_dir_inner.Ki * gyro_dir_inner.err;
-    }
     else
-    {
-        gyro_dir_inner.integral *= 0.95f;  // 稳态衰减，防止积分残留
-    }
+        gyro_dir_inner.integral *= 0.95f;
     gyro_dir_inner.integral = limit_value(gyro_dir_inner.integral, gyro_dir_inner.limit_integral, -gyro_dir_inner.limit_integral);
-    gyro_dir_inner.differential = gyro_dir_inner.Kd * (gyro_dir_inner.err - gyro_dir_inner.last_err);
+    gyro_dir_inner.differential = gyro_dir_inner.Kd * delta_err;
     gyro_dir_inner.last_err = gyro_dir_inner.err;
     gyro_dir_inner.out = gyro_dir_inner.proportion + gyro_dir_inner.integral + gyro_dir_inner.differential;
-    // 模型转向/回赛道阶段允许更大的输出限幅，增大转弯角度
-    float out_limit = gyro_dir_inner.limit_actual_out;
-    if (model_control.turn_flag == true || model_control.return_flag == true)
-    {
-        out_limit = gyro_dir_inner.limit_actual_out * LIMIT_TURN_MAX; // 识别后转向差速限幅扩大
-    }
+    // 模型转向/回赛道阶段允许更大的输出限幅
+    float out_limit = gyro_dir_inner.limit_actual_out * ((model_control.turn_flag || model_control.return_flag) ? LIMIT_TURN_MAX : 1.0f);
     gyro_dir_inner.actual_out = limit_value(gyro_dir_inner.out, out_limit, -out_limit);
 }
 
@@ -388,14 +346,8 @@ void differ_outer_init(void)
     differ_dir_outer.Kp = angle_Kp;
     differ_dir_outer.Ki = angle_Ki;
     differ_dir_outer.Kd = angle_Kd;
-    differ_dir_outer.err = 0.0;
-    differ_dir_outer.last_err = 0.0;
-    differ_dir_outer.proportion = 0.0;
-    differ_dir_outer.integral = 0.0;
-    differ_dir_outer.differential = 0.0;
-    differ_dir_outer.out = 0.0;
-    differ_dir_outer.actual_out = 0.0;
-    differ_dir_outer.limit_actual_out = PID_DIFFER_MAX; // 偏差环限幅
+    pid_reset_state(&differ_dir_outer);
+    differ_dir_outer.limit_actual_out = PID_DIFFER_MAX;
 }
 
 /**
@@ -407,32 +359,20 @@ void differ_outer_init(void)
  */
 void differ_outer_pid(void)
 {
-    if ((judge_island.left_island_type == 2 || judge_island.left_island_type == 4)
-        || (judge_island.right_island_type == 2 || judge_island.right_island_type == 4))
-    {
-        differ_dir_outer.Kp = angle_island_Kp;
-        differ_dir_outer.Ki = angle_island_Ki;
-        differ_dir_outer.Kd = angle_island_Kd;
-    }
-    else
-    {
-        differ_dir_outer.Kp = angle_Kp;
-        differ_dir_outer.Ki = angle_Ki;
-        differ_dir_outer.Kd = angle_Kd;
-    }
+    // 环岛1/2/3阶段切换为岛内 PID 参数
+    bool island_statue = (judge_island.left_island_type != 0 || judge_island.right_island_type != 0);
+    differ_dir_outer.Kp = island_statue ? angle_island_Kp : angle_Kp;
+    differ_dir_outer.Ki = island_statue ? angle_island_Ki : angle_Ki;
+    differ_dir_outer.Kd = island_statue ? angle_island_Kd : angle_Kd;
     differ_dir_outer.err = angle_line.differ_far;
     differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;
-    // 绕行期间：angle_line.differ_far 加了 BIAS 偏移，不是真实赛道偏差，累积积分会导致饱和和振荡
-    static bool last_detour_flag = false;
-    bool detour_flag = (model_control.turn_flag == true || model_control.return_flag == true);
+    // 绕行期间不累积积分，防止BIAS偏移导致饱和
+    static bool last_detour_flag;
+    bool detour_flag = (model_control.turn_flag || model_control.return_flag);
     if (!detour_flag)
-    {
         differ_dir_outer.integral += differ_dir_outer.Ki * differ_dir_outer.err;
-    }
     if (detour_flag != last_detour_flag)
-    {
-        differ_dir_outer.integral = 0.0f; // 状态切换时清零积分，进出绕行的边沿各清零一次，防止残留积分跳变
-    }
+        differ_dir_outer.integral = 0.0f;
     last_detour_flag = detour_flag;
     differ_dir_outer.differential = differ_dir_outer.Kd * (differ_dir_outer.err - differ_dir_outer.last_err);
     differ_dir_outer.last_err = differ_dir_outer.err;

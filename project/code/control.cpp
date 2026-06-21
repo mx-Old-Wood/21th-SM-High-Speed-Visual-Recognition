@@ -1,6 +1,6 @@
 #include "control.h"
 
-int16_t set_speed = 80; // 80(0) 100(1) 120(2) 140(3) 160(4) 170(5) 180(6) 190(7) 200(8)
+int16_t set_speed = 100; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -532,81 +532,52 @@ void bldc_control_start(void)
  */
 int16_t speed_decision(void)
 {
-    // 绕行期间（转向/回赛道）：偏差被人为加了BIAS偏移，不可用于速度决策，使用恒定速度
-    if (model_control.turn_flag == true || model_control.return_flag == true)
-    {
+    // 绕行期间不进行速度决策
+    if (model_control.turn_flag || model_control.return_flag)
         return constant_speed;
-    }
     static float speed_differ = 0.0f;
+    static float straight_accum = 0.0f;
     float new_differ = fabs(angle_line.differ_decision);
     // 非对称低通滤波：入弯快响应，出弯慢响应
     if (new_differ > speed_differ) // 偏差变大 → 入弯
-    {
         speed_differ = 0.25f * new_differ + 0.75f * speed_differ;
-    }
     else // 偏差变小 → 出弯/直道
-    {
         speed_differ = 0.15f * new_differ + 0.85f * speed_differ;
-    }
-    // 偏差处理
-    float differ = speed_differ;
-    float radio = (differ - SPEED_DEAD_ZONE) / (float)(FAR_DIFFER_MAX - SPEED_DEAD_ZONE);
-    radio = limit_value(radio, 1.0f, 0.0f);
-    float curve = 1.0f - exp(-radio * 3.0f); // 速度曲线
-    // 速度决策
-    float desire_speed = 0.0f;
-    if (judge_ramp.flag == true) // 坡道
-    {
-        desire_speed = (float)(constant_speed * RAMP_DECREASE_SPEED);
-    }
+    // 偏差 → 速度曲线
+    float radio = limit_value((speed_differ - SPEED_DEAD_ZONE) / (float)(FAR_DIFFER_MAX - SPEED_DEAD_ZONE), 1.0f, 0.0f);
+    float curve = 1.0f - exp(-radio * 3.0f);
+    // 速度决策 — 按元素优先级分支
+    float desire_speed;
+    bool enter_island_statue = (judge_island.left_island_type == 1 || judge_island.left_island_type == 2)
+                           || (judge_island.right_island_type == 1 || judge_island.right_island_type == 2);
+    // 直道条件：偏差稳定 + 边界延伸到远端 + 赛道宽度正常
+    bool straight_statue = fabs(angle_line.differ_far - angle_line.last_differ_far) < 4.0f
+                    && speed_differ < SPEED_DEAD_ZONE
+                    && verge.left_last_point.row  < (WANT_END_ROW + 8)
+                    && verge.right_last_point.row < (WANT_END_ROW + 8)
+                    && verge.left_last_point.column  > (LEFT_BOUNDARY_COLUMN + 23)
+                    && verge.right_last_point.column < (RIGHT_BOUNDARY_COLUMN - 23);
+    if (judge_ramp.flag) // 坡道
+        desire_speed = constant_speed * RAMP_DECREASE_SPEED;
     else if (judge_roadblock.left_roadblock_flag || judge_roadblock.right_roadblock_flag) // 避障
-    {
-        desire_speed = (float)constant_speed;
-    }
+        desire_speed = constant_speed;
     else if (judge_island.left_island_type || judge_island.right_island_type) // 环岛
-    {
-        // desire_speed = (float)decision.max_speed;
-        if ((judge_island.left_island_type == 1 || judge_island.left_island_type == 2) 
-            || (judge_island.right_island_type == 1 || judge_island.right_island_type == 2))
-        {
-            desire_speed = (float)constant_speed;
-        }
-        else
-        {
-            desire_speed = (float)(decision.max_speed - (decision.max_speed - constant_speed) * curve);
-        }
-    }
-    else if (fabs(angle_line.differ_far - angle_line.last_differ_far) < 4.0f && speed_differ < SPEED_DEAD_ZONE
-        && verge.left_last_point.row < (WANT_END_ROW + 8) && verge.right_last_point.row < (WANT_END_ROW + 8)
-        && verge.left_last_point.column > (LEFT_BOUNDARY_COLUMN + 28) && verge.right_last_point.column < (RIGHT_BOUNDARY_COLUMN - 28)) // 直道
+        desire_speed = enter_island_statue ? constant_speed : decision.max_speed - (decision.max_speed - constant_speed) * curve;
+    else if (straight_statue) // 直道
     {
         float straight_curve = 1.0f - limit_value(speed_differ / SPEED_DEAD_ZONE, 1.0f, 0.0f);
-        float straight_decrese = constant_speed * (STRAIGHT_SPEED - 1) * straight_curve;
-        desire_speed = (float)(constant_speed * STRAIGHT_SPEED - straight_decrese);
+        float straight_target = constant_speed * STRAIGHT_SPEED - constant_speed * (STRAIGHT_SPEED - 1.0f) * straight_curve;
+        straight_accum += (straight_target - straight_accum) * 0.1f; // EMA 平滑加速，避免瞬间跳变
+        desire_speed = straight_accum;
     }
     else
-    {
-        desire_speed = (float)(decision.max_speed - (decision.max_speed - decision.min_speed) * curve);
-    }
-    // 平滑速度变化
+        desire_speed = decision.max_speed - (decision.max_speed - decision.min_speed) * curve;
+    if (!straight_statue)
+        straight_accum = constant_speed; // 非直道时重置加速器
+    // 平滑速度变化：减速允许更快，加速保持可控速率
     int16_t differ_speed = (int16_t)(desire_speed - decision.last_speed);
-    if (differ_speed < 0) // 需要减速 → 允许更快降速
-    {
-        differ_speed = limit_value(differ_speed, 0, -DECREASE_MAX_SPEED);
-    }
-    else // 需要加速 → 保持原有速率
-    {
-        differ_speed = limit_value(differ_speed, INCREASE_MAX_SPEED, 0);
-    }
-    decision.target_speed = decision.last_speed + differ_speed;
-    decision.last_speed = decision.target_speed;
-    return decision.target_speed;
-    // float radio = fabs(angle_line.differ_decision/(FAR_DIFFER_MAX));
-    // if (radio > 1.0f || judge_ramp.flag == true)
-    // {
-    //     radio = 1.0f; // 限制最大比例，防止速度过低或负值
-    // }
-    // decision.target_speed = (int16_t)(decision.max_speed - (decision.max_speed - decision.min_speed) * radio);
-    // return decision.target_speed;
+    differ_speed = (differ_speed < 0) ? (int16_t)limit_value(differ_speed, 0, -DECREASE_MAX_SPEED) : (int16_t)limit_value(differ_speed, INCREASE_MAX_SPEED, 0);
+    decision.last_speed += differ_speed;
+    return decision.last_speed;
 }
 //=================================================== 速度决策 =================================================

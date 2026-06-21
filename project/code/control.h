@@ -107,13 +107,14 @@ extern BLDC_control_struct BLDC_control;
 
 //=================================================== 速度决策 =================================================
 #define USE_SPEED_DECISION                  (0)
-#define SPEED_DEAD_ZONE                     (8.0)   // 直道误差死区
-#define STRAIGHT_SPEED                      (1.4)   // 直道最大速度
+#define SPEED_DEAD_ZONE                     (6.0)   // 直道误差死区
+#define STRAIGHT_SPEED                      (1.5)   // 直道最大速度
 #define RAMP_DECREASE_SPEED                 (0.8)   // 坡道最大速度 0.8 * set_speed
 #define MAX_SPEED_COEFFICIENT               (1.2)   // 最大速度系数
 #define MIN_SPEED_COEFFICIENT               (0.9)   // 最小速度系数
 #define INCREASE_MAX_SPEED                  (3)     // 最大增加速度 3
 #define DECREASE_MAX_SPEED                  (6)     // 最大减少速度 6
+#define STRAIGHT_ACC_SPEED                  (0.1)   // 直道路加速系数
 
 struct speed_decision_struct // 速度决策结构体
 {

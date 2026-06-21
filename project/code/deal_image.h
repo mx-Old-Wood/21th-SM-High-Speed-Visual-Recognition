@@ -4,9 +4,10 @@
 #include "zf_common_headfile.hpp"
 
 //=================================================== 基础循迹 =================================================
-#define RANGE_COLUMN               (6)         // 寻找预测列的阈值
-#define FAR_SEARCH_ROW             (80)
-#define NEAR_SEARCH_ROW            (40)
+#define RANGE_COLUMN                (4)         // 寻找预测列的阈值
+#define LOSE_THRESHOLD              (2)         // 丢线阈值
+#define FAR_SEARCH_ROW              (70)
+#define NEAR_SEARCH_ROW             (40)
 
 extern uint8_t want_start_row;
 extern uint8_t want_end_row;
@@ -30,6 +31,7 @@ void search_line_error(void); // 搜索线错误
 #define CROSS_RIGHT_INFLECTION      (52)        // 右拐点最小行
 #define CROSS_INFLECTION_ROW        (28)        // 拐点行差异
 #define CROSS_INFLECTION_COLUMN     (24)        // 拐点列差异
+#define CROSS_DIFFER_INFLECTION     (20)        // 结束列和拐点列差异
 #define SEARCH_HEIGHT               (16)        // 寻找尖点高度
 #define CROSS_RANG_ROW              (5)         // 十字调整行
 #define CROSS_RANG_COL              (10)        // 十字调整列

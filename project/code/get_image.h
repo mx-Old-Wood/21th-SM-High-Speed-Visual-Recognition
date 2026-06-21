@@ -116,9 +116,9 @@ struct image_differ // 图像偏差
 extern struct image_differ angle_line;
 
 void deal_image_differ(void); // 处理图像偏差
-void calculate_far_differ(uint8_t far_angle_line); // 计算远端偏差
-void calculate_near_differ(uint8_t near_angle_line); // 计算近端偏差
-void calculate_BLDC_differ(uint8_t BLDC_angle_line); // 计算BLDC偏差
+void calculate_far_differ(void); // 计算远端偏差
+void calculate_near_differ(void); // 计算近端偏差
+void calculate_BLDC_differ(void); // 计算BLDC偏差
 //=================================================== 偏差处理 =================================================
 
 //=================================================== 辅助函数 =================================================
