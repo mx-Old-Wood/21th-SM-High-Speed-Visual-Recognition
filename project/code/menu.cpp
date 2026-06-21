@@ -1,4 +1,5 @@
 #include "menu.h"
+#include "deal_model.h"
 
 /****************************** Menu Config ******************************
 Up Button: + (移动/增加)
@@ -20,6 +21,22 @@ static uint8 step_index = STEP_DEFAULT_NUMBER; // 当前步进值索引
 static float step_unit[STEP_LENGTH] = {0.02, 0.05, 0.1, 1.0, 2.0, 5.0, 10.0}; // 可调节的步进值
 static int red_block_debug_stage_index = 0; // 红色色块调试步骤预览索引
 const char* menu_action_name = NULL; // 菜单动作名称
+RedDebugContext g_red_debug;
+const char* red_debug_stage_names[RED_DEBUG_STAGE_COUNT] =
+{
+    "ROI",
+    "RedMask",
+    "Boundary",
+    "Masked",
+    "Morph",
+    "Refined",
+    "CoarseRR",
+    "EdgeSnapQuad",
+    "FallbackQuad",
+    "CoarseQuad",
+    "ChosenQuad",
+    "FinalQuad"
+};
 static bool departure_dialog_show = false; // 发车确认对话框显示标志
 // Flash initial
 static UI_menu menu_array[MENU_MAX_SIZE]; // 存储菜单节点
@@ -35,6 +52,37 @@ zf_driver_gpio *keys[5] = {&key_1, &key_2, &key_3, &key_4, &key_5}; // 按键指
 
 static int16_t calculate_string_width(const char *string);
 static void fill_rect(uint16 x, uint16 y, uint16 w, uint16 h, uint16 color);
+
+bool should_capture_red_debug_images(void)
+{
+    if (menu_action_name == NULL) return false;
+    return (std::strcmp(menu_action_name, "Red Block Debug") == 0) ||
+           (std::strcmp(menu_action_name, "Perspective ROI Debug") == 0);
+}
+
+const char* red_roi_strategy_to_name(uint8_t strategy)
+{
+    switch (strategy)
+    {
+    case RedRoiStrategyMain: return "Main";
+    case RedRoiStrategyFallback: return "Fallback";
+    case RedRoiStrategySafeguard: return "Safeguard";
+    case RedRoiStrategyCoarse: return "Coarse";
+    default: return "None";
+    }
+}
+
+const char* red_quad_source_to_name(uint8_t source_kind)
+{
+    switch (source_kind)
+    {
+    case 1: return "edge_quad";
+    case 2: return "approx_quad";
+    case 3: return "corner_quad";
+    case 4: return "raw_rr_quad";
+    default: return "None";
+    }
+}
 
 /**
  * @brief 初始化菜单系统

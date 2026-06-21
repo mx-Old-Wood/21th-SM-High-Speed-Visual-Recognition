@@ -35,7 +35,6 @@
 #define  LOG_PRINT_FREQUENCY        (1) // 每N帧打印一次推理结果（降低刷屏频率）
 #define  ENABLE_FIRST_FRAME_DEBUG   (true) // 打印第一帧的完整预处理日志（调试用）
 #define  MODEL_TESTING              (0)  // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块 
-#define  RED_DEBUG_STAGE_COUNT      (12)
 
 enum image_categories
 {
@@ -87,26 +86,6 @@ enum RedRoiStrategyId
     RedRoiStrategyCoarse = 4,
 };
 
-struct RedDebugContext
-{
-    cv::Mat stage_images[RED_DEBUG_STAGE_COUNT];
-    cv::Rect stage_rois[RED_DEBUG_STAGE_COUNT];
-    cv::RotatedRect coarse_rr;
-    cv::Point2f coarse_quad[4] = {};
-    bool coarse_valid = false;
-    cv::Point2f local_bbox_quad[4] = {};
-    bool local_bbox_valid = false;
-    cv::Point2f fallback_quad[4] = {};
-    bool fallback_valid = false;
-    cv::Point2f chosen_quad[4] = {};
-    bool chosen_valid = false;
-    cv::RotatedRect refined_rr;
-    cv::Point2f refined_quad[4] = {};
-    bool refined_valid = false;
-    const char* strategy_name = "None";
-    const char* candidate_name = "None";
-};
-
 struct RedTimingStats
 {
     long long detect_time_us = 0;
@@ -132,27 +111,8 @@ extern uint8_t model_coord_flag; // 模型坐标标志位
 extern float red_block_area; // 红色色块面积
 extern int16_t bottom_left_x, bottom_left_y, red_block_w, red_block_h;
 extern FindBlockResult Red;
-extern RedDebugContext g_red_debug;
 extern RedTimingStats g_red_timing;
 extern RedRuntimeState g_red_runtime;
-extern const char* red_debug_stage_names[RED_DEBUG_STAGE_COUNT];
-
-#define red_debug_stage_images     (g_red_debug.stage_images)
-#define red_debug_stage_rois       (g_red_debug.stage_rois)
-#define red_debug_coarse_rr        (g_red_debug.coarse_rr)
-#define red_debug_coarse_quad      (g_red_debug.coarse_quad)
-#define red_debug_coarse_valid     (g_red_debug.coarse_valid)
-#define red_debug_local_bbox_quad  (g_red_debug.local_bbox_quad)
-#define red_debug_local_bbox_valid (g_red_debug.local_bbox_valid)
-#define red_debug_fallback_quad    (g_red_debug.fallback_quad)
-#define red_debug_fallback_valid   (g_red_debug.fallback_valid)
-#define red_debug_chosen_quad      (g_red_debug.chosen_quad)
-#define red_debug_chosen_valid     (g_red_debug.chosen_valid)
-#define red_debug_refined_rr       (g_red_debug.refined_rr)
-#define red_debug_refined_quad     (g_red_debug.refined_quad)
-#define red_debug_refined_valid    (g_red_debug.refined_valid)
-#define red_debug_strategy_name    (g_red_debug.strategy_name)
-#define red_debug_candidate_name   (g_red_debug.candidate_name)
 
 #define red_detect_time_us         (g_red_timing.detect_time_us)
 #define red_roi_time_us            (g_red_timing.roi_time_us)

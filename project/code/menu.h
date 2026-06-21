@@ -22,6 +22,7 @@
 #define  KEY_MAX_NUMBER         (5)
 /****************************** UI Config ******************************/
 #define  USE_UI_MENU            (0) // 是否使用UI菜单系统
+#define  RED_DEBUG_STAGE_COUNT  (12)
 
 /****************************** Menu Config ******************************/
 enum menu_type // 菜单节点类型
@@ -49,7 +50,50 @@ struct UI_menu // 菜单节点结构体
     struct UI_menu *nextnode;   // 下一个兄弟节点
     struct UI_menu *lastnode;   // 上一个兄弟节点
 };
+struct RedDebugContext
+{
+    cv::Mat stage_images[RED_DEBUG_STAGE_COUNT];
+    cv::Rect stage_rois[RED_DEBUG_STAGE_COUNT];
+    cv::RotatedRect coarse_rr;
+    cv::Point2f coarse_quad[4] = {};
+    bool coarse_valid = false;
+    cv::Point2f local_bbox_quad[4] = {};
+    bool local_bbox_valid = false;
+    cv::Point2f fallback_quad[4] = {};
+    bool fallback_valid = false;
+    cv::Point2f chosen_quad[4] = {};
+    bool chosen_valid = false;
+    cv::RotatedRect refined_rr;
+    cv::Point2f refined_quad[4] = {};
+    bool refined_valid = false;
+    const char* strategy_name = "None";
+    const char* candidate_name = "None";
+};
+
 extern const char* menu_action_name; // 菜单动作名称
+extern RedDebugContext g_red_debug;
+extern const char* red_debug_stage_names[RED_DEBUG_STAGE_COUNT];
+
+#define red_debug_stage_images     (g_red_debug.stage_images)
+#define red_debug_stage_rois       (g_red_debug.stage_rois)
+#define red_debug_coarse_rr        (g_red_debug.coarse_rr)
+#define red_debug_coarse_quad      (g_red_debug.coarse_quad)
+#define red_debug_coarse_valid     (g_red_debug.coarse_valid)
+#define red_debug_local_bbox_quad  (g_red_debug.local_bbox_quad)
+#define red_debug_local_bbox_valid (g_red_debug.local_bbox_valid)
+#define red_debug_fallback_quad    (g_red_debug.fallback_quad)
+#define red_debug_fallback_valid   (g_red_debug.fallback_valid)
+#define red_debug_chosen_quad      (g_red_debug.chosen_quad)
+#define red_debug_chosen_valid     (g_red_debug.chosen_valid)
+#define red_debug_refined_rr       (g_red_debug.refined_rr)
+#define red_debug_refined_quad     (g_red_debug.refined_quad)
+#define red_debug_refined_valid    (g_red_debug.refined_valid)
+#define red_debug_strategy_name    (g_red_debug.strategy_name)
+#define red_debug_candidate_name   (g_red_debug.candidate_name)
+
+bool should_capture_red_debug_images(void);
+const char* red_roi_strategy_to_name(uint8_t strategy);
+const char* red_quad_source_to_name(uint8_t source_kind);
 /****************************** Button Config ******************************/
 extern uint8_t key_num; // 按键数量
 extern zf_driver_gpio key_1, key_2, key_3, key_4, key_5; // 按键引脚

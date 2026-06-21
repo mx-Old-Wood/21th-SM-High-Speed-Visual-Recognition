@@ -10,24 +10,8 @@ int16_t bottom_left_x = 0, bottom_left_y = 0, red_block_w = 0, red_block_h = 0;
 int8_t model_output[5] = {-1, -1, -1, -1, -1}; // 模型输出缓冲区（根据实际模型输出调整）
 const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与train.py提示顺序一致
 FindBlockResult Red;
-RedDebugContext g_red_debug;
 RedTimingStats g_red_timing;
 RedRuntimeState g_red_runtime;
-const char* red_debug_stage_names[RED_DEBUG_STAGE_COUNT] =
-{
-    "ROI",
-    "RedMask",
-    "Boundary",
-    "Masked",
-    "Morph",
-    "Refined",
-    "CoarseRR",
-    "EdgeSnapQuad",
-    "FallbackQuad",
-    "CoarseQuad",
-    "ChosenQuad",
-    "FinalQuad"
-};
 /****************************** model ******************************/
 
 namespace
@@ -49,38 +33,6 @@ constexpr int kLocalSearchMinMarginX = 56;
 constexpr int kLocalSearchMinMarginY = 40;
 unsigned int g_red_quad_pick_counts[RedQuadSourceCount] = {0};
 unsigned int g_red_quad_pick_total = 0;
-
-const char* red_roi_strategy_to_name(uint8_t strategy)
-{
-    switch (strategy)
-    {
-    case RedRoiStrategyMain: return "Main";
-    case RedRoiStrategyFallback: return "Fallback";
-    case RedRoiStrategySafeguard: return "Safeguard";
-    case RedRoiStrategyCoarse: return "Coarse";
-    default: return "None";
-    }
-}
-
-const char* red_quad_source_to_name(uint8_t source_kind)
-{
-    switch (source_kind)
-    {
-    case RedQuadSourceEdge: return "edge_quad";
-    case RedQuadSourceApprox: return "approx_quad";
-    case RedQuadSourceCorner: return "corner_quad";
-    case RedQuadSourceRawRR: return "raw_rr_quad";
-    default: return "None";
-    }
-}
-
-
-bool should_capture_red_debug_images()
-{
-    if (menu_action_name == NULL) return false;
-    return (std::strcmp(menu_action_name, "Red Block Debug") == 0) ||
-           (std::strcmp(menu_action_name, "Perspective ROI Debug") == 0);
-}
 
 // 将旋转矩形统一整理为左上、右上、右下、左下，供后续透视 ROI 直接使用。
 void order_rotated_rect_quad(const cv::RotatedRect& rr, cv::Point2f ordered[4])
