@@ -217,8 +217,8 @@ void UI_menu_init(void)
     }
     if(repository_fifth != NULL) // Model Parameter 目录
     {
-        creat_UI_menu_folder(repository_fifth, "Model Detect");
-        creat_UI_menu_folder(repository_fifth, "Red Block Debug");
+        repository_fifth->creat_UI_menu_folder("Model Detect");
+        repository_fifth->creat_UI_menu_folder("Red Block Debug");
     }
     if (repository_sixth != nullptr) // Restore Original 目录
     {
@@ -370,7 +370,7 @@ void UI_menu_display(void)
                     float OTSU_threshold = cv::threshold(menu_binary, menu_binary, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
                     cv::threshold(menu_binary, menu_binary, OTSU_threshold - adaption_threshold, 255, cv::THRESH_BINARY);
                     search_image_edge();
-                    obtain_middle_line();
+                    center.obtain_middle_line(verge);
 
                     model_control.return_flag = false;
                     bool detected = detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
@@ -487,7 +487,7 @@ void UI_menu_display(void)
                     float OTSU_threshold = cv::threshold(menu_binary, menu_binary, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
                     cv::threshold(menu_binary, menu_binary, OTSU_threshold - adaption_threshold, 255, cv::THRESH_BINARY);
                     search_image_edge();
-                    obtain_middle_line();
+                    center.obtain_middle_line(verge);
 
                     model_control.return_flag = false;
                     bool detected = detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);

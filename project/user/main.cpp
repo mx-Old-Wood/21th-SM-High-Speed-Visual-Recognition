@@ -329,7 +329,7 @@ void thread_model()
             // 红色色块检测：未检测到时每2帧检测一次，检测到后或转向阶段每帧都检测
             if (stop.detect_RGB_red == true || model_control.turn_flag == true)
             {
-                detect_red_block();
+                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
                 // 检测到合格色块 → 进行模型推理
                 if (stop.detect_RGB_red == true && model_type == 0 && model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA)
                 {
@@ -349,7 +349,7 @@ void thread_model()
             else if (++red_detect_count >= 2)
             {
                 red_detect_count = 0;
-                detect_red_block();
+                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
             }
         }
         else
