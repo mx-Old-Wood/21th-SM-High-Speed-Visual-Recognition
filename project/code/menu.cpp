@@ -16,15 +16,14 @@ zf_device_ips200 ips200; // 定义IPS200屏幕的设备对象
 // Menu initial
 UI_menu first_totalnode; // 根菜单
 static uint8 menu_array_index = 0; // 当前分配菜单的节点数量
-UI_menu *last_totalnode = NULL; // 上一次菜单层级
-UI_menu first_subnode, second_subnode, third_subnode, fourth_subnode, fifth_subnode; // 子菜单
+UI_menu *last_totalnode = nullptr; // 上一次菜单层级
 UI_menu *arrow; // 当前选中的菜单指针(光标)
 UI_menu *last_arrow; // 上一次选中的菜单项
 static bool arrow_lock = false; // 箭头是否处于“编辑”状态 = arrow->select
 static uint8 step_index = STEP_DEFAULT_NUMBER; // 当前步进值索引
 static float step_unit[STEP_LENGTH] = {0.02, 0.05, 0.1, 1.0, 2.0, 5.0, 10.0}; // 可调节的步进值
 static int red_block_debug_stage_index = 0; // 红色色块调试步骤预览索引
-const char* menu_action_name = NULL; // 菜单动作名称
+const char* menu_action_name = nullptr; // 菜单动作名称
 static bool departure_dialog_show = false; // 发车确认对话框显示标志
 // Flash initial
 static UI_menu menu_array[MENU_MAX_SIZE]; // 存储菜单节点
@@ -105,123 +104,114 @@ void UI_menu_init(void)
     // ips200.show_rgb565_image(0, 20, (const uint16 *)gImage_2, 239, 240, 239, 240, 0); // 管家
     // system_delay_ms(1000);
     // ips200.clear();
-    // 初始化根菜单
-    first_totalnode.data = NULL;
-    first_totalnode.totalnode = NULL;
-    first_totalnode.subnode = NULL;
-    first_totalnode.nextnode = NULL;
-    first_totalnode.lastnode = NULL;
-    first_totalnode.type = menu_folder;
+    // 初始化根菜单（构造函数已处理零初始化）
     first_totalnode.name = "UI menu";
-    first_totalnode.sequence_number = 0;
-    first_totalnode.select = false;
-    first_totalnode.member = 0;
-    last_arrow = NULL;
+    last_arrow = nullptr;
     // 初始化子菜单
-    UI_menu *repository_first = creat_UI_menu_folder(&first_totalnode, "Constant Parameter"); // 常量参数
-    UI_menu *repository_second = creat_UI_menu_folder(&first_totalnode, "Image Parameter"); // 图像参数
-    UI_menu *repository_third = creat_UI_menu_folder(&first_totalnode, "PID Parameter"); // PID参数
-    UI_menu *repository_fourth = creat_UI_menu_folder(&first_totalnode, "Element Parameter"); // 元素参数
-    UI_menu *repository_fifth = creat_UI_menu_folder(&first_totalnode, "Model Parameter"); // 模型参数
-    UI_menu *repository_sixth = creat_UI_menu_folder(&first_totalnode, "Restore Original"); // 恢复默认参数
+    UI_menu *repository_first = first_totalnode.creat_UI_menu_folder("Constant Parameter"); // 常量参数
+    UI_menu *repository_second = first_totalnode.creat_UI_menu_folder("Image Parameter"); // 图像参数
+    UI_menu *repository_third = first_totalnode.creat_UI_menu_folder("PID Parameter"); // PID参数
+    UI_menu *repository_fourth = first_totalnode.creat_UI_menu_folder("Element Parameter"); // 元素参数
+    UI_menu *repository_fifth = first_totalnode.creat_UI_menu_folder("Model Parameter"); // 模型参数
+    UI_menu *repository_sixth = first_totalnode.creat_UI_menu_folder("Restore Original"); // 恢复默认参数
     // 初始化子菜单
-    if (repository_first != NULL) // Constant Parameter 目录
+    if (repository_first != nullptr) // Constant Parameter 目录
     {
-        creat_UI_menu_parameter(repository_first, "Set Speed", &set_speed, int16_data);
-        creat_UI_menu_parameter(repository_first, "BLDC Line", &angle_line.BLDC, uint8_data);
-        creat_UI_menu_parameter(repository_first, "Far Line", &angle_line.far, uint8_data);
+        repository_first->creat_UI_menu_parameter("Set Speed", &set_speed, int16_data);
+        repository_first->creat_UI_menu_parameter("BLDC Line", &angle_line.BLDC, uint8_data);
+        repository_first->creat_UI_menu_parameter("Far Line", &angle_line.far, uint8_data);
     }
-    if (repository_second != NULL) // Image Parameter 目录
+    if (repository_second != nullptr) // Image Parameter 目录
     {
-        creat_UI_menu_folder(repository_second, "Color Image");
-        creat_UI_menu_folder(repository_second, "Gray Image");
-        creat_UI_menu_folder(repository_second, "Binary Image");
-        creat_UI_menu_folder(repository_second, "Customized Image");
+        repository_second->creat_UI_menu_folder("Color Image");
+        repository_second->creat_UI_menu_folder("Gray Image");
+        repository_second->creat_UI_menu_folder("Binary Image");
+        repository_second->creat_UI_menu_folder("Customized Image");
     }
-    if (repository_third != NULL) // PID Parameter 目录
+    if (repository_third != nullptr) // PID Parameter 目录
     {
         // 初始化子菜单 PID Parameter
-        UI_menu *image_loop = creat_UI_menu_folder(repository_third, "Image Loop");
-        UI_menu *angle_loop = creat_UI_menu_folder(repository_third, "Angle Loop");
-        UI_menu *acc_loop = creat_UI_menu_folder(repository_third, "ACC Loop");
-        UI_menu *speed_loop = creat_UI_menu_folder(repository_third, "Speed Loop");
-        if (image_loop != NULL) // Image Loop 目录
+        UI_menu *image_loop = repository_third->creat_UI_menu_folder("Image Loop");
+        UI_menu *angle_loop = repository_third->creat_UI_menu_folder("Angle Loop");
+        UI_menu *acc_loop = repository_third->creat_UI_menu_folder("ACC Loop");
+        UI_menu *speed_loop = repository_third->creat_UI_menu_folder("Speed Loop");
+        if (image_loop != nullptr) // Image Loop 目录
         {
-            creat_UI_menu_parameter(image_loop, "Kp1", &differ_Kp1[SET_DIFFER_TYPE], float_data);
-            creat_UI_menu_parameter(image_loop, "Kp2", &differ_Kp2[SET_DIFFER_TYPE], float_data);
-            creat_UI_menu_parameter(image_loop, "Kp3", &differ_Kp3[SET_DIFFER_TYPE], float_data);
-            creat_UI_menu_parameter(image_loop, "Kd", &differ_Kd[SET_DIFFER_TYPE], float_data);
+            image_loop->creat_UI_menu_parameter("Kp1", &differ_Kp1[SET_DIFFER_TYPE], float_data);
+            image_loop->creat_UI_menu_parameter("Kp2", &differ_Kp2[SET_DIFFER_TYPE], float_data);
+            image_loop->creat_UI_menu_parameter("Kp3", &differ_Kp3[SET_DIFFER_TYPE], float_data);
+            image_loop->creat_UI_menu_parameter("Kd", &differ_Kd[SET_DIFFER_TYPE], float_data);
         }
-        if (angle_loop != NULL) // Angle Loop 目录
+        if (angle_loop != nullptr) // Angle Loop 目录
         {
-            creat_UI_menu_parameter(angle_loop, "Kp", &differ_dir_outer.Kp, float_data);
-            creat_UI_menu_parameter(angle_loop, "Ki", &differ_dir_outer.Ki, float_data);
-            creat_UI_menu_parameter(angle_loop, "Kd", &differ_dir_outer.Kd, float_data);
+            angle_loop->creat_UI_menu_parameter("Kp", &differ_dir_outer.Kp, float_data);
+            angle_loop->creat_UI_menu_parameter("Ki", &differ_dir_outer.Ki, float_data);
+            angle_loop->creat_UI_menu_parameter("Kd", &differ_dir_outer.Kd, float_data);
         }
-        if (acc_loop != NULL) // ACC Loop 目录
+        if (acc_loop != nullptr) // ACC Loop 目录
         {
-            creat_UI_menu_parameter(acc_loop, "Kp", &gyro_dir_inner.Kp, float_data);
-            creat_UI_menu_parameter(acc_loop, "Ki", &gyro_dir_inner.Ki, float_data);
-            creat_UI_menu_parameter(acc_loop, "Kd", &gyro_dir_inner.Kd, float_data);
+            acc_loop->creat_UI_menu_parameter("Kp", &gyro_dir_inner.Kp, float_data);
+            acc_loop->creat_UI_menu_parameter("Ki", &gyro_dir_inner.Ki, float_data);
+            acc_loop->creat_UI_menu_parameter("Kd", &gyro_dir_inner.Kd, float_data);
         }
-        if (speed_loop != NULL) // Speed Loop 目录
+        if (speed_loop != nullptr) // Speed Loop 目录
         {
-            creat_UI_menu_parameter(speed_loop, "Kp", &left_speed.Kp, float_data);
-            creat_UI_menu_parameter(speed_loop, "Ki", &left_speed.Ki, float_data);
-            creat_UI_menu_parameter(speed_loop, "Kd", &left_speed.Kd, float_data);
-            creat_UI_menu_parameter(speed_loop, "Kp", &right_speed.Kp, float_data);
-            creat_UI_menu_parameter(speed_loop, "Ki", &right_speed.Ki, float_data);
-            creat_UI_menu_parameter(speed_loop, "Kd", &right_speed.Kd, float_data);
+            speed_loop->creat_UI_menu_parameter("Kp", &left_speed.Kp, float_data);
+            speed_loop->creat_UI_menu_parameter("Ki", &left_speed.Ki, float_data);
+            speed_loop->creat_UI_menu_parameter("Kd", &left_speed.Kd, float_data);
+            speed_loop->creat_UI_menu_parameter("Kp", &right_speed.Kp, float_data);
+            speed_loop->creat_UI_menu_parameter("Ki", &right_speed.Ki, float_data);
+            speed_loop->creat_UI_menu_parameter("Kd", &right_speed.Kd, float_data);
         }
     }
-    if (repository_fourth != NULL) // Element Parameter 目录
+    if (repository_fourth != nullptr) // Element Parameter 目录
     {
         // 初始化子菜单 Element Parameter
-        UI_menu *zebra_line = creat_UI_menu_folder(repository_fourth, "Zebra Line");
-        UI_menu *cross_road = creat_UI_menu_folder(repository_fourth, "Cross Road");
-        UI_menu *obstacle = creat_UI_menu_folder(repository_fourth, "Obstacle");
-        UI_menu *ramp = creat_UI_menu_folder(repository_fourth, "Ramp");
-        UI_menu *island = creat_UI_menu_folder(repository_fourth, "Island");
-        if (zebra_line != NULL) // Zebra Line 目录
+        UI_menu *zebra_line = repository_fourth->creat_UI_menu_folder("Zebra Line");
+        UI_menu *cross_road = repository_fourth->creat_UI_menu_folder("Cross Road");
+        UI_menu *obstacle = repository_fourth->creat_UI_menu_folder("Obstacle");
+        UI_menu *ramp = repository_fourth->creat_UI_menu_folder("Ramp");
+        UI_menu *island = repository_fourth->creat_UI_menu_folder("Island");
+        if (zebra_line != nullptr) // Zebra Line 目录
         {
-            creat_UI_menu_parameter(zebra_line, "Flag", &judge_zebra_line.flag, uint8_data);
+            zebra_line->creat_UI_menu_parameter("Flag", &judge_zebra_line.flag, uint8_data);
         }
-        if (cross_road != NULL) // Cross Road 目录
+        if (cross_road != nullptr) // Cross Road 目录
         {
-            creat_UI_menu_parameter(cross_road, "Flag", &judge_crossroad.cross_flag, bool_data);
-            creat_UI_menu_parameter(cross_road, "Cross Left Flag", &judge_crossroad.cross_left_flag, bool_data);
-            creat_UI_menu_parameter(cross_road, "Cross Right Flag", &judge_crossroad.cross_right_flag, bool_data);
+            cross_road->creat_UI_menu_parameter("Flag", &judge_crossroad.cross_flag, bool_data);
+            cross_road->creat_UI_menu_parameter("Cross Left Flag", &judge_crossroad.cross_left_flag, bool_data);
+            cross_road->creat_UI_menu_parameter("Cross Right Flag", &judge_crossroad.cross_right_flag, bool_data);
         }
-        if (obstacle != NULL) // Obstacle 目录
+        if (obstacle != nullptr) // Obstacle 目录
         {
-            UI_menu *left_obstacle = creat_UI_menu_folder(obstacle, "Left Obstacle");
-            UI_menu *right_obstacle = creat_UI_menu_folder(obstacle, "Right Obstacle");
-            if (left_obstacle != NULL)
+            UI_menu *left_obstacle = obstacle->creat_UI_menu_folder("Left Obstacle");
+            UI_menu *right_obstacle = obstacle->creat_UI_menu_folder("Right Obstacle");
+            if (left_obstacle != nullptr)
             {
-                creat_UI_menu_parameter(left_obstacle, "Flag", &judge_roadblock.left_roadblock_flag, bool_data);
+                left_obstacle->creat_UI_menu_parameter("Flag", &judge_roadblock.left_roadblock_flag, bool_data);
             }
-            if (right_obstacle != NULL)
+            if (right_obstacle != nullptr)
             {
-                creat_UI_menu_parameter(right_obstacle, "Flag", &judge_roadblock.right_roadblock_flag, bool_data);
+                right_obstacle->creat_UI_menu_parameter("Flag", &judge_roadblock.right_roadblock_flag, bool_data);
             }
         }
-        if (ramp != NULL) // Ramp 目录
+        if (ramp != nullptr) // Ramp 目录
         {
-            creat_UI_menu_parameter(ramp, "Flag", &judge_ramp.flag, bool_data);
-            creat_UI_menu_parameter(ramp, "Left Width", &judge_ramp.left_width, uint8_data);
-            creat_UI_menu_parameter(ramp, "Right Width", &judge_ramp.right_width, uint8_data);
+            ramp->creat_UI_menu_parameter("Flag", &judge_ramp.flag, bool_data);
+            ramp->creat_UI_menu_parameter("Left Width", &judge_ramp.left_width, uint8_data);
+            ramp->creat_UI_menu_parameter("Right Width", &judge_ramp.right_width, uint8_data);
         }
-        if (island != NULL) // Island 目录
+        if (island != nullptr) // Island 目录
         {
-            UI_menu *left_island = creat_UI_menu_folder(island, "Left Island");
-            UI_menu *right_island = creat_UI_menu_folder(island, "Right Island");
-            if (left_island != NULL)
+            UI_menu *left_island = island->creat_UI_menu_folder("Left Island");
+            UI_menu *right_island = island->creat_UI_menu_folder("Right Island");
+            if (left_island != nullptr)
             {
-                creat_UI_menu_parameter(left_island, "Left Type", &judge_island.left_island_type, uint8_data);
+                left_island->creat_UI_menu_parameter("Left Type", &judge_island.left_island_type, uint8_data);
             }
-            if (right_island != NULL)
+            if (right_island != nullptr)
             {
-                creat_UI_menu_parameter(right_island, "Right Type", &judge_island.right_island_type, uint8_data);
+                right_island->creat_UI_menu_parameter("Right Type", &judge_island.right_island_type, uint8_data);
             }
         }
     }
@@ -230,20 +220,13 @@ void UI_menu_init(void)
         creat_UI_menu_folder(repository_fifth, "Model Detect");
         creat_UI_menu_folder(repository_fifth, "Red Block Debug");
     }
-    if (repository_sixth != NULL) // Restore Original 目录
+    if (repository_sixth != nullptr) // Restore Original 目录
     {
-        // UI_menu *restore = creat_UI_menu_folder(repository_sixth, "Restore");
+        // UI_menu *restore = repository_sixth->creat_UI_menu_folder("Restore");
     }
     // 初始化箭头光标
-    if (first_totalnode.subnode)
-    {
-        arrow = first_totalnode.subnode;
-    }
-    else
-    {
-        arrow = &first_totalnode;
-    }
-    link_data_init(&first_totalnode); // 双向循环链表连接
+    arrow = first_totalnode.subnode ? first_totalnode.subnode : &first_totalnode;
+    first_totalnode.link_data_init(); // 双向循环链表连接
 }
 
 /**
@@ -267,6 +250,24 @@ static void draw_departure_dialog(void)
 }
 
 /**
+ * @brief 回退到根菜单并重置状态
+ * @param void
+ * @return void
+ * @note 将箭头回退到根菜单，重置光标状态，清屏为黑色背景
+ * @author YuYu
+ */
+static void menu_reset_to_root(void)
+{
+    arrow = first_totalnode.subnode;
+    if (!arrow)
+        arrow = &first_totalnode;
+    last_arrow = nullptr;
+    last_totalnode = nullptr;
+    arrow_lock = false;
+    ips200.full(RGB565_BLACK);
+}
+
+/**
  * @brief 显示菜单系统
  * @param void
  * @return void
@@ -275,23 +276,11 @@ static void draw_departure_dialog(void)
  */
 void UI_menu_display(void)
 {
-    if (system_self_lock == true) // 已经按下退出菜单则不再进入菜单系统
-    {
+    if (system_self_lock) // 已经按下退出菜单则不再进入菜单系统
         return;
-    }
     // 初始显示
     if (!arrow || !arrow->totalnode) // 回退到根菜单系统
-    {
-        arrow = first_totalnode.subnode;
-        if (!arrow) 
-        {
-            arrow = &first_totalnode;
-        }
-        last_arrow = NULL;
-        last_totalnode = NULL;
-        arrow_lock = false;
-        ips200.full(RGB565_BLACK); // 黑色背景
-    }
+        menu_reset_to_root();
     display_title(); // 显示当前菜单标题
     display_menu(); // 显示当前菜单
     // 预分配 OTSU 临时缓冲和 image_buffer 包装，避免反复构造和 memcpy
@@ -299,12 +288,12 @@ void UI_menu_display(void)
     cv::Mat img_buf(ROW, COL, CV_8UC1, image_buffer[0]);
     while (1)
     {
-        if (system_self_lock == true || !system_running.load()) // 退出菜单系统 / Ctrl+C
+        if (system_self_lock || !system_running.load()) // 退出菜单系统 / Ctrl+C
         {
             ips200.full(RGB565_BLACK); // 黑色背景
             break;
         }
-        if (departure_dialog_show == true) // 发车确认对话框
+        if (departure_dialog_show) // 发车确认对话框
         {
             key_num = key_scan();
             if (key_num == 4) // 左键 - 是
@@ -324,20 +313,20 @@ void UI_menu_display(void)
             system_delay_ms(20);
             continue;
         }
-        if (menu_action_name != NULL) // 图像显示模式
+        if (menu_action_name != nullptr) // 图像显示模式
         {
             if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) == 0 && (rgb_image_ptr != nullptr || gray_image_ptr != nullptr))
             {
                 uint8_t binary_img[ROW * COL];
-                if (strcmp(menu_action_name, "Color Image") == 0 && rgb_image_ptr != NULL)
+                if (strcmp(menu_action_name, "Color Image") == 0 && rgb_image_ptr != nullptr)
                 {
                     ips200.displayimage_rgb565(rgb_image_ptr, UVC_WIDTH, UVC_HEIGHT);
                 }
-                else if (strcmp(menu_action_name, "Gray Image") == 0 && gray_image_ptr != NULL)
+                else if (strcmp(menu_action_name, "Gray Image") == 0 && gray_image_ptr != nullptr)
                 {
                     ips200.displayimage_gray(gray_image_ptr, COL, ROW);
                 }
-                else if (strcmp(menu_action_name, "Binary Image") == 0 && gray_image_ptr != NULL)
+                else if (strcmp(menu_action_name, "Binary Image") == 0 && gray_image_ptr != nullptr)
                 {
                     cv::Mat gray_wrapper(ROW, COL, CV_8UC1, gray_image_ptr);
                     cv::Mat binary_wrapper(ROW, COL, CV_8UC1, binary_img);
@@ -345,17 +334,17 @@ void UI_menu_display(void)
                     cv::threshold(gray_wrapper, binary_wrapper, (OTSU_threshold - adaption_threshold), 255, cv::THRESH_BINARY);
                     ips200.displayimage_gray(binary_img, COL, ROW);
                 }
-                else if (strcmp(menu_action_name, "Customized Image") == 0 && gray_image_ptr != NULL)
+                else if (strcmp(menu_action_name, "Customized Image") == 0 && gray_image_ptr != nullptr)
                 {
                     cv::Mat gray_wrapper(ROW, COL, CV_8UC1, gray_image_ptr);
                     float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
                     cv::threshold(gray_wrapper, img_buf, (OTSU_threshold - adaption_threshold), 255, cv::THRESH_BINARY);
                     search_image_edge();
-                    obtain_middle_line();
+                    center.obtain_middle_line(verge);
                     display_image();
                     ips200.displayimage_gray(image_buffer[0], COL, ROW);
                 }
-                else if(strcmp(menu_action_name, "Model Detect") == 0 && rgb_image_ptr != NULL && gray_image_ptr != NULL)
+                else if (strcmp(menu_action_name, "Model Detect") == 0 && rgb_image_ptr != nullptr && gray_image_ptr != nullptr)
                 {
                     bool roi_valid = false;
                     bool roi_debug_valid = false;
@@ -736,7 +725,7 @@ void UI_menu_display(void)
             uint8_t key = key_scan();
             if (key == 5)
             {
-                menu_action_name = NULL;
+                menu_action_name = nullptr;
                 ips200.full(RGB565_BLACK);
                 display_title();
                 display_menu();
@@ -746,15 +735,7 @@ void UI_menu_display(void)
         }
         if (!arrow || !arrow->totalnode) // 回退到根菜单系统
         {
-            arrow = first_totalnode.subnode;
-            if (!arrow) 
-            {
-                arrow = &first_totalnode;
-            }
-            last_arrow = NULL;
-            last_totalnode = NULL;
-            arrow_lock = false;
-            ips200.full(RGB565_BLACK); // 黑色背景
+            menu_reset_to_root();
             display_title(); // 显示当前菜单标题
             display_menu(); // 显示当前菜单
         }
@@ -762,14 +743,10 @@ void UI_menu_display(void)
         if (key_num != 0) // 有按键按下
         {
             arrow_scan(); // 扫描方向键
-            if (menu_action_name != NULL)
-            {
+            if (menu_action_name != nullptr)
                 continue;
-            }
-            if (departure_dialog_show == true)
-            {
+            if (departure_dialog_show)
                 continue; // 对话框已显示，跳过菜单重绘
-            }
             ips200.full(RGB565_BLACK); // 黑色背景
             display_title(); // 显示当前菜单标题
             display_menu(); // 显示当前菜单
@@ -780,102 +757,83 @@ void UI_menu_display(void)
 
 /**
  * @brief 创建菜单项
- * @param totalnode 父菜单指针
  * @param nownode 子菜单指针
  * @param name 菜单项名称
  * @param data 菜单项数据
  * @param type 菜单项类型
  * @return void
- * @note 创建菜单项，包括子菜单项、参数菜单项、文件夹菜单项等
+ * @note 向当前菜单节点添加子菜单项
  * @author YuYu
  */
-void creat_UI_menu(UI_menu *totalnode, UI_menu *nownode, const char name[], void *data, menu_type type)
+void UI_menu::creat_UI_menu(UI_menu *nownode, const char name[], void *data, menu_type type)
 {
-    if (totalnode->type != menu_folder) // 文件夹才能添加子项
-    {
+    if (type != menu_folder) // 文件夹才能添加子项
         return;
-    }
-    // 初始化子菜单项
+    // 初始化子菜单项（构造函数已零初始化，仅需设非零字段）
     nownode->name = name;
-    nownode->member = 0;
-    nownode->totalnode = totalnode;
-    nownode->subnode = NULL;
-    nownode->nextnode = NULL;
-    nownode->lastnode = NULL;
+    nownode->totalnode = this;
     nownode->data = data;
     nownode->type = type;
     // 添加子菜单项
-    if (totalnode->member == 0)
-    {
-        totalnode->subnode = nownode; // 第一个子节点
-    }
+    if (member == 0)
+        subnode = nownode; // 第一个子节点
     else
     {
-        UI_menu *p = totalnode->subnode;
-        while (p->nextnode != NULL)
-        {
+        UI_menu *p = subnode;
+        while (p->nextnode != nullptr)
             p = p->nextnode;
-        }
         p->nextnode = nownode;
         nownode->lastnode = p;
     }
-    nownode->sequence_number = totalnode->member;
-    totalnode->member++; // 父节点成员数加一
+    nownode->sequence_number = member;
+    member++; // 父节点成员数加一
 }
 
 /**
  * @brief 创建文件夹菜单项
- * @param totalnode 父菜单指针
  * @param name 菜单项名称
- * @return UI_menu* 文件夹菜单项指针
- * @note 创建文件夹菜单项，包括子菜单项、参数菜单项、文件夹菜单项等
+ * @return UI_menu* 文件夹菜单项指针，菜单已满返回 nullptr
+ * @note 从静态数组中分配并添加文件夹子节点
  * @author YuYu
  */
-UI_menu* creat_UI_menu_folder(UI_menu *totalnode, const char name[])
+UI_menu *UI_menu::creat_UI_menu_folder(const char name[])
 {
     if (menu_array_index >= MENU_MAX_SIZE)
-    {
-        return NULL;
-    }
+        return nullptr;
     UI_menu *nownode = &menu_array[menu_array_index++];
-    creat_UI_menu(totalnode, nownode, name, NULL, menu_folder);
+    creat_UI_menu(nownode, name, nullptr, menu_folder);
     return nownode;
 }
 
 /**
  * @brief 创建参数菜单项
- * @param totalnode 父菜单指针
  * @param name 菜单项名称
  * @param data 菜单项数据
  * @param type 菜单项类型
  * @return void
- * @note 创建参数菜单项，包括子菜单项、参数菜单项、文件夹菜单项等
+ * @note 从静态数组中分配并添加参数子节点
  * @author YuYu
  */
-void creat_UI_menu_parameter(UI_menu *totalnode, const char name[], void *data, menu_type type)
+void UI_menu::creat_UI_menu_parameter(const char name[], void *data, menu_type type)
 {
     if (menu_array_index >= MENU_MAX_SIZE)
-    {
         return;
-    }
     UI_menu *nownode = &menu_array[menu_array_index++];
-    creat_UI_menu(totalnode, nownode, name, data, type);
+    creat_UI_menu(nownode, name, data, type);
 }
 
 /**
  * @brief 初始化双向循环链表
- * @param arr 菜单指针
+ * @param void
  * @return void
- * @note 初始化双向循环链表，包括子菜单项、参数菜单项、文件夹菜单项等
+ * @note 递归处理当前节点及其所有子菜单，形成双向循环链表
  * @author YuYu
  */
-void link_data_init(UI_menu *arr)
+void UI_menu::link_data_init(void)
 {
-    if (!arr || !arr->subnode)
-    {
+    if (!subnode)
         return;
-    }
-    UI_menu *first = arr->subnode;
+    UI_menu *first = subnode;
     UI_menu *current = first;
     while (current->nextnode) // 先连接 next/last (形成双向链表)
     {
@@ -885,13 +843,11 @@ void link_data_init(UI_menu *arr)
     first->lastnode = current;
     current->nextnode = first; // 循环闭环
     current = first;
-    do{
+    do {
         if (current->type == menu_folder)
-        {
-            link_data_init(current); // 递归处理子菜单
-        }
+            current->link_data_init(); // 递归处理子菜单
         current = current->nextnode;
-    }while (current != first);
+    } while (current != first);
 }
 
 /**
@@ -908,9 +864,7 @@ static int16_t calculate_string_width(const char *string)
     {
         unsigned char length = string[i];
         if (length < 0x80) // ASCII 字符：8 像素宽
-        {
             width += 8;
-        }
         else if ((length & 0xE0) == 0xC0 && string[i + 1] != '\0') // 2 字节 UTF-8（如带音标的拉丁文，不常见）：16 像素
         {
             width += 16;
@@ -935,18 +889,12 @@ static int16_t calculate_string_width(const char *string)
 void display_title(void)
 {
     if (!arrow || !arrow->totalnode)
-    {
         return;
-    }
     if (arrow_lock)
-    {
         ips200.show_float(0, 0, step_unit[step_index], 1, 2);
-    }
     const char *title = "UI MENU";
-    if (arrow != NULL && arrow->totalnode != NULL)
-    {
+    if (arrow != nullptr && arrow->totalnode != nullptr)
         title = arrow->totalnode->name;
-    }
     int16_t length = calculate_string_width(title);
     int8_t x = (SCREEN_WIDTH - length) / 2;
     ips200.show_string(x, (0 * SCREEN_FONT_SIZE), title);
@@ -961,7 +909,7 @@ void display_title(void)
  * @param y 矩形左上角 y 坐标
  * @param w 矩形宽度
  * @param h 矩形高度
- * @param color 埫充颜色
+ * @param color 填充颜色
  * @return void
  * @note 填充矩形，包括边框和内部
  * @author YuYu
@@ -969,9 +917,7 @@ void display_title(void)
 static void fill_rect(uint16 x, uint16 y, uint16 w, uint16 h, uint16 color)
 {
     for (uint16 row = y; row < y + h; row++)
-    {
         ips200.draw_line(x, row, x + w - 1, row, color);
-    }
 }
 
 /**
@@ -984,26 +930,20 @@ static void fill_rect(uint16 x, uint16 y, uint16 w, uint16 h, uint16 color)
 void display_menu(void)
 {
     if (!arrow || !arrow->totalnode)
-    {
         return;
-    }
     UI_menu *h = arrow->totalnode;  // 当前要显示的菜单层级
     UI_menu *s = h->subnode;
     for (int16_t i = 0; i < h->member; i++)
     {
-        if (s == NULL) 
-        {
+        if (s == nullptr)
             break;
-        }
         int16_t y_pos = (i + 1) * SCREEN_FONT_SIZE + 4;
         if (s == arrow)
         {
             int16_t name_width = calculate_string_width(s->name);
             int16_t highlight_left = 25;
-            if (highlight_left < 0) 
-            {
+            if (highlight_left < 0)
                 highlight_left = 0;
-            }
             int16_t highlight_right = 35 + name_width;
             fill_rect(highlight_left, y_pos + 1, highlight_right - highlight_left, 18, RGB565_WHITE);
             ips200.set_pen_color(RGB565_BLACK);
@@ -1018,13 +958,9 @@ void display_menu(void)
         }
         // 显示选中标记
         if (s->select)
-        {
             ips200.show_string((SCREEN_WIDTH - 20), y_pos, "<<");
-        }
         else
-        {
             ips200.show_string((SCREEN_WIDTH - 20), y_pos, "  ");
-        }
         // 显示菜单项数值
         switch (s->type)
         {
@@ -1057,13 +993,9 @@ void display_menu(void)
         }
         // 显示箭头
         if (s == arrow)
-        {
             ips200.show_string(0, y_pos + 2, ">>");
-        }
         else
-        {
             ips200.show_string(0, y_pos + 2, "  ");
-        }
         s = s->nextnode; // 移动到下一个节点
     }
     int16_t bottom_line_y = (h->member + 1) * SCREEN_FONT_SIZE + 6;
@@ -1101,9 +1033,7 @@ static void arrow_up(void)
         UI_menu *current = arrow;
         arrow = arrow->lastnode;
         if (arrow->totalnode != parent)
-        {
             arrow = current;
-        }
     }
 }
 
@@ -1122,9 +1052,7 @@ static void arrow_down(void)
         UI_menu *current = arrow;
         arrow = arrow->nextnode;
         if (arrow->totalnode != parent)
-        {
             arrow = current;
-        }
     }
 }
 
@@ -1141,8 +1069,8 @@ static void arrow_enter(void) // 进入子菜单
     {
         arrow = arrow->subnode;
         ips200.clear();
-        last_arrow = NULL;
-        last_totalnode = NULL;
+        last_arrow = nullptr;
+        last_totalnode = nullptr;
         // system_self_lock = false;
     }
 }
@@ -1156,12 +1084,12 @@ static void arrow_enter(void) // 进入子菜单
  */
 static void arrow_quit(void) // 退出子菜单
 {
-    if (arrow->totalnode && arrow->totalnode->totalnode != NULL)
+    if (arrow->totalnode && arrow->totalnode->totalnode != nullptr)
     {
         arrow = arrow->totalnode;
         ips200.clear();
-        last_arrow = NULL;
-        last_totalnode = NULL;
+        last_arrow = nullptr;
+        last_totalnode = nullptr;
         // system_self_lock = false;
     }
 }
@@ -1177,25 +1105,17 @@ void arrow_scan(void)
 {
     if (key_num == 1) // Up Button
     {
-        if (arrow_lock == false)
-        {
+        if (!arrow_lock)
             arrow_up();
-        }
         else
-        {
             key_increase();
-        }
     }
     if (key_num == 2) // Down Button
     {
-        if (arrow_lock == false)
-        {
+        if (!arrow_lock)
             arrow_down();
-        }
         else
-        {
             key_decrease();
-        }
     }
     if (key_num == 3) // Mid Button
     {
@@ -1223,7 +1143,7 @@ void arrow_scan(void)
         }
         else if (arrow->type != bool_data)
         {
-            if (arrow_lock == false)
+            if (!arrow_lock)
             {
                 arrow->select = true;
                 arrow_lock = true;
@@ -1232,18 +1152,14 @@ void arrow_scan(void)
             {
                 step_index++;
                 if (step_index >= STEP_LENGTH)
-                {
                     step_index = 0;
-                }
             }
         }
     }
     if (key_num == 5) // Right Button
     {
-       if (arrow_lock == false)
-       {
+       if (!arrow_lock)
            arrow_quit();
-       }
        else
        {
            // 退出锁定状态
@@ -1273,78 +1189,29 @@ void key_select(void)
 }
 
 /**
- * @brief 增加当前菜单项的值
- * @param void
+ * @brief 调整当前菜单项的值
+ * @param sign 调整方向 (+1: 增加, -1: 减少)
  * @return void
- * @note 增加当前菜单项的值，根据当前菜单项的类型进行增加
+ * @note 根据当前菜单项的类型进行增减
  * @author YuYu
  */
-void key_increase(void)
+static void key_adjust(int8_t sign)
 {
     switch (arrow->type)
     {
-        case int8_data:
-            *(int8_t *)arrow->data = *(int8_t *)(arrow->data) + (int8_t)step_unit[step_index];
-            break;
-        case int16_data:
-            *(int16_t *)arrow->data = *(int16_t *)(arrow->data) + (int16_t)step_unit[step_index];
-            break;
-        case int32_data:
-            *(int32_t *)arrow->data = *(int32_t *)(arrow->data) + (int32_t)step_unit[step_index];
-            break;
-        case uint8_data:
-            *(uint8_t *)arrow->data = *(uint8_t *)(arrow->data) + (uint8_t)step_unit[step_index];
-            break;
-        case uint16_data:
-            *(uint16_t *)arrow->data = *(uint16_t *)(arrow->data) + (uint16_t)step_unit[step_index];
-            break;
-        case uint32_data:
-            *(uint32_t *)arrow->data = *(uint32_t *)(arrow->data) + (uint32_t)step_unit[step_index];
-            break;
-        case float_data:
-            *(float *)arrow->data = *(float *)(arrow->data) + step_unit[step_index];
-            break;
-        default:
-            break;
+        case int8_data:  *(int8_t *)arrow->data += (int8_t)step_unit[step_index] * sign; break;
+        case int16_data: *(int16_t *)arrow->data += (int16_t)step_unit[step_index] * sign; break;
+        case int32_data: *(int32_t *)arrow->data += (int32_t)step_unit[step_index] * sign; break;
+        case uint8_data: *(uint8_t *)arrow->data += (uint8_t)step_unit[step_index] * sign; break;
+        case uint16_data:*(uint16_t *)arrow->data += (uint16_t)step_unit[step_index] * sign; break;
+        case uint32_data:*(uint32_t *)arrow->data += (uint32_t)step_unit[step_index] * sign; break;
+        case float_data: *(float *)arrow->data += step_unit[step_index] * sign; break;
+        default: break;
     }
 }
 
-/**
- * @brief 减少当前菜单项的值
- * @param void
- * @return void
- * @note 减少当前菜单项的值，根据当前菜单项的类型进行减少
- * @author YuYu
- */
-void key_decrease(void)
-{
-    switch (arrow->type)
-    {
-        case int8_data:
-            *(int8_t *)(arrow->data) = *(int8_t *)(arrow->data) - (int8_t)step_unit[step_index];
-            break;
-        case int16_data:
-            *(int16_t *)(arrow->data) = *(int16_t *)(arrow->data) - (int16_t)step_unit[step_index];
-            break;
-        case int32_data:
-            *(int32_t *)(arrow->data) = *(int32_t *)(arrow->data) - (int32_t)step_unit[step_index];
-            break;
-        case uint8_data:
-            *(uint8_t *)(arrow->data) = *(uint8_t *)(arrow->data) - (uint8_t)step_unit[step_index];
-            break;
-        case uint16_data:
-            *(uint16_t *)(arrow->data) = *(uint16_t *)(arrow->data) - (uint16_t)step_unit[step_index];
-            break;
-        case uint32_data:
-            *(uint32_t *)(arrow->data) = *(uint32_t *)(arrow->data) - (uint32_t)step_unit[step_index];
-            break;
-        case float_data:
-            *(float *)(arrow->data) = *(float *)(arrow->data) - step_unit[step_index];
-            break;
-        default:
-            break;
-    }
-}
+void key_increase(void) { key_adjust(1); }
+void key_decrease(void) { key_adjust(-1); }
 
 /**
  * @brief 扫描按键

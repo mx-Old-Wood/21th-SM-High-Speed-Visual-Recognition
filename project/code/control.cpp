@@ -5,48 +5,30 @@ int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
 zf_driver_encoder encoder_dir_2(ENCODER_DIR_2_PATH);
-struct encoder_struct encoder =
-{
-    .left = 0,
-    .right = 0
-};
-zf_driver_gpio  drv8701e_dir_1(DIR_1_PATH, O_RDWR);
-zf_driver_gpio  drv8701e_dir_2(DIR_2_PATH, O_RDWR);
-zf_driver_pwm   drv8701e_pwm_1(PWM_1_PATH);
-zf_driver_pwm   drv8701e_pwm_2(PWM_2_PATH);
-struct departure_struct departure =
+encoder_struct encoder;
+zf_driver_gpio drv8701e_dir_1(DIR_1_PATH, O_RDWR);
+zf_driver_gpio drv8701e_dir_2(DIR_2_PATH, O_RDWR);
+zf_driver_pwm drv8701e_pwm_1(PWM_1_PATH);
+zf_driver_pwm drv8701e_pwm_2(PWM_2_PATH);
+departure_struct departure =
 {
     .limit_start_pwm = 1000,        // 起始PWM限幅
     .limit_pwm_max = 0              // 最大PWM限幅
 };
-struct motor_stop stop =
-{
-    .stop_flag = 0,                 // 停止标志位
-    .finish_stop_flag = 0,          // 斑马线停止标志位
-    .detect_RGB_red = false,        // 检测红色标志位
-    .misjudge_flag = false          // 错误判断标志位
-};
-struct model_control_speed model_control =
-{
-    .block_x = 0,                   // 模型控制x坐标
-    .block_y = 0,                   // 模型控制y坐标
-    .middle_end_row = WANT_END_ROW, // 中间结束行坐标
-    .middle_end_column = 0,         // 中间结束列坐标
-    .turn_flag = false,             // 转弯标志位
-    .return_flag = false            // 返回标志位
-};
+motor_stop stop;
+model_control_speed model_control;
 int16_t duzhuan_count = 0; // 堵转保护计数
-struct PID_Inc right_speed = {0}, left_speed = {0};
-struct moving_filter filter_left = {0};
-struct moving_filter filter_right = {0};
+PID_Inc right_speed, left_speed;
+moving_filter filter_left;
+moving_filter filter_right;
 // BLDC控制初始化
-struct BLDC_control_struct BLDC_control = 
+BLDC_control_struct BLDC_control = 
 {
     .start_lock = false,        // BLDC发车锁
     .bldc_constant_pwm = 600    // BLDC常规PWM
 };
 // 速度决策初始化
-struct speed_decision_struct decision = {0};
+speed_decision_struct decision;
 
 //=================================================== 有刷电机控制 =================================================
 /**
@@ -63,8 +45,8 @@ void motor_init(void)
     drv8701e_pwm_2.get_dev_info(&drv8701e_pwm_2_info);
     constant_speed = set_speed;
     // 滤波初始化
-    moving_filter_init(&filter_left, 0);
-    moving_filter_init(&filter_right, 0);
+    filter_left.init(0);
+    filter_right.init(0);
     #if 1 == USE_SPEED_DECISION // 速度决策初始化
     decision.last_speed = constant_speed;
     decision.max_speed = (int16_t)(constant_speed * MAX_SPEED_COEFFICIENT);
@@ -86,9 +68,9 @@ void speed_control(void)
     int16_t right = -encoder_dir_1.get_count();
     encoder_dir_1.clear_count();
     encoder_dir_2.clear_count();
-    encoder.left = moving_filter_calculate(&filter_left, left);
-    encoder.right = moving_filter_calculate(&filter_right, right);
-    if (integral_limit_flag == 0)
+    encoder.left = filter_left.calculate(left);
+    encoder.right = filter_right.calculate(right);
+    if (!integral_limit_flag)
     {
         motor_departure(2000);
     }
@@ -97,8 +79,8 @@ void speed_control(void)
         speed_calculate_dir();
         left_speed.actual = (float)encoder.left;
         right_speed.actual = (float)encoder.right;
-        PID_increment(&left_speed);
-        PID_increment(&right_speed);
+        left_speed.step();
+        right_speed.step();
         motor_control(7000);
     }
 }
@@ -149,7 +131,7 @@ void motor_departure(int16_t max_acc_pwm)
  */
 void speed_calculate_dir(void)
 {
-    if (stop.stop_flag == 2 && stop.finish_stop_flag == 0) // 紧急状况下停车
+    if (stop.stop_flag == 2 && !stop.finish_stop_flag) // 紧急状况下停车
     {
         static int16_t stop_count = 0;
         left_speed.set = 0.0;
@@ -177,32 +159,19 @@ void speed_calculate_dir(void)
             set_speed = speed_decision(); // 速度决策
         #endif
         // 红色色块减速 + 模型转向 + 回赛道
-        bool red_block_phase = (stop.detect_RGB_red == true || model_control.turn_flag == true || model_control.return_flag == true);
+        bool red_block_phase = (stop.detect_RGB_red || model_control.turn_flag || model_control.return_flag);
         if(red_block_phase)
         {
             // 识别红色色块阶段及转向/回赛道阶段使用不同的速度系数
-            float speed_factor = (model_control.turn_flag == true || model_control.return_flag == true) ? TURN_SPEED : DETECT_DECREASE_SPEED;
+            float speed_factor = (model_control.turn_flag || model_control.return_flag) ? TURN_SPEED : DETECT_DECREASE_SPEED;
             float left_pulse = set_speed * speed_factor;
             float right_pulse = set_speed * speed_factor;
             // 绕行期间差速钳位到 set_speed * speed_factor，内轮最低到 0
             float speed_differ_out = gyro_dir_inner.actual_out;
             float max_speed_differ_out = set_speed * speed_factor;
             speed_differ_out = limit_value(speed_differ_out, max_speed_differ_out, -max_speed_differ_out);
-            if (speed_differ_out > 0) // 偏右
-            {
-                left_speed.set = left_pulse - speed_differ_out;
-                right_speed.set = right_pulse;
-            }
-            else if (speed_differ_out < 0) // 偏左
-            {
-                left_speed.set = left_pulse;
-                right_speed.set = right_pulse + speed_differ_out;
-            }
-            else
-            {
-                left_speed.set = left_pulse;
-                right_speed.set = right_pulse;
-            }
+            left_speed.set  = (speed_differ_out > 0) ? left_pulse - speed_differ_out : left_pulse;
+            right_speed.set = (speed_differ_out < 0) ? right_pulse + speed_differ_out : right_pulse;
             // 模型识别刷新后进入转向状态，同时屏蔽出赛道误判停车
             if(model_type != last_model_type)
             {
@@ -213,24 +182,11 @@ void speed_calculate_dir(void)
         }
         else
         {
-            if (gyro_dir_inner.actual_out > 0) // 偏右
-            {
-                left_speed.set = set_speed - gyro_dir_inner.actual_out;
-                right_speed.set = set_speed;
-            }
-            else if (gyro_dir_inner.actual_out < 0) // 偏左
-            {
-                left_speed.set = set_speed;
-                right_speed.set = set_speed + gyro_dir_inner.actual_out;
-            }
-            else
-            {
-                left_speed.set = set_speed;
-                right_speed.set = set_speed;
-            }
+            left_speed.set  = (gyro_dir_inner.actual_out > 0) ? set_speed - gyro_dir_inner.actual_out : set_speed;
+            right_speed.set = (gyro_dir_inner.actual_out < 0) ? set_speed + gyro_dir_inner.actual_out : set_speed;
         }
         // 回赛道阶段：中线偏差稳定后复位
-        if (model_control.return_flag == true)
+        if (model_control.return_flag)
         {
             static uint8_t stable_count = 0;
             // 检查远端中线是否接近中心
@@ -250,9 +206,7 @@ void speed_calculate_dir(void)
                 }
             }
             else
-            {
                 stable_count = 0;
-            }
         }
     }
 }
@@ -270,7 +224,7 @@ void motor_control(float out_max)
     // {
     //     prevent_motor_rotation();
     // }
-    if (stop.finish_stop_flag == 0)
+    if (!stop.finish_stop_flag)
     {
         left_speed.actual_out = left_speed.out;
         right_speed.actual_out = right_speed.out;
@@ -278,26 +232,10 @@ void motor_control(float out_max)
         right_speed.actual_out = limit_value(right_speed.actual_out, out_max , -out_max);
         uint16_t duty_left = (uint16_t)fabs(left_speed.actual_out);
         uint16_t duty_right = (uint16_t)fabs(right_speed.actual_out);
-        if (left_speed.actual_out > 0) // 正转
-        {
-            drv8701e_dir_1.set_level(1);
-            drv8701e_pwm_1.set_duty(duty_left);
-        }
-        else
-        {
-            drv8701e_dir_1.set_level(0);
-            drv8701e_pwm_1.set_duty(duty_left);
-        }
-        if (right_speed.actual_out > 0) // 正转
-        {
-            drv8701e_dir_2.set_level(1);
-            drv8701e_pwm_2.set_duty(duty_right);
-        }
-        else
-        {
-            drv8701e_dir_2.set_level(0);
-            drv8701e_pwm_2.set_duty(duty_right);
-        }
+        drv8701e_dir_1.set_level(left_speed.actual_out > 0 ? 1 : 0);
+        drv8701e_pwm_1.set_duty(duty_left);
+        drv8701e_dir_2.set_level(right_speed.actual_out > 0 ? 1 : 0);
+        drv8701e_pwm_2.set_duty(duty_right);
     }
     else
     {
@@ -315,23 +253,13 @@ void motor_control(float out_max)
  */
 void prevent_motor_rotation(void)
 {
-    if ((abs(encoder.left) < OVERLOAD_SPEED_THRESHOLD && abs(left_speed.actual_out) > OVERLOAD_PWM_THRESHOLD) 
+    if ((abs(encoder.left) < OVERLOAD_SPEED_THRESHOLD && abs(left_speed.actual_out) > OVERLOAD_PWM_THRESHOLD)
         || (abs(encoder.right) < OVERLOAD_SPEED_THRESHOLD && abs(right_speed.actual_out) > OVERLOAD_PWM_THRESHOLD))
-    {
         duzhuan_count++;
-    }
     else
-    {
-        duzhuan_count--;
-        if (duzhuan_count <= 0)
-        {
-            duzhuan_count = 0;
-        }
-    }
+        duzhuan_count = (duzhuan_count > 0) ? duzhuan_count - 1 : 0;
     if (duzhuan_count >= 100)
-    {
         stop.stop_flag = 2;
-    }
 }
 
 /**
@@ -343,7 +271,7 @@ void prevent_motor_rotation(void)
  */
 void motor_control_stop(void)
 {
-    if (stop.stop_flag == 1 && stop.detect_RGB_red == false)
+    if (stop.stop_flag == 1 && !stop.detect_RGB_red)
     {
         const uint8_t check_row = (WANT_START_ROW - 5); // 检测行
         const uint8_t left_start = (START_MIDDLE_COLUMN - 5), left_end = (START_MIDDLE_COLUMN - 20);
@@ -383,18 +311,12 @@ void motor_control_stop(void)
  * @note 滤波初始化
  * @author YuYu
  */
-void moving_filter_init(moving_filter* filter, int16_t initial_value)
+void moving_filter::init(int16_t initial_value)
 {
-    if (filter == NULL)
-    {
-        return;
-    }
-    filter->index = 0;
-	filter->sum = (int32_t)initial_value * FILTER_SIZE;
+    index = 0;
+    sum = (int32_t)initial_value * FILTER_SIZE;
     for (uint8_t i = 0; i < FILTER_SIZE; i++)
-    {
-        filter->buffer[i] = initial_value;
-    }
+        buffer[i] = initial_value;
 }
 
 /**
@@ -405,20 +327,16 @@ void moving_filter_init(moving_filter* filter, int16_t initial_value)
  * @note 滤波计算
  * @author YuYu
  */
-int16_t moving_filter_calculate(moving_filter* filter, int16_t refresh_value)
+int16_t moving_filter::calculate(int16_t refresh_value)
 {
-    if (filter == NULL)
-    {
-        return refresh_value;
-    }
     // 减去旧值，加上新值
-    filter->sum = filter->sum - filter->buffer[filter->index] + refresh_value;
+    sum += refresh_value - buffer[index];
     // 更新缓冲区
-    filter->buffer[filter->index] = refresh_value;
+    buffer[index] = refresh_value;
     // 更新索引 (环形缓冲)
-    filter->index = (filter->index + 1) % FILTER_SIZE; 
+    index = (index + 1) % FILTER_SIZE;
     // 返回平均值
-    return (int16_t)(filter->sum / FILTER_SIZE);
+    return (int16_t)(sum / FILTER_SIZE);
 }
 
 /**
@@ -463,46 +381,37 @@ void pid_inc_init(void)
     right_speed.limit_actual_out = 7000.0;
 }
 
+void PID_Inc::reset(void)
+{
+    err = last_err = llast_err = set = actual = increment = proportion = integral = differential = out = actual_out = 0.0f;
+}
+
 /**
  * @brief PID增量
- * @param PID PID结构体指针
+ * @param void
  * @return void
- * @note PID增量
+ * @note 增量式 PID 计算
  * @author YuYu
  */
-void PID_increment(PID_Inc *PID)
+void PID_Inc::step(void)
 {
     // 更新误差
-    PID->err = PID->set - PID->actual;                                                          // 偏差 = 期望 - 实际
+    err = set - actual;                                                   // 偏差 = 期望 - 实际
     // PID计算
-    PID->proportion = PID->Kp * (PID->err - PID->last_err);                                     // 比例 = Kp * (误差 - 上次误差)
-    // if (fabs(PID->err) <= ERROR_INTEGRAL)                                                        // 积分分离
-    // {
-    //     PID->integral = PID->Ki * PID->err;                                                     // 积分 = Ki * 误差
-    // }
-    // else if (fabs(PID->err) <= 2 * ERROR_INTEGRAL)
-    // {
-    //     float radio = ((2.0f * ERROR_INTEGRAL) - fabs(PID->err))/ERROR_INTEGRAL;
-    //     radio = limit_value(radio, 1.0f, 0.0f);
-    //     PID->integral = PID->Ki * PID->err * radio;                                             // 积分 = Ki * 误差 * 积分系数
-    // }
-    // else
-    // {
-    //     PID->integral = 0.0;                                                                    // 大误差时关闭积分
-    // }
-    PID->integral = PID->Ki * PID->err;                                                         // 积分 = Ki * 误差
-    PID->differential = PID->Kd * (PID->err - 2 * PID->last_err + PID -> llast_err);            // 微分 = Kd * (误差 - 2 * 上次误差 + 上上次误差)
+    proportion = Kp * (err - last_err);                                   // 比例 = Kp * (误差 - 上次误差)
+    integral = Ki * err;                                                  // 积分 = Ki * 误差
+    differential = Kd * (err - 2 * last_err + llast_err);                 // 微分 = Kd * (误差 - 2 * 上次误差 + 上上次误差)
     // 前馈控制
-    float forward_increment = (PID->set - PID->last_set) * PID->pin;                            // 前馈增量
-    forward_increment = limit_value(forward_increment, 600, -600);                              // 前馈限幅
+    float forward_increment = (set - last_set) * pin;                     // 前馈增量
+    forward_increment = limit_value(forward_increment, 600, -600);        // 前馈限幅
     // 总体增量
-    PID->increment = PID->proportion + PID->differential + PID->integral + forward_increment;   // 增量 = 比例 + 微分 + 积分 + 前馈增量
-    PID->out += PID->increment;                                                                 // 输出 = 增量
-    PID->out = limit_value(PID->out, PID->limit_actual_out, -(PID->limit_actual_out));          // 输出限幅
+    increment = proportion + differential + integral + forward_increment; // 增量 = 比例 + 微分 + 积分 + 前馈增量
+    out += increment;                                                     // 输出 = 增量
+    out = limit_value(out, limit_actual_out, -limit_actual_out);          // 输出限幅
     // 更新数据
-    PID->llast_err = PID->last_err;                                                             // 上上次误差 = 上次误差
-    PID->last_err = PID->err;                                                                   // 上次误差 = 误差
-    PID->last_set = PID->set;
+    llast_err = last_err;                                                 // 上上次误差 = 上次误差
+    last_err = err;                                                       // 上次误差 = 误差
+    last_set = set;
 }
 //=================================================== 有刷电机控制 =================================================
 
@@ -517,9 +426,7 @@ void bldc_control_start(void)
         esc_set_duty(duty);
         system_delay_ms(10); // 每步增加的时间间隔，调整加速曲线
         if (duty == BLDC_control.bldc_constant_pwm)
-        {
             break;
-        }
     }
 }
 //=================================================== BLDC 电机控制 =================================================

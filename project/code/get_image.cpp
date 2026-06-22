@@ -5,15 +5,15 @@
 uint8_t image_buffer[ROW][COL]; // 图像缓冲区
 float adaption_threshold = 10.0f; // OTSU算法自适应阈值调整量，正值降低阈值，负值提高阈值
 // 处理基本图像
-struct boundary verge;
-struct white_column longest_white_column;
-struct middle_line center;
+boundary verge;
+white_column longest_white_column;
+middle_line center;
 // 远端/近端/BLDC 前瞻行查表（非线性的 row = f(SET_DIFFER_TYPE)）
 uint8_t far_prospect[]  = {62, 61, 60, 59, 57, 55, 53, 51};
 uint8_t near_prospect[] = {81, 81, 81, 81, 81, 81, 81, 81};
 uint8_t BLDC_prospect[] = {51, 51, 51, 51, 51, 51, 51, 51};
 // 处理图像偏差
-struct image_differ angle_line =
+image_differ angle_line =
 {
     .far = 60,      // 远端打角行 45cm
     .near = 80,     // 近端打角行 20cm
@@ -119,7 +119,7 @@ void display_image(void)
         image_buffer[r][roi_right] = WHITE;
     }
     // 绘制红色色块矩形框 (灰度坐标)
-    if (stop.detect_RGB_red == true || model_control.turn_flag == true || model_control.return_flag == true)
+    if (stop.detect_RGB_red || model_control.turn_flag || model_control.return_flag)
     {
         int16_t bx = bottom_left_x/2;
         int16_t by = bottom_left_y/2;
@@ -181,9 +181,8 @@ static inline bool search_verge_point(uint8_t row, uint8_t column, uint8_t type)
  * @note 用 row+1 和 row+2 的趋势线预测当前行位置
  * @author YuYu
  */
-static inline bool search_valid_verge(uint8_t row, uint8_t column, uint8_t type)
+static inline bool search_valid_verge(uint8_t row, uint8_t column, boundary_element *edge)
 {
-    struct boundary_element *edge = (type == 1) ? verge.left : verge.right;
     int16_t predicte_column;
     // 无参考行
     if (edge[row + 1].flag != 1)
@@ -207,9 +206,9 @@ static inline bool search_valid_verge(uint8_t row, uint8_t column, uint8_t type)
  * @note 统一左右边界搜索逻辑，通过 type 选择目标数组、偏移方向和搜索方向
  * @author YuYu
  */
-static void search_edge_point(uint8_t type, uint8_t row, uint8_t start_column, uint8_t end_column)
+void boundary::search_edge_point(uint8_t type, uint8_t row, uint8_t start_column, uint8_t end_column)
 {
-    struct boundary_element *edge = (type == 1) ? verge.left : verge.right;
+    boundary_element *edge = (type == 1) ? left : right;
     int8_t dir_sign = (type == 1) ? 1 : -1; // 左+1(assist右偏), 右-1(assist左偏)
     uint8_t assist_column;
     // 区分 assist_column 的查找方式
@@ -241,7 +240,7 @@ static void search_edge_point(uint8_t type, uint8_t row, uint8_t start_column, u
             && ((step) < 0 ? (__col > (target_col)) : (__col < (target_col)))) \
         { \
             if (search_verge_point(row, (uint8_t)__col, type) \
-                && search_valid_verge(row, (uint8_t)__col, type)) \
+                && search_valid_verge(row, (uint8_t)__col, edge)) \
             { \
                 edge[row].column = (uint8_t)__col; \
                 edge[row].flag = 1; \
@@ -280,7 +279,7 @@ static void search_edge_point(uint8_t type, uint8_t row, uint8_t start_column, u
  * @note 查找左边界，从 start_column 开始查找，直到 end_column
  * @author YuYu
  */
-void search_left_edge(uint8_t row, uint8_t start_column, uint8_t end_column)
+void boundary::search_left_edge(uint8_t row, uint8_t start_column, uint8_t end_column)
 {
     search_edge_point(1, row, start_column, end_column);
 }
@@ -294,7 +293,7 @@ void search_left_edge(uint8_t row, uint8_t start_column, uint8_t end_column)
  * @note 查找右边界，从 start_column 开始查找，直到 end_column
  * @author YuYu
  */
-void search_right_edge(uint8_t row, uint8_t start_column, uint8_t end_column)
+void boundary::search_right_edge(uint8_t row, uint8_t start_column, uint8_t end_column)
 {
     search_edge_point(2, row, start_column, end_column);
 }
@@ -308,11 +307,11 @@ void search_right_edge(uint8_t row, uint8_t start_column, uint8_t end_column)
  * @note 限制搜索范围后遍历有效行，左边界找列值最大者，右边界找列值最小者
  * @author YuYu
  */
-static void search_inflection_point(uint8_t type, uint8_t start_row, uint8_t end_row)
+static void search_inflection_point(boundary &b, uint8_t type, uint8_t start_row, uint8_t end_row)
 {
     uint8_t row;
-    struct boundary_element *edge = (type == 1) ? verge.left : verge.right;
-    struct boundary_element *target = (type == 1) ? &verge.left_inflection : &verge.right_inflection;
+    boundary_element *edge = (type == 1) ? b.left : b.right;
+    boundary_element *target = (type == 1) ? &b.left_inflection : &b.right_inflection;
     uint8_t best_column = (type == 1) ? LEFT_BOUNDARY_COLUMN : RIGHT_BOUNDARY_COLUMN;
     bool found_valid = false;
     // 限制搜索范围：拐点必须位于 (WANT_START_ROW - 6) 到 (WANT_END_ROW + 8) 之间
@@ -343,9 +342,9 @@ static void search_inflection_point(uint8_t type, uint8_t start_row, uint8_t end
  * @note 查找左边界的拐点，即左边界列值最大的点，如果拐点位于结束行，则标记为无效
  * @author YuYu
  */
-void search_left_inflection(uint8_t start_row, uint8_t end_row)
+void boundary::search_left_inflection(uint8_t start_row, uint8_t end_row)
 {
-    search_inflection_point(1, start_row, end_row);
+    search_inflection_point(*this, 1, start_row, end_row);
 }
 
 /**
@@ -356,9 +355,9 @@ void search_left_inflection(uint8_t start_row, uint8_t end_row)
  * @note 查找右边界的拐点，即右边界列值最小的的点，如果拐点位于结束行，则标记为无效
  * @author YuYu
  */
-void search_right_inflection(uint8_t start_row, uint8_t end_row)
+void boundary::search_right_inflection(uint8_t start_row, uint8_t end_row)
 {
-    search_inflection_point(2, start_row, end_row);
+    search_inflection_point(*this, 2, start_row, end_row);
 }
 
 /**
@@ -370,11 +369,11 @@ void search_right_inflection(uint8_t start_row, uint8_t end_row)
  * @note 查找最长白行，从 start_row 开始查找，直到 end_row
  * @author YuYu
  */
-void search_longest_row(uint8_t start_row, uint8_t end_row, uint8_t column)
+void white_column::search_longest_row(uint8_t start_row, uint8_t end_row, uint8_t col)
 {
     uint8_t row;
     uint8_t times = 0;
-    longest_white_column.IMAGE_CBH = 0;
+    IMAGE_CBH = 0;
     // 现在查找范围
     start_row = (start_row > WANT_START_ROW) ? WANT_START_ROW : start_row;
     end_row = (end_row < WANT_END_ROW) ? WANT_END_ROW : end_row;
@@ -383,29 +382,29 @@ void search_longest_row(uint8_t start_row, uint8_t end_row, uint8_t column)
     {
         if (row + 1 >= ROW) // 检查是否超出边界
             continue;
-        longest_white_column.IMAGE_CBH = calc_diff(gray_image_ptr[(row + 1) * COL + column], gray_image_ptr[row * COL + column]);
+        IMAGE_CBH = calc_diff(gray_image_ptr[(row + 1) * COL + col], gray_image_ptr[row * COL + col]);
         // 如果当前行与下一行的灰度值差异小于阈值，说明当前行是白行
-        if (longest_white_column.IMAGE_CBH < -CBH_THRESHOLD)
+        if (IMAGE_CBH < -CBH_THRESHOLD)
         {
-            longest_white_column.down[column].row = WANT_START_ROW;
-            longest_white_column.down[column].flag = 0;
+            down[col].row = WANT_START_ROW;
+            down[col].flag = 0;
             break;
         }
         // 如果当前行与下一行的灰度值差异大于阈值，说明当前行是黑行
-        if (longest_white_column.IMAGE_CBH > CBH_THRESHOLD)
+        if (IMAGE_CBH > CBH_THRESHOLD)
         {
             if (times != 0)
             {
-                longest_white_column.llast_down[column].row = longest_white_column.last_down[column].row;
-                longest_white_column.last_down[column].row = longest_white_column.down[column].row;
+                llast_down[col].row = last_down[col].row;
+                last_down[col].row = down[col].row;
             }
-            longest_white_column.down[column].row = row;
-            longest_white_column.down[column].flag = 1;
-            if ((abs(longest_white_column.last_down[column].row - longest_white_column.down[column].row) > 5) && times != 0)
+            down[col].row = row;
+            down[col].flag = 1;
+            if ((abs(last_down[col].row - down[col].row) > 5) && times != 0)
             {
-                longest_white_column.last_down[column].row = longest_white_column.llast_down[column].row;
-                longest_white_column.down[column].row = WANT_START_ROW;
-                longest_white_column.down[column].flag = 0;
+                last_down[col].row = llast_down[col].row;
+                down[col].row = WANT_START_ROW;
+                down[col].flag = 0;
             }
             times++;
             break;
@@ -435,20 +434,20 @@ int16_t calc_diff(int16_t x, int16_t y) // 约放大128倍
  * @note 获取当前图像的中线
  * @author YuYu
  */
-void obtain_middle_line(void)
+void middle_line::obtain_middle_line(boundary &verge)
 {
     uint8_t row;
     uint8_t lose_line_count = 0;
     uint8_t offset_column = 0;
     uint8_t middle_column = START_MIDDLE_COLUMN;
-    center.middle_end_row = (uint8_t)find_min(verge.left_last_point.row, verge.right_last_point.row);
-    // 从 WANT_START_ROW 开始向下查找中线，直到 center.middle_end_row
-    for (row = WANT_START_ROW; row >= center.middle_end_row; row--)
+    middle_end_row = (uint8_t)find_min(verge.left_last_point.row, verge.right_last_point.row);
+    // 从 WANT_START_ROW 开始向下查找中线，直到 middle_end_row
+    for (row = WANT_START_ROW; row >= middle_end_row; row--)
     {
         if(verge.left[row].flag == 1 && verge.right[row].flag == 1)
         {
-            center.middle[row].column = (uint8_t)((verge.left[row].column + verge.right[row].column) >> 1);
-            center.middle[row].flag = 1;
+            middle[row].column = (uint8_t)((verge.left[row].column + verge.right[row].column) >> 1);
+            middle[row].flag = 1;
             lose_line_count = 0;
             offset_column = 0;
         }
@@ -460,14 +459,14 @@ void obtain_middle_line(void)
             if(verge.left[row].flag == 1)
             {
                 middle_column = (uint8_t)((verge.left[row].column + verge.right[verge.right_last_point.row].column) >> 1);
-                center.middle[row].column = (uint8_t)limit_value((middle_column + offset_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                middle[row].column = (uint8_t)limit_value((middle_column + offset_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
             }
             else
             {
                 middle_column = (uint8_t)((verge.left[verge.left_last_point.row].column + verge.right[row].column) >> 1);
-                center.middle[row].column = (uint8_t)limit_value((middle_column - offset_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                middle[row].column = (uint8_t)limit_value((middle_column - offset_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
             }
-            center.middle[row].flag = 1;
+            middle[row].flag = 1;
         }
     }
     smooth_middle_line();
@@ -481,34 +480,34 @@ void obtain_middle_line(void)
  * @note 使用5点2阶Savitzky-Golay滤波平滑中线，响应速度更快
  * @author YuYu
  */
-void smooth_middle_line(void)
+void middle_line::smooth_middle_line(void)
 {
     uint8_t row;
     uint8_t original_middle[ROW];
     // 保存原始中线值
     for (row = 0; row < ROW; row++)
-        original_middle[row] = center.middle[row].column;
-    // 从 center.middle_end_row 开始平滑中线
-    for (row = center.middle_end_row; row <= WANT_START_ROW; row++)
+        original_middle[row] = middle[row].column;
+    // 从 middle_end_row 开始平滑中线
+    for (row = middle_end_row; row <= WANT_START_ROW; row++)
     {
-        if (center.middle[row].flag != 1)
+        if (middle[row].flag != 1)
             continue;
         // 5点2阶Savitzky-Golay系数: [-3, 12, 17, 12, -3] / 35
-        if (row - 2 >= center.middle_end_row && row + 2 <= WANT_START_ROW && center.middle[row - 2].flag == 1 && center.middle[row - 1].flag == 1 
-            && center.middle[row + 1].flag == 1 && center.middle[row + 2].flag == 1)
+        if (row - 2 >= middle_end_row && row + 2 <= WANT_START_ROW && middle[row - 2].flag == 1 && middle[row - 1].flag == 1
+            && middle[row + 1].flag == 1 && middle[row + 2].flag == 1)
         {
-            float smoothed = (-3.0f * original_middle[row - 2] + 12.0f * original_middle[row - 1] + 17.0f * original_middle[row] 
+            float smoothed = (-3.0f * original_middle[row - 2] + 12.0f * original_middle[row - 1] + 17.0f * original_middle[row]
                            + 12.0f * original_middle[row + 1] + -3.0f * original_middle[row + 2]) / 35.0f;
-            center.middle[row].column = (uint8_t)(smoothed + 0.5f);
+            middle[row].column = (uint8_t)(smoothed + 0.5f);
         }
         // 边界3点平均平滑
-        else if (row - 1 >= center.middle_end_row && row + 1 <= WANT_START_ROW && center.middle[row - 1].flag == 1 && center.middle[row + 1].flag == 1)
+        else if (row - 1 >= middle_end_row && row + 1 <= WANT_START_ROW && middle[row - 1].flag == 1 && middle[row + 1].flag == 1)
         {
             float smoothed = (original_middle[row - 1] + original_middle[row] + original_middle[row + 1]) / 3.0f;
-            center.middle[row].column = (uint8_t)(smoothed + 0.5f);
+            middle[row].column = (uint8_t)(smoothed + 0.5f);
         }
         else
-            center.middle[row].column = original_middle[row];
+            middle[row].column = original_middle[row];
     }
 }
 //=================================================== 图像处理 =================================================
@@ -535,7 +534,7 @@ void deal_image_differ(void)
                            + differ_Kd[SET_DIFFER_TYPE] * (angle_line.differ_far - angle_line.last_differ_far);
     image_differ_err = image_differ_err + (differ_Kp3[SET_DIFFER_TYPE] * angle_line.differ_near);
     // 模型转向/回赛道阶段使用更大的图像偏差上限
-    float image_differ_max = (model_control.turn_flag == true || model_control.return_flag == true) ? MODEL_IMAGE_DIFFER_MAX : IMAGE_DIFFER_MAX;
+    float image_differ_max = (model_control.turn_flag || model_control.return_flag) ? MODEL_IMAGE_DIFFER_MAX : IMAGE_DIFFER_MAX;
     angle_line.differ_far = limit_value(image_differ_err, image_differ_max, -image_differ_max);
 }
 
@@ -553,7 +552,7 @@ void calculate_far_differ(void)
     far_line = far_line - (uint8_t)((set_speed - 80)/5);
     far_line = limit_value(far_line, (far_line + 4), (far_line - 12));
     #endif
-    if (judge_ramp.flag == true) // 坡道
+    if (judge_ramp.flag) // 坡道
     {
         angle_line.differ_far = START_MIDDLE_COLUMN - center.middle[RAMP_DIFFER_ROW].column;
         angle_line.differ_far = limit_value(angle_line.differ_far, RAMP_MAX_DIFFER, -RAMP_MAX_DIFFER);
@@ -569,14 +568,14 @@ void calculate_far_differ(void)
             far_count++;
             if (last_model_type == 1) // 左转弯
             {
-                if(model_control.turn_flag == true)
+                if(model_control.turn_flag)
                 {
                     if (i <= center.middle_end_row)
                         far_sum_differ += ((START_MIDDLE_COLUMN + DIFFER_BIAS) - center.middle[center.middle_end_row].column);
                     else
                         far_sum_differ += ((START_MIDDLE_COLUMN + DIFFER_BIAS) - center.middle[i].column);
                 }
-                else if(model_control.return_flag == true)
+                else if(model_control.return_flag)
                 {
                     if (i <= center.middle_end_row)
                         far_sum_differ += (START_MIDDLE_COLUMN - center.middle[center.middle_end_row].column);
@@ -590,14 +589,14 @@ void calculate_far_differ(void)
             }
             else if (last_model_type == 2) // 右转弯
             {
-                if(model_control.turn_flag == true)
+                if(model_control.turn_flag)
                 {
                     if (i <= center.middle_end_row)
                         far_sum_differ += ((START_MIDDLE_COLUMN - DIFFER_BIAS) - center.middle[center.middle_end_row].column);
                     else
                         far_sum_differ += ((START_MIDDLE_COLUMN - DIFFER_BIAS) - center.middle[i].column);
                 }
-                else if(model_control.return_flag == true)
+                else if(model_control.return_flag)
                 {
                     if (i <= center.middle_end_row)
                         far_sum_differ += (START_MIDDLE_COLUMN - center.middle[center.middle_end_row].column);
@@ -622,7 +621,7 @@ void calculate_far_differ(void)
         else if (judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4)
             angle_line.differ_far = angle_line.differ_far < -16 ? angle_line.differ_far : -16;
         // 模型转向/回赛道阶段使用更大的远端偏差上限
-        float far_differ_max = (model_control.turn_flag == true || model_control.return_flag == true) ? MODEL_FAR_DIFFER_MAX : FAR_DIFFER_MAX;
+        float far_differ_max = (model_control.turn_flag || model_control.return_flag) ? MODEL_FAR_DIFFER_MAX : FAR_DIFFER_MAX;
         angle_line.differ_far = limit_value(angle_line.differ_far, far_differ_max, -far_differ_max);
         angle_line.last_differ_far = angle_line.differ_far;
     }
@@ -640,7 +639,7 @@ void calculate_far_differ(void)
 void calculate_near_differ(void)
 {
     uint8_t near_line = near_prospect[SET_DIFFER_TYPE];
-    if (judge_ramp.flag == true) // 坡道
+    if (judge_ramp.flag) // 坡道
         angle_line.differ_near = 0.0f;
     else if (last_model_type == 1) // 左转弯
         angle_line.differ_near = 0.0f;
@@ -725,9 +724,9 @@ int16_t add_line(int16_t x, float k, float b)
  * @note 绘制直线，根据 type 绘制左边界或右边界
  * @author YuYu
  */
-void linear_function_draw_line(uint8_t image_buffer[][COL], uint8_t start_row, uint8_t end_row, float k, float b, uint8_t type)
+void boundary::linear_function_draw_line(uint8_t start_row, uint8_t end_row, float k, float b, uint8_t type)
 {
-    struct boundary_element *edge = (type == 1) ? verge.left : verge.right;
+    boundary_element *edge = (type == 1) ? left : right;
     for (uint8_t i = start_row; i >= end_row; i--)
     {
         int16_t col = add_line(i, k, b);
@@ -793,27 +792,9 @@ uint8_t search_black_white_transition(uint8_t image_buffer[][COL], uint8_t start
  * @note 查找最大值，返回 a 和 b 中较大的那个
  * @author YuYu
  */
-int16_t find_max(int16_t a, int16_t b)
-{
-    int16_t temp = 0;
-    temp = (a > b) ? a : b;
-    return temp;
-}
+int16_t find_max(int16_t a, int16_t b) { return (a > b) ? a : b; }
 
-/**
- * @brief 查找最小值
- * @param a 数值1
- * @param b 数值2
- * @return int16_t 最小值
- * @note 查找最小值，返回 a 和 b 中较小的那个
- * @author YuYu
- */
-int16_t find_min(int16_t a, int16_t b)
-{
-    int16_t temp = 0;
-    temp = (a < b) ? a : b;
-    return temp;
-}
+int16_t find_min(int16_t a, int16_t b) { return (a < b) ? a : b; }
 
 /**
  * @brief 限制值范围

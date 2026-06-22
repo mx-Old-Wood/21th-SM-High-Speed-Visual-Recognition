@@ -2,19 +2,19 @@
 
 // gyroscope
 zf_device_imu imu_dev; // 定义陀螺仪的设备对象
-struct gyroscope gyro;
+gyroscope gyro;
 float imu_gyro_x = 0.0f, imu_gyro_y = 0.0f, imu_gyro_z = 0.0f;
 float imu_acc_x = 0.0f, imu_acc_y = 0.0f, imu_acc_z = 0.0f;
-struct quaternion_solution gyro_quaternion =
+quaternion_solution gyro_quaternion =
 {
     .q0 = 1.0f,
 };
 float I_ex = 0.0f, I_ey = 0.0f, I_ez = 0.0f;
 float param_Kp = 0.17; // 0.17
 float param_Ki = 0.004; // 0.004
-struct gyro_deal_element gyro_element = {0};
+gyro_deal_element gyro_element = {};
 // POS PID
-struct PID_Pos gyro_dir_inner, differ_dir_outer;
+PID_Pos gyro_dir_inner, differ_dir_outer;
 // 角速度环 set_speed = 80时gyro_Kp = 1.24，gyro_Ki = 0.005，gyro_Kd = 1.2
 float gyro_Kp = 1.28f;
 float gyro_Ki = 0.005f;
@@ -39,7 +39,7 @@ float differ_Kp3[] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}; // 近�
 float differ_Kd[] = {1.0, 1.0, 1.5, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 #endif
 // 滤波
-struct low_pass_filter gyro_yaw_filter;
+low_pass_filter gyro_yaw_filter;
 
 //=================================================== 陀螺仪 =================================================
 /**
@@ -282,9 +282,9 @@ float fast_sqrt(float x)
  * @param p PID结构体指针
  * @author YuYu
  */
-static inline void pid_reset_state(struct PID_Pos *p)
+void PID_Pos::reset(void)
 {
-    p->err = p->last_err = p->proportion = p->integral = p->differential = p->out = p->actual_out = 0.0f;
+    err = last_err = proportion = integral = differential = out = actual_out = 0.0f;
 }
 
 /**
@@ -299,7 +299,7 @@ void dir_inner_init(void)
     gyro_dir_inner.Kp = gyro_Kp;
     gyro_dir_inner.Ki = gyro_Ki;
     gyro_dir_inner.Kd = gyro_Kd;
-    pid_reset_state(&gyro_dir_inner);
+    gyro_dir_inner.reset();
     gyro_dir_inner.limit_integral  = set_speed * LIMIT_INNER_INTEGRAL;
     gyro_dir_inner.limit_actual_out = set_speed * LIMIT_INNER_OUT;
 }
@@ -314,7 +314,7 @@ void dir_inner_init(void)
 void dir_inner_pid(void)
 {
     // 角速度环
-    float actual_filter = lowpass_filter(&gyro_yaw_filter, gyro.angular_velocity.yaw * GYRO_SCALE_FACTOR, INNER_FILTER_ALPHA);
+    float actual_filter = gyro_yaw_filter.apply(gyro.angular_velocity.yaw * GYRO_SCALE_FACTOR, INNER_FILTER_ALPHA);
     gyro_dir_inner.set    = differ_dir_outer.actual_out;
     gyro_dir_inner.actual = actual_filter / GYRO_SCALE_FACTOR;
     gyro_dir_inner.err    = gyro_dir_inner.set - gyro_dir_inner.actual;
@@ -346,7 +346,7 @@ void differ_outer_init(void)
     differ_dir_outer.Kp = angle_Kp;
     differ_dir_outer.Ki = angle_Ki;
     differ_dir_outer.Kd = angle_Kd;
-    pid_reset_state(&differ_dir_outer);
+    differ_dir_outer.reset();
     differ_dir_outer.limit_actual_out = PID_DIFFER_MAX;
 }
 
@@ -391,10 +391,10 @@ void differ_outer_pid(void)
  * @note 低通滤波
  * @author YuYu
  */
-float lowpass_filter(low_pass_filter* flt, float input, float alpha)
+float low_pass_filter::apply(float input, float alpha)
 {
-    float y = alpha * input + (1.0f - alpha) * flt->last_prev;
-    flt->last_prev = y;
+    float y = alpha * input + (1.0f - alpha) * last_prev;
+    last_prev = y;
     return y;
 }
 //=================================================== 滤波 =================================================

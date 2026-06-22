@@ -30,18 +30,28 @@ enum menu_type // 菜单节点类型
     float_data,                 // float
     bool_data,                  // bool
 };
-struct UI_menu // 菜单节点结构体
+class UI_menu // 菜单节点
 {
+public:
     const char *name;           // menu name
     void *data;                 // 指向存放的变量
     menu_type type;             // 记录节点属性
     uint8_t member;             // 记录子节点数量
     uint8_t sequence_number;    // 记录当前是父节点的第几个成员
     bool select;                // 是否被选中
-    struct UI_menu *totalnode;  // 父节点
-    struct UI_menu *subnode;    // 子节点
-    struct UI_menu *nextnode;   // 下一个兄弟节点
-    struct UI_menu *lastnode;   // 上一个兄弟节点
+    UI_menu *totalnode;         // 父节点
+    UI_menu *subnode;           // 子节点
+    UI_menu *nextnode;          // 下一个兄弟节点
+    UI_menu *lastnode;          // 上一个兄弟节点
+
+    UI_menu() : name(nullptr), data(nullptr), type(menu_folder), member(0),
+                sequence_number(0), select(false), totalnode(nullptr),
+                subnode(nullptr), nextnode(nullptr), lastnode(nullptr) {}
+
+    void creat_UI_menu(UI_menu *nownode, const char name[], void *data, menu_type type);
+    UI_menu *creat_UI_menu_folder(const char name[]);
+    void creat_UI_menu_parameter(const char name[], void *data, menu_type type);
+    void link_data_init(void);
 };
 struct RedDebugContext      //红色色块外引变量
 {
@@ -85,10 +95,6 @@ extern const char* red_debug_stage_names[RED_DEBUG_STAGE_COUNT];
 
 void UI_menu_init(void); // 初始化菜单系统
 void UI_menu_display(void); // 显示菜单系统
-void creat_UI_menu(UI_menu *totalnode, UI_menu *nownode, const char name[], void *data, menu_type type); // 创建菜单节点
-UI_menu* creat_UI_menu_folder(UI_menu *totalnode, const char name[]); // 创建文件夹节点
-void creat_UI_menu_parameter(UI_menu *totalnode, const char name[], void *data, menu_type type); // 创建参数节点
-void link_data_init(UI_menu *arr); // 初始化菜单节点数据，包括子节点数量、记录当前是父节点的第几个成员、是否被选中
 void display_title(void); // 显示菜单标题
 void display_menu(void); // 显示菜单
 void arrow_scan(void); // 扫描方向键
