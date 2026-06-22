@@ -16,8 +16,10 @@ struct cooldown // 元素冷却
     uint8_t roadblock_cooldown;
     uint8_t ramp_cooldown;
     uint8_t island_cooldown;
+
+    cooldown() : roadblock_cooldown(0), ramp_cooldown(0), island_cooldown(0) {}
 };
-extern struct cooldown element_cooldown;
+extern cooldown element_cooldown;
 
 void search_edge_init(void); // 初始化搜索边界
 void search_image_edge(void); // 搜索边界
@@ -43,8 +45,11 @@ struct crossroad // 十字路口
     bool cross_right_flag;
     int16_t left_blank_height;
     int16_t right_blank_height;
+
+    crossroad() : cross_flag(false), cross_left_flag(false), cross_right_flag(false),
+                  left_blank_height(0), right_blank_height(0) {}
 };
-extern struct crossroad judge_crossroad;
+extern crossroad judge_crossroad;
 
 void search_cross_road(void); // 搜索十字路口
 //=================================================== 十字 =================================================
@@ -61,8 +66,10 @@ void search_cross_road(void); // 搜索十字路口
 struct zebra_line // 斑马线
 {
     uint8_t flag;
+
+    zebra_line() : flag(0) {}
 };
-extern struct zebra_line judge_zebra_line;
+extern zebra_line judge_zebra_line;
 
 void search_zebra_line(void); // 搜索斑马线
 //=================================================== 斑马线 =================================================
@@ -83,8 +90,11 @@ struct roadblock // 避障
     uint8_t left_line;
     uint8_t right_line;
     int32_t encoder_count;
+
+    roadblock() : left_roadblock_flag(false), right_roadblock_flag(false),
+                  left_line(0), right_line(0), encoder_count(0) {}
 };
-extern struct roadblock judge_roadblock;
+extern roadblock judge_roadblock;
 
 void search_roadblock(void); // 搜索避障
 //=================================================== 避障 =================================================
@@ -107,8 +117,10 @@ struct ramp // 坡道
     uint8_t left_width;     // 左边边界x变化列
     uint8_t right_width;    // 右边边界x变化列
     int32_t encoder_count;  // 编码器计数积分
+
+    ramp() : flag(false), left_width(0), right_width(0), encoder_count(0) {}
 };
-extern struct ramp judge_ramp;
+extern ramp judge_ramp;
 extern uint8_t road_differ[120];
 
 void search_ramp(void); // 搜索坡道
@@ -145,7 +157,7 @@ struct island // 环岛
     float right_type4_k;
     float right_type4_b;
 };
-extern struct island judge_island;
+extern island judge_island;
 
 void search_left_island(void); // 搜索左环岛
 void search_right_island(void); // 搜索右环岛
@@ -163,8 +175,10 @@ struct straight // 直道
 {
     bool long_straight_flag;
     bool short_straight_flag;
+
+    straight() : long_straight_flag(false), short_straight_flag(false) {}
 };
-extern struct straight judge_straight;
+extern straight judge_straight;
 
 void search_straight_way(void); // 搜索直道
 //=================================================== 直道 =================================================

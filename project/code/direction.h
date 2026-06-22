@@ -96,6 +96,12 @@ struct PID_Pos // 位置式PID
     float limit_actual_out;         // 输出限幅
     float out;                      // PID输出
     float actual_out;               // 实际输出
+
+    PID_Pos() : Kp(0), Ki(0), Kd(0), pin(0), set(0), actual(0),
+                err(0), last_err(0), proportion(0), integral(0),
+                differential(0), limit_integral(0), limit_differential(0),
+                limit_actual_out(0), out(0), actual_out(0) {}
+    void reset();
 };
 extern struct PID_Pos gyro_dir_inner, differ_dir_outer;
 extern float angle_Kp; // 角度环Kp
@@ -116,10 +122,11 @@ void differ_outer_pid(void); // 偏差环PID
 struct low_pass_filter // 低通滤波结构体
 {
     float last_prev;   // 上一次输出值
+
+    low_pass_filter() : last_prev(0) {}
+    float apply(float input, float alpha);
 };
 extern low_pass_filter gyro_yaw_filter;
-
-float lowpass_filter(low_pass_filter* flt, float input, float alpha); // 低通滤波计算
 //=================================================== 滤波 =================================================
 
 #endif

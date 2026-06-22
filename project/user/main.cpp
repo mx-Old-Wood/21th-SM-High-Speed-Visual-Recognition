@@ -14,12 +14,11 @@ std::atomic<int16_t> remote_cmd_right{0}; // 遥控右轮速度命令（图像�
 // 线程周期定义
 #define THREAD_SPEED_PERIOD_MS      (5)
 #define THREAD_GYRO_PERIOD_MS       (10)
-#define THREAD_IMAGE_PERIOD_MS      (15)
-#define THREAD_MODEL_PERIOD_MS      (40)
+#define THREAD_IMAGE_PERIOD_MS      (15) // 60帧
+#define THREAD_MODEL_PERIOD_MS      (25) // 40帧
 #define THREAD_MENU_PERIOD_MS       (50)
 
 std::atomic<bool> system_running{true}; // 退出控制
-std::atomic<bool> model_infer_request{false}; // 模型推理请求标志（图像线程写入，模型线程读取）
 
 //-------------------------------------------------------------------------------------------------------------------
 // 函数简介  信号处理函数，收到 SIGINT/SIGTERM 时通知线程退出
@@ -44,17 +43,13 @@ void thread_cpu_and_priority(int cpu_core, int priority)
     CPU_SET(cpu_core, &cpuset);
     int ret = pthread_setaffinity_np(pthread_self(), sizeof(cpu_set_t), &cpuset);
     if (ret != 0)
-    {
         printf("Warning: pthread_setaffinity_np failed: %s\n", strerror(ret));
-    }
     // 实时优先级设置
-    struct sched_param param;
+    sched_param param;
     param.sched_priority = priority;
     ret = pthread_setschedparam(pthread_self(), SCHED_FIFO, &param);
     if (ret != 0)
-    {
         printf("Warning: Failed to set real-time priority: %s (try sudo?)\n", strerror(ret));
-    }
 }
 
 //-------------------------------------------------------------------------------------------------------------------
@@ -66,9 +61,7 @@ void thread_cpu_and_priority(int cpu_core, int priority)
 void thread_lock_memory(void)
 {
     if (mlockall(MCL_CURRENT | MCL_FUTURE) != 0)
-    {
         perror("mlockall warning");
-    }
 }
 
 // 速度控制
@@ -103,21 +96,13 @@ void thread_speed_control()
             }
             // 速度控制逻辑
             static uint8_t PIT_5ms_count = 0;
-            PIT_5ms_count++;
-            if (PIT_5ms_count >= 4)
-            {
-                PIT_5ms_count = 0;
-            }
+            PIT_5ms_count = (PIT_5ms_count + 1) % 4;
             if (PIT_5ms_count == 0)
-            {
                 differ_outer_pid(); // 偏差环(20ms)
-            }
             if (PIT_5ms_count % 2 == 0)
-            {
                 dir_inner_pid(); // 转向环(10ms)
-            }
             speed_control(); // 速度控制(5ms)
-            if (stop.misjudge_flag == true)
+            if (stop.misjudge_flag)
             {
                 static uint16_t misjudge_count = 0;
                 misjudge_count++;
@@ -222,7 +207,7 @@ void thread_image_control()
         if (system_self_lock && green_detect)
         {
             // ===== BLDC 起转管理 =====
-            if (BLDC_control.start_lock == false)
+            if (!BLDC_control.start_lock)
             {
                 system_delay_ms(BLDC_START_WAIT_TIME); // 等待BLDC起动(1000ms)
                 #if 1 == USE_BLDC
@@ -236,14 +221,7 @@ void thread_image_control()
             else
             {
                 #if 1 == USE_BLDC
-                if (stop.stop_flag == 2)
-                {
-                    esc_set_duty(BLDC_MIN_PWM);
-                }
-                else
-                {
-                    esc_set_duty(BLDC_control.bldc_constant_pwm);
-                }
+                esc_set_duty(stop.stop_flag == 2 ? BLDC_MIN_PWM : BLDC_control.bldc_constant_pwm);
                 #endif
             }
             // 图像控制逻辑，一次加锁完成采集+灰度+彩色转换
@@ -256,83 +234,60 @@ void thread_image_control()
                     float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
                     cv::threshold(gray_wrapper, img_buf, (OTSU_threshold - adaption_threshold), 255, cv::THRESH_BINARY);
                     // 图像处理逻辑
-                    if (stop.misjudge_flag == false)
-                    {
+                    if (!stop.misjudge_flag)
                         motor_control_stop();
-                    }
                     search_image_edge();
-                    obtain_middle_line();
-                    #if 1 == USE_IMAGE_SEND
-                    // UDP 图传模式
-                    if (upper != NULL)
+                    center.obtain_middle_line(verge);
+                    // 上位机
                     {
-                        #if UDP_SEND_MODE == 0 // 灰度图像
-                        upper_computer_send_mat(upper, gray_wrapper);
-                        #elif UDP_SEND_MODE == 1 // 彩色图像 (BGR565 CV_8UC2 → BGR8 → JPEG)
+                        #if 1 == USE_IMAGE_SEND
+                        // UDP 图传模式
+                        if (upper != nullptr)
                         {
-                            cv::Mat rgb565(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, rgb_image_ptr);
-                            cv::Mat rgb_bgr;
-                            cv::cvtColor(rgb565, rgb_bgr, cv::COLOR_BGR5652BGR);
-                            upper_computer_send_mat(upper, rgb_bgr);
+                            #if UDP_SEND_MODE == 0 // 灰度图像
+                            upper_computer_send_mat(upper, gray_wrapper);
+                            #elif UDP_SEND_MODE == 1 // 彩色图像 (BGR565 CV_8UC2 → BGR8 → JPEG)
+                            {
+                                cv::Mat rgb565(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, rgb_image_ptr);
+                                cv::Mat rgb_bgr;
+                                cv::cvtColor(rgb565, rgb_bgr, cv::COLOR_BGR5652BGR);
+                                upper_computer_send_mat(upper, rgb_bgr);
+                            }
+                            #elif UDP_SEND_MODE == 2 // 处理后图像 (image_buffer)
+                            display_image(); // 去掉则是显示二值化图像
+                            upper_computer_set_custom_image(upper, image_buffer[0], COL, ROW);
+                            upper_computer_send_one_frame(upper, COL, ROW, UPPER_MODE_SELF);
+                            #endif
                         }
-                        #elif UDP_SEND_MODE == 2 // 处理后图像 (image_buffer)
-                        display_image(); // 去掉则是显示二值化图像
-                        upper_computer_set_custom_image(upper, image_buffer[0], COL, ROW);
-                        upper_computer_send_one_frame(upper, COL, ROW, UPPER_MODE_SELF);
+                        #endif
+                        #if 1 == USE_OSCILLOSCOPE
+                        const char *names[] = {"channel1", "channel2", "channel3", "channel4", "channel5", "channel6"};
+                        float values[] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f};
+                        oscilloscop_send_parameter(upper, names, values, 6);
+                        #endif
+                        #if 1 == USE_REMOTE_CONTROL
+                        {
+                            int16_t cmd_left = 0, cmd_right = 0;
+                            if (upper_computer_recv_speed_command(upper, &cmd_left, &cmd_right) == 0)
+                            {
+                                remote_cmd_left.store(cmd_left);
+                                remote_cmd_right.store(cmd_right);
+                            }
+                        }
+                        #endif
+                        #if 1 == USE_DATA_FEEDBACK
+                        send_feedback_data(upper);
+                        #endif
+                        // 数据发送
+                        #if USE_TCP_SERVER != 0
+                        static int16_t i = 0;
+                        if(++i >= 5)
+                        {
+                            TCP_send_data();
+                            i = 0;
+                        }
                         #endif
                     }
-                    #endif
-                    #if 1 == USE_OSCILLOSCOPE
-                    const char *names[] = {"channel1", "channel2", "channel3", "channel4", "channel5", "channel6"};
-                    float values[] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f};
-                    oscilloscop_send_parameter(upper, names, values, 6);
-                    #endif
-                    #if 1 == USE_REMOTE_CONTROL
-                    {
-                        int16_t cmd_left = 0, cmd_right = 0;
-                        if (upper_computer_recv_speed_command(upper, &cmd_left, &cmd_right) == 0)
-                        {
-                            remote_cmd_left.store(cmd_left);
-                            remote_cmd_right.store(cmd_right);
-                        }
-                    }
-                    #endif
-                    #if 1 == USE_DATA_FEEDBACK
-                    send_feedback_data(upper);
-                    #endif
-                    // 数据发送
-                    #if USE_TCP_SERVER != 0
-                    static int16_t i = 0;
-                    if(++i >= 5)
-                    {
-                        TCP_send_data();
-                        i = 0;
-                    }
-                    #endif
-                    // // 红色色块检测：未检测到时每3帧检测一次，检测到后每帧都检测
-                    // // 转向阶段也继续检测，色块消失后切换到回赛道阶段
-                    // static uint8_t red_detect_count = 0;
-                    // if (stop.detect_RGB_red == true || model_control.turn_flag == true)
-                    // {
-                    //     detect_red_block();
-                    //     // 请求模型推理，由模型线程处理
-                    //     if (stop.detect_RGB_red == true && model_type == 0
-                    //         && model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA)
-                    //     {
-                    //         model_infer_request.store(true);
-                    //     }
-                    //     // 转向阶段色块消失 → 进入回赛道阶段
-                    //     if (model_control.turn_flag == true && stop.detect_RGB_red == false)
-                    //     {
-                    //         model_control.turn_flag = false;
-                    //         model_control.return_flag = true;
-                    //     }
-                    // }
-                    // else if (++red_detect_count >= 3)
-                    // {
-                    //     red_detect_count = 0;
-                    //     detect_red_block();
-                    // }
                     // ips200.displayimage_rgb565(rgb_image_ptr, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
                     // ips200.displayimage_gray(gray_image_ptr, COL, ROW); // 显示二值化图像
                     // display_image();
@@ -366,19 +321,35 @@ void thread_model()
     // 设置CPU1，优先级70
     thread_cpu_and_priority(1, 70);
     auto next = std::chrono::steady_clock::now();
+    static uint8_t red_detect_count = 0;
     while (system_running.load())
     {
         if (system_self_lock && green_detect && BLDC_control.start_lock)
         {
-            // 图像线程请求模型推理
-            if (model_infer_request.load())
+            // 红色色块检测：未检测到时每2帧检测一次，检测到后或转向阶段每帧都检测
+            if (stop.detect_RGB_red == true || model_control.turn_flag == true)
             {
-                if (Active_classifier.captureFrame())
+                detect_red_block();
+                // 检测到合格色块 → 进行模型推理
+                if (stop.detect_RGB_red == true && model_type == 0 && model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA)
                 {
-                    Active_classifier.runInference();
-                    detect_model();
+                    if (Active_classifier.captureFrame())
+                    {
+                        Active_classifier.runInference();
+                        detect_model();
+                    }
                 }
-                model_infer_request.store(false);
+                // 转向阶段色块消失 → 进入回赛道阶段
+                if (model_control.turn_flag == true && stop.detect_RGB_red == false)
+                {
+                    model_control.turn_flag = false;
+                    model_control.return_flag = true;
+                }
+            }
+            else if (++red_detect_count >= 2)
+            {
+                red_detect_count = 0;
+                detect_red_block();
             }
         }
         else

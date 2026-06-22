@@ -7,7 +7,7 @@
 //=================================================== UDP 上位机 =================================================
 
 // 全局上位机句柄（upper_computer_initial 初始化后有效）
-static upper_computer_t *global_upper_computer = NULL;
+static upper_computer_t *global_upper_computer = nullptr;
 
 float cur_speed = 0.0f, max_speed = 0.0f, min_speed = 0.0f;
 // 前瞻控制行
@@ -88,9 +88,9 @@ static char *base64_encode(const unsigned char *data, size_t len)
 {
     size_t out_len = ((len + 2) / 3) * 4;
     char *out = (char *)malloc(out_len + 1); // +1 for '\0'
-    if (out == NULL) 
+    if (out == nullptr) 
     {
-        return NULL;
+        return nullptr;
     }
     size_t j = 0;
     for (size_t i = 0; i < len; i += 3)
@@ -124,7 +124,7 @@ static int8_t encode_and_send(upper_computer_t *upper, const cv::Mat &img)
     cv::imencode(".jpg", img, jpeg_buf, std::vector<int>{cv::IMWRITE_JPEG_QUALITY, 70});
     // 编码 JPEG 图像为 Base64 字符串
     char *b64 = base64_encode(jpeg_buf.data(), jpeg_buf.size());
-    if (b64 == NULL)
+    if (b64 == nullptr)
     {
         printf("[upper] base64_encode malloc failed\n");
         return -1;
@@ -133,7 +133,7 @@ static int8_t encode_and_send(upper_computer_t *upper, const cv::Mat &img)
     size_t b64_len  = strlen(b64);
     size_t json_len = b64_len + 32;  // "{\"image\":\"" + "\"}" + '\0'
     char *json = (char *)malloc(json_len);
-    if (json == NULL)
+    if (json == nullptr)
     {
         printf("[upper] json malloc failed\n");
         free(b64);
@@ -167,7 +167,7 @@ extern "C" {
 int8_t upper_computer_initial(void)
 {
     global_upper_computer = upper_computer_create();
-    if (global_upper_computer == NULL)
+    if (global_upper_computer == nullptr)
     {
         printf("[upper] create failed\n");
         return -1;
@@ -177,7 +177,7 @@ int8_t upper_computer_initial(void)
     {
         printf("[upper] udp send socket init failed\n");
         upper_computer_destroy(global_upper_computer);
-        global_upper_computer = NULL;
+        global_upper_computer = nullptr;
         return -1;
     }
     global_upper_computer->udp_ok = 1;
@@ -190,12 +190,12 @@ int8_t upper_computer_initial(void)
     }
     else
     {
-        struct sockaddr_in local_addr;
+        sockaddr_in local_addr;
         memset(&local_addr, 0, sizeof(local_addr));
         local_addr.sin_family = AF_INET;
         local_addr.sin_addr.s_addr = INADDR_ANY;
         local_addr.sin_port = htons(8080);
-        if (bind(global_upper_computer->cmd_sock, (struct sockaddr *)&local_addr, sizeof(local_addr)) < 0)
+        if (bind(global_upper_computer->cmd_sock, (sockaddr *)&local_addr, sizeof(local_addr)) < 0)
         {
             printf("[upper] cmd socket bind :8080 failed, errno=%d\n", errno);
             close(global_upper_computer->cmd_sock);
@@ -221,9 +221,9 @@ upper_computer_t *upper_computer_create(void)
 {
     // 分配内存
     upper_computer_t *upper = new upper_computer_t;
-    if (upper == NULL) 
+    if (upper == nullptr) 
     {
-        return NULL;
+        return nullptr;
     }
     // 初始化成员变量
     upper->uvc_ok      = 0;
@@ -231,7 +231,7 @@ upper_computer_t *upper_computer_create(void)
     upper->cmd_sock_ok = 0;
     upper->frame_cnt   = 0;
     upper->cmd_sock    = -1;
-    upper->custom_data = NULL;
+    upper->custom_data = nullptr;
     upper->custom_w    = 0;
     upper->custom_h    = 0;
     return upper;
@@ -246,7 +246,7 @@ upper_computer_t *upper_computer_create(void)
 void upper_computer_destroy(upper_computer_t *upper)
 {
     // 关闭指令接收 socket
-    if (upper != NULL)
+    if (upper != nullptr)
     {
         // 关闭指令接收 socket
         if (upper->cmd_sock >= 0)
@@ -270,7 +270,7 @@ void upper_computer_destroy(upper_computer_t *upper)
  */
 int8_t upper_computer_send_one_frame(upper_computer_t *upper, int16_t width, int16_t height, upper_img_mode_t mode)
 {
-    if (upper == NULL || !upper->udp_ok)
+    if (upper == nullptr || !upper->udp_ok)
     {
         return -1;
     }
@@ -278,7 +278,7 @@ int8_t upper_computer_send_one_frame(upper_computer_t *upper, int16_t width, int
     // 自定义图像模式：直接使用预设的 uint8_t* 缓冲区
     if (mode == UPPER_MODE_SELF)
     {
-        if (upper->custom_data == NULL)
+        if (upper->custom_data == nullptr)
         {
             printf("[upper] custom_data is NULL, call upper_computer_set_custom_image first\n");
             return -1;
@@ -348,7 +348,7 @@ int8_t upper_computer_send_one_frame(upper_computer_t *upper, int16_t width, int
  */
 int8_t upper_computer_recv_speed_command(upper_computer_t *upper, int16_t *left, int16_t *right)
 {
-    if (upper == NULL || left == NULL || right == NULL) return -1;
+    if (upper == nullptr || left == nullptr || right == nullptr) return -1;
     uint8 buf[256];
     // 优先用 udp 的 socket 接收。
     if (upper->udp_ok)
@@ -363,7 +363,7 @@ int8_t upper_computer_recv_speed_command(upper_computer_t *upper, int16_t *left,
     // 备败时，再用 cmd_sock 接收。
     if (upper->cmd_sock_ok && upper->cmd_sock >= 0)
     {
-        ssize_t len = recvfrom(upper->cmd_sock, buf, sizeof(buf) - 1, MSG_DONTWAIT, NULL, NULL);
+        ssize_t len = recvfrom(upper->cmd_sock, buf, sizeof(buf) - 1, MSG_DONTWAIT, nullptr, NULL);
         if (len > 0)
         {
             buf[len] = '\0';
@@ -399,7 +399,7 @@ parse:
  */
 int8 oscilloscop_send_parameter(upper_computer_t *upper, const char *name[], const float value[], int count)
 {
-    if (upper == NULL || name == NULL || value == NULL)
+    if (upper == nullptr || name == nullptr || value == nullptr)
         return -1;
     if (count < 1 || count > 6)
         return -1;
@@ -456,7 +456,7 @@ int8 oscilloscop_send_parameter(upper_computer_t *upper, const char *name[], con
  */
 int8 upper_computer_data_feedback(upper_computer_t *upper, const char *name[], const float value[], const feedback_type_t type[], int count)
 {
-    if (upper == NULL || name == NULL || value == NULL || type == NULL)
+    if (upper == nullptr || name == nullptr || value == nullptr || type == nullptr)
         return -1;
     if (count < 1)
         return -1;
@@ -643,7 +643,7 @@ upper_computer_t *upper_computer_get_handle(void)
  */
 void upper_computer_set_custom_image(upper_computer_t *upper, const uint8_t *data, int16_t w, int16_t h)
 {
-    if (upper != NULL)
+    if (upper != nullptr)
     {
         upper->custom_data = data;
         upper->custom_w    = w;
@@ -663,7 +663,7 @@ void upper_computer_set_custom_image(upper_computer_t *upper, const uint8_t *dat
  */
 int8_t upper_computer_send_mat(upper_computer_t *upper, const cv::Mat &img)
 {
-    if (upper == NULL || !upper->udp_ok) return -1;
+    if (upper == nullptr || !upper->udp_ok) return -1;
     if (img.empty()) return -1;
     return encode_and_send(upper, img);
 }

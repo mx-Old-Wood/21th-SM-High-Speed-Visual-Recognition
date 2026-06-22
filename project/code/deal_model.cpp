@@ -21,12 +21,12 @@ const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与trai
  */
 bool detect_red_block(void)
 {
-    if (model_control.return_flag == true)
+    if (model_control.return_flag)
     {
         return false;
     }
     bool find_block = false;
-    if (rgb_image_ptr == NULL)
+    if (rgb_image_ptr == nullptr)
     {
         stop.detect_RGB_red = false;
         return false;
@@ -191,7 +191,7 @@ bool detect_red_block(void)
 float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
 {
     // 基础安全检查
-    if (rgb_image_ptr == NULL)
+    if (rgb_image_ptr == nullptr)
     {
         return 0.0f;
     }
@@ -338,7 +338,7 @@ void detect_model(void)
     model_type = model_index_categorize();
     model_finish_flag = true;
     printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
-    if (model_finish_flag == true)
+    if (model_finish_flag)
     {
         i = 0;
         Active_classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
@@ -360,12 +360,12 @@ MajorityVoteFilter* majority_vote_init(int16_t window_size, int16_t max_classes)
 {
     if (window_size <= 0 || max_classes <= 0)
     {
-        return NULL;
+        return nullptr;
     }
     MajorityVoteFilter *filter = (MajorityVoteFilter*)malloc(sizeof(MajorityVoteFilter));
     if (!filter) 
     {
-        return NULL;
+        return nullptr;
     }
     // 初始化窗口
     filter->window_size = window_size;
@@ -380,7 +380,7 @@ MajorityVoteFilter* majority_vote_init(int16_t window_size, int16_t max_classes)
         free(filter->history);
         free(filter->counts);
         free(filter);
-        return NULL;
+        return nullptr;
     }
     return filter;
 }
@@ -1201,7 +1201,7 @@ void NCNNCameraClassifier::SetNormalize(const float mean_vals[3], const float no
  */
 void debug_log_printf_callback(const char* s)
 {
-    if (s == NULL)
+    if (s == nullptr)
     {
         return;
     }

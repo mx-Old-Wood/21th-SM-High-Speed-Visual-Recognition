@@ -7,7 +7,7 @@ zf_device_dl1x dl1x_dev;                    // DL1X设备对象
 enum dl1x_device_type_enum dl1x_dev_type;   // DL1X设备类型
 pwm_info drv8701e_pwm_1_info;
 pwm_info drv8701e_pwm_2_info;
-struct pwm_info esc_info;
+pwm_info esc_info;
 zf_driver_pwm esc_pwm(ESC_PATH);
 // TCP
 uint16_t rgb_image_tcp[UVC_HEIGHT][UVC_WIDTH];
