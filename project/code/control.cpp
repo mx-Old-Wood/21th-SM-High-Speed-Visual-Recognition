@@ -30,6 +30,8 @@ struct model_control_speed model_control =
 {
     .block_x = 0,                   // 模型控制x坐标
     .block_y = 0,                   // 模型控制y坐标
+    .middle_end_row = WANT_END_ROW, // 中间结束行坐标
+    .middle_end_column = 0,         // 中间结束列坐标
     .turn_flag = false,             // 转弯标志位
     .return_flag = false            // 返回标志位
 };

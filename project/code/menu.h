@@ -16,6 +16,7 @@ extern zf_device_ips200 ips200;
 #define STEP_LENGTH            (7)              // 设置步进值数量
 #define STEP_DEFAULT_NUMBER    (3)              // 设置步进值基础值
 #define USE_UI_MENU            (0)              // 是否使用UI菜单系统
+#define  RED_DEBUG_STAGE_COUNT (12)             // 红色色块调试阶段数量
 
 enum menu_type // 菜单节点类型
 {
@@ -42,7 +43,45 @@ struct UI_menu // 菜单节点结构体
     struct UI_menu *nextnode;   // 下一个兄弟节点
     struct UI_menu *lastnode;   // 上一个兄弟节点
 };
+struct RedDebugContext      //红色色块外引变量
+{
+    cv::Mat stage_images[RED_DEBUG_STAGE_COUNT];
+    cv::Rect stage_rois[RED_DEBUG_STAGE_COUNT];
+    cv::RotatedRect coarse_rr;
+    cv::Point2f coarse_quad[4] = {};
+    bool coarse_valid = false;
+    cv::Point2f local_bbox_quad[4] = {};
+    bool local_bbox_valid = false;
+    cv::Point2f fallback_quad[4] = {};
+    bool fallback_valid = false;
+    cv::Point2f chosen_quad[4] = {};
+    bool chosen_valid = false;
+    cv::RotatedRect refined_rr;
+    cv::Point2f refined_quad[4] = {};
+    bool refined_valid = false;
+    const char* strategy_name = "None";
+    const char* candidate_name = "None";
+};
 extern const char* menu_action_name; // 菜单动作名称
+extern RedDebugContext g_red_debug;
+extern const char* red_debug_stage_names[RED_DEBUG_STAGE_COUNT];
+
+#define red_debug_stage_images     (g_red_debug.stage_images)
+#define red_debug_stage_rois       (g_red_debug.stage_rois)
+#define red_debug_coarse_rr        (g_red_debug.coarse_rr)
+#define red_debug_coarse_quad      (g_red_debug.coarse_quad)
+#define red_debug_coarse_valid     (g_red_debug.coarse_valid)
+#define red_debug_local_bbox_quad  (g_red_debug.local_bbox_quad)
+#define red_debug_local_bbox_valid (g_red_debug.local_bbox_valid)
+#define red_debug_fallback_quad    (g_red_debug.fallback_quad)
+#define red_debug_fallback_valid   (g_red_debug.fallback_valid)
+#define red_debug_chosen_quad      (g_red_debug.chosen_quad)
+#define red_debug_chosen_valid     (g_red_debug.chosen_valid)
+#define red_debug_refined_rr       (g_red_debug.refined_rr)
+#define red_debug_refined_quad     (g_red_debug.refined_quad)
+#define red_debug_refined_valid    (g_red_debug.refined_valid)
+#define red_debug_strategy_name    (g_red_debug.strategy_name)
+#define red_debug_candidate_name   (g_red_debug.candidate_name)
 
 void UI_menu_init(void); // 初始化菜单系统
 void UI_menu_display(void); // 显示菜单系统
@@ -53,6 +92,9 @@ void link_data_init(UI_menu *arr); // 初始化菜单节点数据，包括子节
 void display_title(void); // 显示菜单标题
 void display_menu(void); // 显示菜单
 void arrow_scan(void); // 扫描方向键
+bool should_capture_red_debug_images(void);
+const char* red_roi_strategy_to_name(uint8_t strategy);
+const char* red_quad_source_to_name(uint8_t source_kind);
 //=================================================== 菜单 =================================================
 
 //=================================================== 按键 =================================================

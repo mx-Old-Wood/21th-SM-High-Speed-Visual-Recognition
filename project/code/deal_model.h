@@ -12,21 +12,75 @@
 #define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 20cm 600.0
 #define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
 
+struct FindBlockResult // 寻找红色色块结果结构体
+{
+    bool found;                     // 是否找到红色色块
+    float area;                     // 色块面积
+    float angle;                    // 色块旋转角度
+    cv::Rect bounding_box;          // 色块边界框（左上角坐标和宽高）
+    cv::RotatedRect rotated_box;    // 旋转矩形边界框（中心坐标、尺寸和旋转角度）
+    cv::Point2f quad[4];            // 有序四边形（左上、右上、右下、左下）
+    bool quad_valid;                // 四边形是否有效
+    cv::Point2f panel_quad[4];      // 红条上方的牌面候选四边形（左上、右上、右下、左下）
+    bool panel_valid;               // 上方面板候选是否可靠
+    float panel_score;              // 上方面板候选得分，供ROI融合时决定信任度
+};
+
+enum RedRoiStrategyId
+{
+    RedRoiStrategyNone = 0,
+    RedRoiStrategyMain = 1,
+    RedRoiStrategyFallback = 2,
+    RedRoiStrategySafeguard = 3,
+    RedRoiStrategyCoarse = 4,
+};
+
+struct RedTimingStats
+{
+    long long detect_time_us = 0;
+    long long roi_time_us = 0;
+    long long chain_time_us = 0;
+};
+
+struct RedRuntimeState
+{
+    uint8_t active_strategy = RedRoiStrategyNone;
+    cv::RotatedRect locked_rr;
+    cv::Point2f locked_quad[4] = {};
+    float locked_confidence = 0.0f;
+    uint8_t locked_source_kind = 0;
+    bool locked_valid = false;
+};
+
 extern uint8_t model_coord_flag; // 色块坐标标志位
 extern float red_block_area; // 红色色块面积
 extern float model_area; // 模型面积
 extern int16_t bottom_left_x, bottom_left_y, red_block_w, red_block_h;
+extern FindBlockResult Red;
+extern RedTimingStats g_red_timing;
+extern RedRuntimeState g_red_runtime;
 
-bool detect_red_block(void); // 搜索红色色块
+#define red_detect_time_us         (g_red_timing.detect_time_us)
+#define red_roi_time_us            (g_red_timing.roi_time_us)
+#define red_chain_time_us          (g_red_timing.chain_time_us)
+
+#define g_red_roi_active_strategy   (g_red_runtime.active_strategy)
+#define g_red_roi_locked_rr         (g_red_runtime.locked_rr)
+#define g_red_roi_locked_quad       (g_red_runtime.locked_quad)
+#define g_red_roi_locked_confidence (g_red_runtime.locked_confidence)
+#define g_red_roi_locked_source_kind (g_red_runtime.locked_source_kind)
+#define g_red_roi_locked_valid      (g_red_runtime.locked_valid)
+
+bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 搜索红色色块
 float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 搜索绿色色块
 //=================================================== 色块识别 =================================================
 
 //=================================================== 模型识别 =================================================
-#define ROI_MIN_AREA               (32 * 32)    // ROI最小面积（像素），过小可能是噪声
-#define DEVIATION_THRESHOLD_LOW    (10.0f)      // 偏差阈值(低等级)
-#define DEVIATION_THRESHOLD_HIGH   (25.0f)      // 偏差阈值(高等级)
-#define CONFIDENCE_THRESHOLD       (0.5f)       // 置信度阈值，低于此值的预测直接丢弃（0~1）
-#define MAJORITY_FILTER_SIZE       (3)          // 多数投票滤波窗口大小
+#define  ROI_MIN_AREA              (32 * 32)    // ROI最小面积（像素），过小可能是噪声
+#define  MODEL_INOUT_SIZE          (48)         // 模型输入图像尺寸（假设输入为正方形）
+#define  USE_PERSPECTIVE_CORRECT   (1)          // 1: 透视矫正ROI  0: 轴对齐裁剪（保持原始透视）
+#define  CONFIDENCE_THRESHOLD      (0.3f)       // 置信度阈值，低于此值的预测直接丢弃（0~1）
+#define MAJORITY_FILTER_SIZE       (5)          // 多数投票滤波窗口大小
 
 enum image_categories
 {
@@ -57,6 +111,8 @@ struct MajorityVoteFilter // 多数投票滤波器结构体
 };
 
 void detect_model(void); // 搜索模型
+bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
+                   bool draw_result = false);  // 红块四边形 → 透视矫正 → 分类输入
 void majority_vote_free(MajorityVoteFilter *filter); // 释放多数投票滤波器内存
 //=================================================== 模型识别 =================================================
 

@@ -5,6 +5,9 @@ uint8_t model_coord_flag = 0; // 0:未获取坐标 1:已获取坐标
 float red_block_area = 0.0f; // 红色色块面积
 float model_area = 0.0f; // 模型面积
 int16_t bottom_left_x = 0, bottom_left_y = 0, red_block_w = 0, red_block_h = 0;
+FindBlockResult Red;
+RedTimingStats g_red_timing;
+RedRuntimeState g_red_runtime;
 // 模型识别
 uint8_t model_type = 0; // Weapon(left):1;Supplies(right):2;Vehicle:3
 uint8_t last_model_type = 0;
@@ -12,6 +15,636 @@ int8_t model_output[5] = {-1, -1, -1, -1, -1}; // 模型输出缓冲区（根据
 const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与train.py提示顺序一致
 
 //=================================================== 色块识别 =================================================
+
+namespace
+{
+// ==================================================
+// 红色四边形来源类型枚举 & 算法参数常量
+
+// 红色四边形来源类型：记录四边形是通过哪种策略提取到的，用于统计和调试。
+enum RedQuadSourceKind : uint8_t
+{
+    RedQuadSourceNone = 0,   // 无效/未设置
+    RedQuadSourceEdge,       // 边缘直线拟合提取（quad_from_edge_lines）
+    RedQuadSourceApprox,     // 凸包+多边形逼近提取（quad_from_approx_poly）
+    RedQuadSourceCorner,     // 极值角点提取（quad_from_extremum_pts）
+    RedQuadSourceRawRR,      // 直接从旋转矩形顶点获取（无轮廓点时的兜底）
+    RedQuadSourceCount       // 来源种类计数（用于数组大小）
+};
+
+// ---- 色块粗提取与局部搜索相关常量 ----
+constexpr float kCoarseHullLongScale = 1.27f;   // 粗提取凸包长轴放大系数
+constexpr float kCoarseHullShortScale = 1.24f;  // 粗提取凸包短轴放大系数
+constexpr int kRedTimingLogInterval = 10;        // 红色色块耗时日志打印间隔（帧）
+constexpr int kLocalSearchMinMarginX = 56;       // 局部搜索时 X 方向最小内边距（像素）
+constexpr int kLocalSearchMinMarginY = 40;       // 局部搜索时 Y 方向最小内边距（像素）
+
+// 各来源策略被选中的次数统计（用于调试和分析策略命中率）
+unsigned int g_red_quad_pick_counts[RedQuadSourceCount] = {0};
+unsigned int g_red_quad_pick_total = 0;          // 总选中次数
+
+
+// ==================================================
+// 基础工具：旋转矩形 & 四边形顶点处理
+
+/**
+ * @brief 将旋转矩形的四个顶点整理为统一顺序：左上、右上、右下、左下
+ * @param rr     输入的旋转矩形
+ * @param ordered 输出，按 TL(0)/TR(1)/BR(2)/BL(3) 顺序排列的四个顶点
+ * @note  先通过边长找出两条长边，再根据长边中点 Y 坐标区分上下边，
+ *         最后在每条边上按 X 坐标区分左右顶点，供后续透视变换 ROI 直接使用。
+ */
+void order_rotated_rect_quad(const cv::RotatedRect& rr, cv::Point2f ordered[4])
+{
+    cv::Point2f rr_pts[4];
+    rr.points(rr_pts);
+
+    // 计算四条边的长度和中点
+    float edge_len[4];
+    cv::Point2f edge_mid[4];
+    for (int i = 0; i < 4; i++)
+    {
+        int j = (i + 1) % 4;
+        edge_len[i] = cv::norm(rr_pts[j] - rr_pts[i]);
+        edge_mid[i] = (rr_pts[i] + rr_pts[j]) * 0.5f;
+    }
+
+    // 找出两条长边（矩形的对边，索引间隔为 2）
+    int long_a = 0;
+    for (int i = 1; i < 4; i++)
+        if (edge_len[i] > edge_len[long_a]) long_a = i;
+    int long_b = (long_a + 2) % 4;
+
+    // 根据长边中点 Y 坐标区分上边和下边（Y 小的为上边）
+    int top_edge = (edge_mid[long_a].y <= edge_mid[long_b].y) ? long_a : long_b;
+    int bot_edge = (top_edge == long_a) ? long_b : long_a;
+
+    // 上边两个端点按 X 坐标排序：左→ordered[0]，右→ordered[1]
+    int ti0 = top_edge, ti1 = (top_edge + 1) % 4;
+    ordered[0] = (rr_pts[ti0].x <= rr_pts[ti1].x) ? rr_pts[ti0] : rr_pts[ti1];
+    ordered[1] = (rr_pts[ti0].x <= rr_pts[ti1].x) ? rr_pts[ti1] : rr_pts[ti0];
+
+    // 下边两个端点按 X 坐标排序：左→ordered[3]，右→ordered[2]
+    // 注意: 下边从左到右为 BL(3) → BR(2)
+    int bi0 = bot_edge, bi1 = (bot_edge + 1) % 4;
+    ordered[3] = (rr_pts[bi0].x <= rr_pts[bi1].x) ? rr_pts[bi0] : rr_pts[bi1];
+    ordered[2] = (rr_pts[bi0].x <= rr_pts[bi1].x) ? rr_pts[bi1] : rr_pts[bi0];
+}
+
+/**
+ * @brief 将任意四个无序点按参考旋转矩形的顶点顺序进行排列
+ * @param pts_in 输入的四个无序点
+ * @param ref_rr 参考旋转矩形，提供目标顶点顺序模板
+ * @param ordered 输出，按 TL/TR/BR/BL 排列后的四个点
+ * @return true 排列成功且结果有效，false 输入非法或结果退化
+ * @note  通过全排列（4! = 24 种）搜索与参考矩形顶点距离平方和最小的匹配，
+ *         然后进行边长、面积、方向一致性三重校验，过滤退化四边形。
+ */
+bool order_general_quad_points(const std::vector<cv::Point2f>& pts_in,
+                               const cv::RotatedRect& ref_rr,
+                               cv::Point2f ordered[4])
+{
+    if (pts_in.size() != 4) return false;
+
+    // 获取参考矩形的有序顶点
+    cv::Point2f ref_quad[4];
+    order_rotated_rect_quad(ref_rr, ref_quad);
+
+    // 全排列搜索：找到与参考顶点距离平方和最小的排列方式
+    std::array<int, 4> perm = {0, 1, 2, 3};
+    std::array<int, 4> best_perm = perm;
+    float best_cost = FLT_MAX;
+    do
+    {
+        float cost = 0.0f;
+        for (int i = 0; i < 4; ++i)
+        {
+            cv::Point2f d = pts_in[perm[i]] - ref_quad[i];
+            cost += d.dot(d);  // 使用点积计算平方距离，避免 sqrt
+        }
+        if (cost < best_cost)
+        {
+            best_cost = cost;
+            best_perm = perm;
+        }
+    } while (std::next_permutation(perm.begin(), perm.end()));
+
+    // 按最佳排列输出
+    for (int i = 0; i < 4; ++i) ordered[i] = pts_in[best_perm[i]];
+
+    // ---- 合法性校验 ----
+    // 1. 任意相邻顶点距离不能过近（防止点重合导致退化）
+    if (cv::norm(ordered[0] - ordered[1]) < 1.0f ||
+        cv::norm(ordered[1] - ordered[2]) < 1.0f ||
+        cv::norm(ordered[2] - ordered[3]) < 1.0f ||
+        cv::norm(ordered[3] - ordered[0]) < 1.0f)
+    {
+        return false;
+    }
+
+    // 2. 四边形面积不能过小（面积 < 4px² 视为退化线或点）
+    std::vector<cv::Point2f> ordered_pts(ordered, ordered + 4);
+    if (std::fabs(static_cast<float>(cv::contourArea(ordered_pts))) < 4.0f) return false;
+
+    // 3. 方向一致性校验：当前四边形的"上下方向"应与参考矩形一致（点积 > 0）
+    cv::Point2f upper_mid = (ordered[0] + ordered[1]) * 0.5f;       // 上边中点
+    cv::Point2f lower_mid = (ordered[3] + ordered[2]) * 0.5f;       // 下边中点
+    cv::Point2f ref_upper_mid = (ref_quad[0] + ref_quad[1]) * 0.5f; // 参考上边中点
+    cv::Point2f ref_lower_mid = (ref_quad[3] + ref_quad[2]) * 0.5f; // 参考下边中点
+    cv::Point2f curr_up = upper_mid - lower_mid;   // 当前四边形从上到下的方向向量
+    cv::Point2f ref_up = ref_upper_mid - ref_lower_mid; // 参考矩形从上到下的方向向量
+    if (cv::norm(curr_up) < 1.0f || cv::norm(ref_up) < 1.0f) return false;
+    return curr_up.dot(ref_up) > 0.0f;  // 方向一致则点积为正
+}
+
+/**
+ * @brief 沿旋转矩形的长轴和短轴方向分别进行缩放膨胀
+ * @param rr          原始旋转矩形
+ * @param long_scale  长轴方向缩放系数（>1 膨胀，<1 收缩）
+ * @param short_scale 短轴方向缩放系数
+ * @return 缩放后的旋转矩形
+ * @note  长轴对应 width 和 height 中较大的边，短轴对应较小的边。
+ *         若宽高中有非法值（≤0）则直接返回原矩形不做处理。
+ */
+cv::RotatedRect inflate_rotated_rect_axes(const cv::RotatedRect& rr, float long_scale, float short_scale)
+{
+    cv::RotatedRect out = rr;
+    if (out.size.width <= 0.0f || out.size.height <= 0.0f) return out;
+
+    if (out.size.width >= out.size.height)
+    {
+        // width 为长轴
+        out.size.width *= long_scale;
+        out.size.height *= short_scale;
+    }
+    else
+    {
+        // height 为长轴
+        out.size.width *= short_scale;
+        out.size.height *= long_scale;
+    }
+    return out;
+}
+
+
+// ==================================================
+// 四边形工具函数：统一处理四点数组的偏移/拷贝/清零/插值
+// 均为 inline 函数，编译后内联展开，零调用开销
+
+// 将四边形整体平移 (dx, dy)
+inline void offset_quad(cv::Point2f quad[4], float dx, float dy)
+{
+    for (int i = 0; i < 4; i++) { quad[i].x += dx; quad[i].y += dy; }
+}
+
+// 深拷贝四边形顶点数组
+inline void copy_quad(cv::Point2f dst[4], const cv::Point2f src[4])
+{
+    for (int i = 0; i < 4; i++) dst[i] = src[i];
+}
+
+// 清零四边形顶点（全部设为 (0,0)）
+inline void zero_quad(cv::Point2f quad[4])
+{
+    for (int i = 0; i < 4; i++) quad[i] = cv::Point2f();
+}
+
+// 旋转矩形中心平移（原地修改）
+inline void offset_rotated_rect(cv::RotatedRect& rr, float dx, float dy)
+{
+    rr.center.x += dx;
+    rr.center.y += dy;
+}
+
+// 旋转矩形中心平移（返回副本，不修改原值）
+inline cv::RotatedRect offset_rotated_rect_copy(cv::RotatedRect rr, float dx, float dy)
+{
+    rr.center.x += dx;
+    rr.center.y += dy;
+    return rr;
+}
+
+// 四边形线性插值：dst = a * (1-t) + b * t
+inline void lerp_quad(cv::Point2f dst[4], const cv::Point2f a[4], const cv::Point2f b[4], float t)
+{
+    for (int i = 0; i < 4; i++) dst[i] = a[i] * (1.0f - t) + b[i] * t;
+}
+
+// 计算两个四边形对应顶点的平均移动距离（用于判断四边形是否稳定收敛）
+inline float quad_avg_move(const cv::Point2f a[4], const cv::Point2f b[4])
+{
+    float sum = 0.0f;
+    for (int i = 0; i < 4; i++) sum += cv::norm(a[i] - b[i]);
+    return sum * 0.25f;
+}
+
+
+// ==================================================
+// 调试图像采集器：生产模式下所有方法内联为空操作，零开销
+// 仅在调试构建中保存各阶段中间图像，供 menu 逐阶段回放分析
+
+struct RedDebugCapture
+{
+    bool active;  // 调试模式开关
+    explicit RedDebugCapture(bool enabled) : active(enabled) {}
+
+    /**
+     * @brief Stage 0,6-11: roi_bgr 多阶段副本快照
+     * @note  将同一帧原图写入 0 号和 6~11 号 stage，ROI 也一并记录，
+     *         后续各阶段处理结果会分别覆盖对应 stage。
+     */
+    void snap_roi_bgr_all_stages(const cv::Mat& img, int col_min, int row_min, int roi_w, int roi_h) const
+    {
+        if (!active) return;
+        cv::Rect r(col_min, row_min, roi_w, roi_h);
+        img.copyTo(red_debug_stage_images[0]);  red_debug_stage_rois[0] = r;
+        for (int i = 6; i <= 11; ++i) { img.copyTo(red_debug_stage_images[i]); red_debug_stage_rois[i] = r; }
+    }
+
+    /**
+     * @brief 初始化 boundary_mask：仅调试时需要，避免生产模式下无谓的 create/setTo
+     */
+    void init_boundary(cv::Mat& bm, int rows, int cols) const
+    {
+        if (!active) return;
+        bm.create(rows, cols, CV_8UC1);
+        bm.setTo(cv::Scalar(0));
+    }
+
+    // 在 boundary_mask 上标记一行中的有效区间（白色=255）
+    void mark_boundary_row(cv::Mat& bm, int local_r, int local_left, int local_right) const
+    {
+        if (!active) return;
+        bm.row(local_r).colRange(local_left, local_right).setTo(cv::Scalar(255));
+    }
+
+    // 通用 stage 图像 + ROI 保存
+    void save_stage(int id, const cv::Mat& img, const cv::Rect& roi) const
+    {
+        if (!active) return;
+        img.copyTo(red_debug_stage_images[id]);
+        red_debug_stage_rois[id] = roi;
+    }
+};
+
+
+
+// 四边形拟合算法（三种策略，按优先级从高到低排列）
+/**
+ * @brief 策略1 - 极值角点法：从点集中按参考旋转框的上下/左右方向挑出 4 个极值角点
+ * @param pts_in  输入轮廓点集（至少 4 个点）
+ * @param ref_rr  参考旋转矩形，提供中心点和方向基准
+ * @param ordered 输出，按 TL/TR/BR/BL 排列的四个角点
+ * @return true 成功提取到有效的四个角点，false 提取失败（退回旋转矩形顶点兜底）
+ * @note  将每个点投影到参考矩形的 up_axis（上下）和 side_axis（左右），
+ *         分别取 u-s（左上）、u+s（右上）、-u+s（右下）、-u-s（左下）得分最大的点。
+ *         该方案速度快但依赖于轮廓点分布均匀，适合轮廓较完整的场景。
+ */
+static bool quad_from_extremum_pts(const std::vector<cv::Point2f>& pts_in,
+                                    const cv::RotatedRect& ref_rr,
+                                    cv::Point2f ordered[4])
+{
+    if (pts_in.size() < 4) return false;
+
+    // 计算参考矩形的有序顶点及上下/左右方向轴
+    cv::Point2f ref_quad[4];
+    order_rotated_rect_quad(ref_rr, ref_quad);
+    cv::Point2f upper_mid = (ref_quad[0] + ref_quad[1]) * 0.5f;
+    cv::Point2f lower_mid = (ref_quad[3] + ref_quad[2]) * 0.5f;
+    cv::Point2f up_axis = upper_mid - lower_mid;
+    float up_norm = cv::norm(up_axis);
+    if (up_norm < 1.0f) return false;
+    up_axis /= up_norm;  // 归一化上下方向向量
+
+    cv::Point2f side_axis = ref_quad[1] - ref_quad[0];
+    float side_norm = cv::norm(side_axis);
+    if (side_norm < 1.0f) return false;
+    side_axis /= side_norm;  // 归一化左右方向向量
+
+    // 遍历所有轮廓点，在每个象限方向取投影得分最大的点
+    float best_tl = -FLT_MAX, best_tr = -FLT_MAX, best_br = -FLT_MAX, best_bl = -FLT_MAX;
+    cv::Point2f tl, tr, br, bl;
+    for (const auto& p : pts_in)
+    {
+        cv::Point2f rel = p - ref_rr.center;
+        float u = rel.dot(up_axis);    // 上下方向投影分量
+        float s = rel.dot(side_axis);  // 左右方向投影分量
+        // 四个象限的得分函数：左上(u-s)、右上(u+s)、右下(-u+s)、左下(-u-s)
+        float score_tl = u - s, score_tr = u + s, score_br = -u + s, score_bl = -u - s;
+        if (score_tl > best_tl) { best_tl = score_tl; tl = p; }
+        if (score_tr > best_tr) { best_tr = score_tr; tr = p; }
+        if (score_br > best_br) { best_br = score_br; br = p; }
+        if (score_bl > best_bl) { best_bl = score_bl; bl = p; }
+    }
+
+    // 校验：任意两个极值点不能重合
+    if (cv::norm(tl - tr) < 1.0f || cv::norm(tr - br) < 1.0f ||
+        cv::norm(br - bl) < 1.0f || cv::norm(bl - tl) < 1.0f)
+    {
+        order_rotated_rect_quad(ref_rr, ordered);  // 退回旋转矩形自带角点
+        return false;
+    }
+    ordered[0] = tl; ordered[1] = tr; ordered[2] = br; ordered[3] = bl;
+    return true;
+}
+
+/**
+ * @brief 策略2 - 多边形逼近法：凸包 + approxPolyDP 多级 ε 逼近到 4 边形
+ * @param contour_pts 输入轮廓点集
+ * @param ref_rr      参考旋转矩形
+ * @param ordered     输出四个角点
+ * @return true 成功逼近到四边形，false 失败
+ * @note  先对轮廓点求凸包，然后用多级 ε 参数（0.015~0.075，共 6 档）
+ *         依次做 approxPolyDP，首次得到 4 边形时立即用极值角点法精修。
+ *         若所有 ε 档位都未得到 4 边形，回退到凸包做极值角点提取。
+ */
+static bool quad_from_approx_poly(const std::vector<cv::Point2f>& contour_pts,
+                                   const cv::RotatedRect& ref_rr,
+                                   cv::Point2f ordered[4])
+{
+    if (contour_pts.size() < 4) return false;
+
+    // 计算凸包（returnPoints=true 返回点坐标）
+    std::vector<cv::Point2f> hull_pts;
+    cv::convexHull(contour_pts, hull_pts, true, true);
+    if (hull_pts.size() < 4) return false;
+
+    // 多级 ε 逼近：从小到大尝试，优先使用较小的 ε（更贴合原始形状）
+    double peri = cv::arcLength(hull_pts, true);
+    std::vector<cv::Point2f> approx_pts;
+    const double eps_list[] = {0.015, 0.022, 0.030, 0.040, 0.055, 0.075};
+    for (double eps_ratio : eps_list)
+    {
+        cv::approxPolyDP(hull_pts, approx_pts, peri * eps_ratio, true);
+        if (approx_pts.size() == 4)
+            return quad_from_extremum_pts(approx_pts, ref_rr, ordered);
+    }
+    // 所有 ε 均未得到 4 边形，回退到凸包做极值提取
+    return quad_from_extremum_pts(hull_pts, ref_rr, ordered);
+}
+
+/**
+ * @brief 计算两条参数化直线的交点
+ * @param line_a  直线 A，格式为 (vx, vy, x0, y0)，(vx,vy) 为方向向量，(x0,y0) 为直线上一点
+ * @param line_b  直线 B，格式同上
+ * @param cross_pt 输出交点坐标
+ * @return true 交点有效（非平行且坐标有限），false 平行或交点无效
+ * @note  两条直线参数方程联立求解，det < 1e-4 视为平行。
+ */
+static bool intersect_lines(const cv::Vec4f& line_a, const cv::Vec4f& line_b, cv::Point2f& cross_pt)
+{
+    cv::Point2f pa(line_a[2], line_a[3]);  // 直线 A 上一点
+    cv::Point2f pb(line_b[2], line_b[3]);  // 直线 B 上一点
+    cv::Point2f va(line_a[0], line_a[1]);  // 直线 A 方向向量
+    cv::Point2f vb(line_b[0], line_b[1]);  // 直线 B 方向向量
+    float det = va.x * vb.y - va.y * vb.x;
+    if (std::fabs(det) < 1e-4f) return false;  // 平行或近似平行
+    cv::Point2f delta = pb - pa;
+    float t = (delta.x * vb.y - delta.y * vb.x) / det;
+    cross_pt = pa + va * t;
+    return std::isfinite(cross_pt.x) && std::isfinite(cross_pt.y);
+}
+
+/**
+ * @brief 策略3 - 边缘直线拟合法：将轮廓点按 4 条参考边分桶，每条边做直线拟合，4 线交点即为角点
+ * @param contour_pts 输入轮廓点集（至少 12 个点）
+ * @param ref_quad    参考四边形的有序顶点（TL/TR/BR/BL）
+ * @param ordered     输出四个角点
+ * @return true 拟合成功且四边形面积 ≥ 8px²，false 失败
+ * @note  该方案不会像分位数厚度拟合那样天然向内收缩，更适合弯道斜视场景。
+ *         算法流程：
+ *         1. 将轮廓点分配到最近的参考边（按垂直距离 + 沿边方向范围约束）
+ *         2. 短边点数不足时放宽门限重分配
+ *         3. 每条边做两次带内点过滤的 fitLine 迭代
+ *         4. 相邻拟合直线求交得到四个角点
+ */
+static bool quad_from_edge_lines(const std::vector<cv::Point2f>& contour_pts,
+                                  const cv::Point2f ref_quad[4],
+                                  cv::Point2f ordered[4])
+{
+    if (contour_pts.size() < 12) return false;
+
+    // 边桶结构：存储参考边的起止点、方向、长度及分配到该边的轮廓点
+    struct EdgeBucket {
+        cv::Point2f a, b;      // 起止点
+        cv::Point2f dir;       // 单位方向向量
+        float len = 0.0f;      // 边长
+        std::vector<cv::Point2f> pts;  // 分配到该边的轮廓点
+        cv::Vec4f line = cv::Vec4f(0, 0, 0, 0);  // 拟合直线
+        bool fitted = false;   // 直线是否拟合成功
+    };
+
+    EdgeBucket edges[4];
+    float short_edge = FLT_MAX;
+    for (int i = 0; i < 4; ++i)
+    {
+        edges[i].a = ref_quad[i];
+        edges[i].b = ref_quad[(i + 1) % 4];
+        cv::Point2f edge_vec = edges[i].b - edges[i].a;
+        edges[i].len = cv::norm(edge_vec);
+        if (edges[i].len < 1.0f) return false;
+        edges[i].dir = edge_vec * (1.0f / edges[i].len);  // 归一化方向
+        short_edge = std::min(short_edge, edges[i].len);
+    }
+
+    /**
+     * @brief 将每个轮廓点分配到最近的参考边
+     * @param endpoint_pad 沿边方向端点外延容忍距离
+     * @param assign_margin 垂直距离分配上限
+     * @note  对每个轮廓点，计算到每条边的垂直距离，选择垂直距离最小且满足
+     *         沿边方向范围约束和垂直距离阈值的边进行分配。
+     */
+    auto assign_points_to_edges = [&](float endpoint_pad, float assign_margin)
+    {
+        for (const auto& p : contour_pts)
+        {
+            int best_edge = -1;
+            float best_dist = FLT_MAX;
+            for (int i = 0; i < 4; ++i)
+            {
+                cv::Point2f rel = p - edges[i].a;
+                float along = rel.dot(edges[i].dir);
+                // 沿边方向范围检查（允许端点外延 pad）
+                if (along < -endpoint_pad || along > edges[i].len + endpoint_pad) continue;
+                // 垂直距离（叉积）
+                float dist = std::fabs(rel.x * edges[i].dir.y - rel.y * edges[i].dir.x);
+                if (dist < best_dist) { best_dist = dist; best_edge = i; }
+            }
+            if (best_edge >= 0 && best_dist <= assign_margin)
+                edges[best_edge].pts.push_back(p);
+        }
+    };
+
+    // 第一轮分配：使用较紧的门限
+    assign_points_to_edges(std::max(2.0f, short_edge * 0.22f), std::max(2.5f, short_edge * 0.80f));
+
+    // 短边在低分辨率下点数可能偏少，第二轮放宽门限补点
+    bool need_relaxed = false;
+    for (int i = 0; i < 4; ++i)
+        if (edges[i].pts.size() < 4) { need_relaxed = true; break; }
+    if (need_relaxed)
+    {
+        for (int i = 0; i < 4; ++i) edges[i].pts.clear();
+        assign_points_to_edges(std::max(3.5f, short_edge * 0.42f), std::max(3.8f, short_edge * 1.10f));
+    }
+
+    // 对每条边做带内点过滤的直线拟合（最多 2 次迭代）
+    float inlier_thresh = std::clamp(short_edge * 0.18f, 1.5f, 3.5f);
+    for (int i = 0; i < 4; ++i)
+    {
+        if (edges[i].pts.size() < 4) return false;
+        std::vector<cv::Point2f> inliers = edges[i].pts;
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            if (inliers.size() < 4) break;
+            cv::fitLine(inliers, edges[i].line, cv::DIST_L2, 0, 0.01, 0.01);
+            // 过滤偏离拟合直线超过阈值的点
+            std::vector<cv::Point2f> refined;
+            refined.reserve(inliers.size());
+            for (const auto& p : inliers)
+            {
+                cv::Point2f rel = p - cv::Point2f(edges[i].line[2], edges[i].line[3]);
+                if (std::fabs(rel.x * edges[i].line[1] - rel.y * edges[i].line[0]) <= inlier_thresh)
+                    refined.push_back(p);
+            }
+            if (refined.size() < 4 || refined.size() == inliers.size()) break;  // 收敛则停止
+            inliers.swap(refined);
+        }
+        if (inliers.size() < 4) return false;
+        cv::fitLine(inliers, edges[i].line, cv::DIST_L2, 0, 0.01, 0.01);
+        edges[i].fitted = true;
+    }
+
+    // 4 条拟合直线求交得到最终角点
+    for (int i = 0; i < 4; ++i)
+        if (!edges[i].fitted || !edges[(i + 3) % 4].fitted) return false;
+
+    // 相邻边求交：边[i-1] × 边[i] → 角点[i]
+    cv::Point2f raw_quad[4];
+    if (!intersect_lines(edges[3].line, edges[0].line, raw_quad[0])) return false;  // 左上
+    if (!intersect_lines(edges[0].line, edges[1].line, raw_quad[1])) return false;  // 右上
+    if (!intersect_lines(edges[1].line, edges[2].line, raw_quad[2])) return false;  // 右下
+    if (!intersect_lines(edges[2].line, edges[3].line, raw_quad[3])) return false;  // 左下
+
+    // 将交点按参考矩形排序并校验
+    std::vector<cv::Point2f> ref_pts(ref_quad, ref_quad + 4);
+    cv::RotatedRect ref_rr = cv::minAreaRect(ref_pts);
+    std::vector<cv::Point2f> raw_pts(raw_quad, raw_quad + 4);
+    if (!order_general_quad_points(raw_pts, ref_rr, ordered)) return false;
+    float quad_area = std::fabs(static_cast<float>(cv::contourArea(raw_pts)));
+    return quad_area >= 8.0f;  // 四边形面积至少 8px²
+}
+
+
+// ==================================================
+// 红色色块验证：判断候选轮廓是否是真正的红色目标横条
+
+/**
+ * @brief 统计候选底部若干行的红色连续性，计算"横带得分"
+ * @param mask_img 二值掩码图像（红色区域为 255）
+ * @param contour  候选轮廓
+ * @return 得分（0~54），越高越像一条稳定横带
+ * @note  综合三项指标加权：
+ *         - continuity（连续性）：底部有红色像素的行数占比 × 18
+ *         - coverage（覆盖率）：平均红宽占 box 宽度的比例 × 22
+ *         - stability（稳定性）：行间宽度波动（1 - (max-min)/max）× 14
+ *         红条通常比图案色块更像一条稳定横带，该得分为 validate_red_strip 提供核心判别依据。
+ */
+static float score_bottom_band(const cv::Mat& mask_img, const std::vector<cv::Point>& contour)
+{
+    if (mask_img.empty() || contour.empty()) return 0.0f;
+    cv::Rect box = cv::boundingRect(contour);
+    box &= cv::Rect(0, 0, mask_img.cols, mask_img.rows);  // 裁剪到图像范围内
+    if (box.width <= 2 || box.height <= 2) return 0.0f;
+
+    // 取底部 band_rows 行（3~6 行）作为分析区域
+    int band_rows = std::clamp(box.height / 3, 3, 6);
+    int y0 = std::max(box.y, box.y + box.height - band_rows);
+    int nonzero_rows = 0, max_width = 0, min_width = INT_MAX;
+    float sum_width = 0.0f;
+    for (int y = y0; y < box.y + box.height; y++)
+    {
+        int row_width = cv::countNonZero(mask_img.row(y).colRange(box.x, box.x + box.width));
+        if (row_width <= 0) continue;
+        nonzero_rows++;
+        max_width = std::max(max_width, row_width);
+        min_width = std::min(min_width, row_width);
+        sum_width += static_cast<float>(row_width);
+    }
+    if (nonzero_rows <= 0 || max_width <= 0) return 0.0f;
+
+    float continuity = static_cast<float>(nonzero_rows) / static_cast<float>(band_rows);
+    float mean_width = sum_width / static_cast<float>(nonzero_rows);
+    float coverage = std::clamp(mean_width / static_cast<float>(box.width), 0.0f, 1.0f);
+    float stability = std::clamp(1.0f - static_cast<float>(max_width - min_width) / static_cast<float>(max_width), 0.0f, 1.0f);
+    return continuity * 18.0f + coverage * 22.0f + stability * 14.0f;
+}
+
+/**
+ * @brief 验证候选轮廓是否是真正的红色目标横条（而非块状红色物体/图案色块）
+ * @param mask_img    二值掩码图像
+ * @param contour     候选轮廓
+ * @param box         轮廓的包围盒
+ * @param coarse_rr   粗提取阶段的旋转矩形
+ * @param contour_area 轮廓面积
+ * @return true 通过验证，false 非目标（块状物/图案噪声等）
+ * @note  目标红条应更像"底部连续、细长、下缘更聚集"的支撑条。验证规则：
+ *         1. 红色像素总数 ≥ max(10, MIN_AREA × 0.12)
+ *         2. 细长条件：旋转矩形长宽比 ≥ 2.0 或 包围盒宽高比 ≥ 1.6
+ *         3. 底部横带得分 ≥ 22.0（由 score_bottom_band 计算）
+ *         4. 下部 1/3 区域的红色像素占比 ≥ 22%
+ *         5. 紧凑度不过高（排除接近圆形的块状物）
+ */
+static bool validate_red_strip(const cv::Mat& mask_img,
+                                const std::vector<cv::Point>& contour,
+                                const cv::Rect& box,
+                                const cv::RotatedRect& coarse_rr,
+                                float contour_area)
+{
+    if (mask_img.empty() || contour.empty() || box.width < 4 || box.height < 3) return false;
+
+    // 裁剪包围盒到图像有效范围
+    cv::Rect safe_box = box & cv::Rect(0, 0, mask_img.cols, mask_img.rows);
+    if (safe_box.width < 4 || safe_box.height < 3) return false;
+    cv::Mat box_mask = mask_img(safe_box);
+    int total_red = cv::countNonZero(box_mask);
+    // 红色像素总量必须达到最低阈值
+    if (total_red < std::max(10.0f, static_cast<float>(MIN_AREA) * 0.12f)) return false;
+
+    // ---- 计算各项判别指标 ----
+    // 包围盒宽高比
+    float bbox_aspect = static_cast<float>(safe_box.width) / std::max(1, safe_box.height);
+    // 旋转矩形长宽比
+    float rr_long = std::max(coarse_rr.size.width, coarse_rr.size.height);
+    float rr_short = std::max(1.0f, std::min(coarse_rr.size.width, coarse_rr.size.height));
+    float rr_aspect = rr_long / rr_short;
+    // 底部横带得分
+    float band_score = score_bottom_band(mask_img, contour);
+    // 下部 1/3 区域的红色像素占比
+    int lower_band_y = std::max(0, (safe_box.height * 2) / 3);
+    int lower_band_red = cv::countNonZero(box_mask.rowRange(lower_band_y, safe_box.height));
+    float lower_band_ratio = static_cast<float>(lower_band_red) / std::max(1, total_red);
+    // 紧凑度（圆形=1.0，越细长越小）
+    double peri = cv::arcLength(contour, true);
+    float compactness = (peri > 1.0)
+        ? static_cast<float>(4.0 * CV_PI * contour_area / (peri * peri))
+        : 0.0f;
+
+    // ---- 按优先级逐项判断 ----
+    // 1. 细长条件（旋转矩形长宽比 或 包围盒宽高比满足其一即可）
+    bool elongated = (rr_aspect >= 2.00f) || (bbox_aspect >= 1.60f);
+    if (!elongated) return false;
+    // 2. 底部横带得分不足
+    if (band_score < 22.0f) return false;
+    // 3. 下部红色像素占比不足（红色应当更集中在底部）
+    if (lower_band_ratio < 0.22f) return false;
+    // 4. 紧凑度过高（接近圆形），且旋转矩形长宽比不够大时拒绝
+    if (compactness > 0.64f && rr_aspect < 2.05f) return false;
+    return true;
+}
+
+} // namespace
+
 /**
  * @brief 搜索红色色块
  * @param void
@@ -19,164 +652,1151 @@ const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与trai
  * @note 在 DETECT_* 矩形框内搜索红色色块，通过左右边界 mask 裁剪到赛道内，边界消失时使用最后有效点的列坐标替代。
  * @author YuYu
  */
-bool detect_red_block(void)
+bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
 {
-    if (model_control.return_flag == true)
+    auto detect_start = std::chrono::high_resolution_clock::now();
+    RedDebugCapture dbg(should_capture_red_debug_images());
+    const char* detect_scope_name = "full";
+    auto update_detect_time = [&]()
     {
+        static int timing_log_counter = 0;
+        auto detect_end = std::chrono::high_resolution_clock::now();
+        red_detect_time_us =
+            std::chrono::duration_cast<std::chrono::microseconds>(detect_end - detect_start).count();
+        timing_log_counter++;
+        if (timing_log_counter >= kRedTimingLogInterval)
+        {
+            timing_log_counter = 0;
+            printf("[RED DETECT] found=%d strategy=%s candidate=%s scope=%s det=%lld us picks(edge/approx/corner/raw)=%u/%u/%u/%u total=%u\n",
+                   Red.found ? 1 : 0, red_debug_strategy_name,
+                   red_debug_candidate_name, detect_scope_name, red_detect_time_us,
+                   g_red_quad_pick_counts[RedQuadSourceEdge],
+                   g_red_quad_pick_counts[RedQuadSourceApprox],
+                   g_red_quad_pick_counts[RedQuadSourceCorner],
+                   g_red_quad_pick_counts[RedQuadSourceRawRR],
+                   g_red_quad_pick_total);
+        }
+    };
+    // 旋转矩形低通滤波状态（函数级静态，检测链中断时必须重置）
+    static cv::RotatedRect smooth_rr;
+    static bool smooth_valid = false;
+    static float prev_area_smooth = 0.0f;
+    static cv::Point2f smooth_quad[4];
+    auto reset_red_detection_state = [&]()
+    {
+        stop.detect_RGB_red = false;
+        model_coord_flag = 0;                                       //清除坐标系
+        Red.found = false;
+        Red.angle = 0.0f;
+        Red.area = 0.0f;
+        Red.rotated_box = cv::RotatedRect();                        //清空最小外接矩形
+        Red.bounding_box = cv::Rect();                              //清空边界框
+        Red.quad_valid = false;                                     //清除角点标志位
+        zero_quad(Red.quad);                                        //清除角点
+        Red.panel_valid = false;
+        Red.panel_score = 0.0f;
+        zero_quad(Red.panel_quad);                                  //验证后的面板四点归零
+        smooth_rr = cv::RotatedRect();                              //平滑后的旋转矩形清空
+        smooth_valid = false;
+        prev_area_smooth = 0.0f;
+        zero_quad(smooth_quad);                                     //平滑后角点归零
+        for (int i = 0; i < RED_DEBUG_STAGE_COUNT; i++)
+        {
+            red_debug_stage_images[i].release();
+            red_debug_stage_rois[i] = cv::Rect();
+        }
+        red_debug_coarse_rr = cv::RotatedRect();
+        red_debug_refined_rr = cv::RotatedRect();
+        red_debug_coarse_valid = false;
+        red_debug_strategy_name = "None";
+        red_debug_candidate_name = "None";
+        g_red_roi_active_strategy = RedRoiStrategyNone;
+        g_red_roi_locked_rr = cv::RotatedRect();
+        g_red_roi_locked_confidence = 0.0f;
+        g_red_roi_locked_source_kind = RedQuadSourceNone;
+        g_red_roi_locked_valid = false;
+        red_debug_refined_valid = false;
+        red_debug_local_bbox_valid = false;
+        red_debug_fallback_valid = false;
+        red_debug_chosen_valid = false;
+        zero_quad(red_debug_coarse_quad);
+        zero_quad(red_debug_local_bbox_quad);
+        zero_quad(red_debug_fallback_quad);
+        zero_quad(red_debug_chosen_quad);
+        zero_quad(red_debug_refined_quad);
+        zero_quad(g_red_roi_locked_quad);
+    };
+
+    if(model_control.turn_flag == true || model_control.return_flag == true)
+    {
+        reset_red_detection_state();
+        update_detect_time();
         return false;
     }
     bool find_block = false;
-    if (rgb_image_ptr == NULL)
+    if(rgb_image_ptr == NULL)
     {
-        stop.detect_RGB_red = false;
+        reset_red_detection_state();
+        update_detect_time();
         return false;
     }
-    // 使用 DETECT_* 常量的固定矩形框作为检测区域
-    int16_t row_min = DETECT_MIN_ROW;
-    int16_t row_max = DETECT_MAX_ROW;
-    int16_t col_min = DETECT_MIN_COLUMN;
-    int16_t col_max = DETECT_MAX_COLUMN;
-    row_min = std::max(static_cast<int16_t>(0), row_min);
-    row_max = std::min(static_cast<int16_t>(UVC_HEIGHT), row_max);
-    col_min = std::max(static_cast<int16_t>(0), col_min);
-    col_max = std::min(static_cast<int16_t>(UVC_WIDTH), col_max);
-    if (row_max <= row_min || col_max <= col_min)
+    // 边界处理
+    int16_t request_row_min = std::min(min_row, max_row);
+    int16_t request_row_max = std::max(min_row, max_row);
+    int16_t request_col_min = std::min(min_col, max_col);
+    int16_t request_col_max = std::max(min_col, max_col);
+    request_row_min = std::max(static_cast<int16_t>(0), request_row_min);
+    request_row_max = std::min(static_cast<int16_t>(UVC_HEIGHT), request_row_max);
+    request_col_min = std::max(static_cast<int16_t>(0), request_col_min);
+    request_col_max = std::min(static_cast<int16_t>(UVC_WIDTH), request_col_max);
+    const int16_t full_row_min = request_row_min;
+    const int16_t full_row_max = request_row_max;
+    const int16_t full_col_min = request_col_min;
+    const int16_t full_col_max = request_col_max;
+    cv::Rect request_rect(full_col_min, full_row_min,
+                          full_col_max - full_col_min,
+                          full_row_max - full_row_min);
+    cv::Rect search_rects[4];
+    const char* search_rect_scope_names[4];
+    int search_rect_count = 0;
+    if (Red.found && Red.bounding_box.width > 0 && Red.bounding_box.height > 0)
     {
-        stop.detect_RGB_red = false;
-        return false;
-    }
-    // 提取矩形框 ROI
-    int16_t roi_w = col_max - col_min;
-    int16_t roi_h = row_max - row_min;
-    cv::Mat roi_rgb565(roi_h, roi_w, CV_8UC2);
-    for (int16_t r = 0; r < roi_h; r++)
-    {
-        memcpy(roi_rgb565.ptr(r), rgb_image_ptr + (row_min + r) * UVC_WIDTH + col_min, roi_w * 2);
-    }
-    static cv::Mat roi_bgr;
-    cv::cvtColor(roi_rgb565, roi_bgr, cv::COLOR_BGR5652BGR);
-    static cv::Mat hsv;
-    cv::cvtColor(roi_bgr, hsv, cv::COLOR_BGR2HSV);
-    // 红色 HSV 检测
-    static cv::Mat mask1, mask2, mask3, mask4, red_mask;
-    // 低红
-    cv::inRange(hsv, cv::Scalar(0, 125, 143), cv::Scalar(62, 255, 255), mask1);
-    cv::inRange(hsv, cv::Scalar(144, 136, 109), cv::Scalar(179, 255, 255), mask2);
-    // 高红
-    cv::inRange(hsv, cv::Scalar(0, 114, 138), cv::Scalar(62, 255, 255), mask3);
-    cv::inRange(hsv, cv::Scalar(163, 46, 94), cv::Scalar(179, 255, 189), mask4);
-    red_mask = mask1 | mask2 | mask3 | mask4;
-    // 无红色像素直接返回
-    if (cv::countNonZero(red_mask) == 0)
-    {
-        model_coord_flag = 0; // 无红色像素，重置坐标标志以便下次重新获取
-        stop.detect_RGB_red = false; // 色块消失，恢复低帧率检测
-        return false;
-    }
-    // 用左右边界生成 mask, 裁剪到赛道内
-    static cv::Mat boundary_mask;
-    // ROI 尺寸固定（DETECT_* 常量），但首次调用时需初始化
-    if (boundary_mask.rows != red_mask.rows || boundary_mask.cols != red_mask.cols || boundary_mask.type() != CV_8UC1)
-    {
-        boundary_mask = cv::Mat(red_mask.rows, red_mask.cols, CV_8UC1);
-    }
-    boundary_mask.setTo(cv::Scalar(0));  // 全黑
-    for (int16_t r = row_min; r < row_max; r++)
-    {
-        int16_t local_r = r - row_min;  // 相对于 roi 的行索引
-        int16_t gray_r = r / 2;         // 相对于 gray_img 的行索引
-        int16_t left_bound = col_min;
-        int16_t right_bound = col_max;
-        if (verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 1)
+        auto build_search_rect = [&](float scale) -> cv::Rect
         {
-            left_bound = (verge.left[gray_r].column * 2) + 5;
-            right_bound = (verge.right[gray_r].column * 2) - 5;
+            int base_margin_x = std::max(kLocalSearchMinMarginX, Red.bounding_box.width * 2);
+            int base_margin_y = std::max(kLocalSearchMinMarginY, Red.bounding_box.height * 2);
+            int margin_x = static_cast<int>(std::lround(base_margin_x * scale));
+            int margin_y = static_cast<int>(std::lround(base_margin_y * scale));
+            cv::Rect prev_search(
+                std::max(0, Red.bounding_box.x - margin_x),
+                std::max(0, Red.bounding_box.y - margin_y),
+                std::min(UVC_WIDTH, Red.bounding_box.x + Red.bounding_box.width + margin_x) -
+                    std::max(0, Red.bounding_box.x - margin_x),
+                std::min(UVC_HEIGHT, Red.bounding_box.y + Red.bounding_box.height + margin_y) -
+                    std::max(0, Red.bounding_box.y - margin_y));
+            return prev_search & request_rect;
+        };
+        cv::Rect local_rect = build_search_rect(1.0f);
+        cv::Rect expand1_rect = build_search_rect(1.8f);
+        cv::Rect expand2_rect = build_search_rect(3.0f);
+        if (local_rect.width >= 24 && local_rect.height >= 24)
+        {
+            search_rects[search_rect_count] = local_rect;
+            search_rect_scope_names[search_rect_count++] = "local";
         }
-        else if (verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 0)
+        if (expand1_rect.width >= 24 && expand1_rect.height >= 24 &&
+            (search_rect_count == 0 || expand1_rect != search_rects[search_rect_count - 1]))
         {
-            left_bound = (verge.left[gray_r].column * 2) + 5;
-            // 右边界消失，使用右边界最后有效点的列坐标替代
-            right_bound = (verge.right[verge.right_last_point.row].column * 2) - 5;
+            search_rects[search_rect_count] = expand1_rect;
+            search_rect_scope_names[search_rect_count++] = "expand1";
         }
-        else if (verge.left[gray_r].flag == 0 && verge.right[gray_r].flag == 1)
+        if (expand2_rect.width >= 24 && expand2_rect.height >= 24 &&
+            (search_rect_count == 0 || expand2_rect != search_rects[search_rect_count - 1]))
         {
-            // 左边界消失，使用左边界最后有效点的列坐标替代
-            left_bound = (verge.left[verge.left_last_point.row].column * 2) + 5;
-            right_bound = (verge.right[gray_r].column * 2) - 5;
+            search_rects[search_rect_count] = expand2_rect;
+            search_rect_scope_names[search_rect_count++] = "expand2";
         }
-        // 与矩形框取交集
-        left_bound = std::max(left_bound, col_min);
-        right_bound = std::min(right_bound, col_max);
-        if (left_bound < right_bound)
+    }
+    search_rects[search_rect_count] = request_rect;
+    search_rect_scope_names[search_rect_count++] = "full";
+    auto apply_search_stage = [&](int stage)
+    {
+        stage = std::clamp(stage, 0, search_rect_count - 1);
+        request_row_min = static_cast<int16_t>(search_rects[stage].y);
+        request_row_max = static_cast<int16_t>(search_rects[stage].y + search_rects[stage].height);
+        request_col_min = static_cast<int16_t>(search_rects[stage].x);
+        request_col_max = static_cast<int16_t>(search_rects[stage].x + search_rects[stage].width);
+        detect_scope_name = search_rect_scope_names[stage];
+    };
+    for (int search_stage = 0; search_stage < search_rect_count; search_stage++)
+    {
+        apply_search_stage(search_stage);
+        if(request_row_max <= request_row_min || request_col_max <= request_col_min) continue;
+        int16_t row_min = request_row_min;
+        int16_t row_max = request_row_max;
+        int16_t col_min = request_col_min;
+        int16_t col_max = request_col_max;
+        // 提取矩形框 ROI
+        int16_t roi_w = col_max - col_min;
+        int16_t roi_h = row_max - row_min;
+        cv::Mat roi_rgb565(roi_h, roi_w, CV_8UC2);
+        for(int16_t r = 0; r < roi_h; r++)
         {
+            memcpy(roi_rgb565.ptr(r), rgb_image_ptr + (row_min + r) * UVC_WIDTH + col_min, roi_w * 2);
+        }
+        static cv::Mat roi_bgr;
+        cv::cvtColor(roi_rgb565, roi_bgr, cv::COLOR_BGR5652BGR);
+        dbg.snap_roi_bgr_all_stages(roi_bgr, col_min, row_min, roi_w, roi_h);
+        static cv::Mat hsv;
+        cv::cvtColor(roi_bgr, hsv, cv::COLOR_BGR2HSV);
+        // 只在赛道边界内逐行做红色阈值，避免整幅 ROI 先生成红色 mask。
+        static cv::Mat boundary_mask;
+        static cv::Mat mask1, mask2, red_mask;
+        dbg.init_boundary(boundary_mask, roi_h, roi_w);
+        mask1.create(roi_h, roi_w, CV_8UC1);
+        mask2.create(roi_h, roi_w, CV_8UC1);
+        red_mask.create(roi_h, roi_w, CV_8UC1);
+        mask1.setTo(cv::Scalar(0));
+        mask2.setTo(cv::Scalar(0));
+        red_mask.setTo(cv::Scalar(0));
+        for(int16_t r = row_min; r < row_max; r++)
+        {
+            int16_t local_r = r - row_min;
+            int16_t gray_r = r / 2;
+            int16_t left_bound = col_min;
+            int16_t right_bound = col_max;
+            if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 1)
+            {
+                left_bound = (verge.left[gray_r].column * 2) + 5;
+                right_bound = (verge.right[gray_r].column * 2) - 5;
+            }
+            else if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 0)
+            {
+                left_bound = (verge.left[gray_r].column * 2) + 5;
+                right_bound = (verge.right[verge.right_last_point.row + 5].column * 2) - 5;
+            }
+            else if(verge.left[gray_r].flag == 0 && verge.right[gray_r].flag == 1)
+            {
+                left_bound = (verge.left[verge.left_last_point.row + 5].column * 2) + 5;
+                right_bound = (verge.right[gray_r].column * 2) - 5;
+            }
+            left_bound = std::max(left_bound, col_min);
+            right_bound = std::min(right_bound, col_max);
+            if(left_bound >= right_bound) continue;
+    
             int16_t local_left = left_bound - col_min;
             int16_t local_right = right_bound - col_min;
-            boundary_mask.row(local_r).colRange(local_left, local_right).setTo(cv::Scalar(255));
+            cv::Mat hsv_span = hsv.row(local_r).colRange(local_left, local_right);
+            cv::Mat mask1_span = mask1.row(local_r).colRange(local_left, local_right);
+            cv::Mat mask2_span = mask2.row(local_r).colRange(local_left, local_right);
+            cv::Mat red_span = red_mask.row(local_r).colRange(local_left, local_right);
+            cv::inRange(hsv_span, cv::Scalar(0, 100, 100), cv::Scalar(10, 255, 255), mask1_span);
+            cv::inRange(hsv_span, cv::Scalar(160, 100, 100), cv::Scalar(179, 255, 255), mask2_span);
+            cv::bitwise_or(mask1_span, mask2_span, red_span);
+            dbg.mark_boundary_row(boundary_mask, local_r, local_left, local_right);
         }
-    }
-    // 红色 mask AND 边界 mask = 只保留赛道内的红色区域
-    static cv::Mat final_mask;
-    cv::bitwise_and(red_mask, boundary_mask, final_mask);
-    // 形态学操作
-    static cv::Mat kernel;
-    if (kernel.empty())
-    {
-        kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
-    }
-    cv::morphologyEx(final_mask, final_mask, cv::MORPH_OPEN, kernel, cv::Point(-1, -1), 1);
-    cv::morphologyEx(final_mask, final_mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1);
-    // 连通域分析
-    static std::vector<std::vector<cv::Point>> contours;
-    static std::vector<cv::Vec4i> hierarchy;
-    contours.clear();
-    hierarchy.clear();
-    cv::findContours(final_mask, contours, hierarchy, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
-    double max_area = 0;
-    cv::Rect best_rect;
-    for (size_t i = 0; i < contours.size(); ++i)
-    {
-        red_block_area = cv::contourArea(contours[i]);
-        if (red_block_area < MIN_AREA) continue;
-        cv::Moments m = cv::moments(contours[i]);
-        if (m.m00 == 0) continue;
-        double cx = m.m10 / m.m00 + col_min;  // 绝对 x
-        cv::Rect current_rect = cv::boundingRect(contours[i]);
-        double absolute_y = current_rect.y + row_min + current_rect.height / 2;
-        bool box_center = ((cx - col_min) >= (col_max - col_min) * CENTER_TOLERANCE) && ((cx - col_min) <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
-        bool box_enough = red_block_area > MIN_AREA && red_block_area < MAX_AREA;
-        if (box_center && box_enough)
+        cv::Rect red_mask_stage_roi(col_min, row_min, roi_w, roi_h);
+        dbg.save_stage(1, red_mask, red_mask_stage_roi);
+        // 无红色像素 → 尝试下一搜索窗
+        if(cv::countNonZero(red_mask) == 0) continue;
+        dbg.save_stage(2, boundary_mask, red_mask_stage_roi);
+        static cv::Mat final_mask;
+        static cv::Mat final_mask_raw;
+        red_mask.copyTo(final_mask);
+        final_mask.copyTo(final_mask_raw);
+        dbg.save_stage(3, final_mask_raw, red_mask_stage_roi);
+        // 形态学操作
+        static cv::Mat kernel;
+        if(kernel.empty())
         {
-            find_block = true;
-            if (red_block_area > max_area)
+            kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
+        }
+        cv::morphologyEx(final_mask, final_mask, cv::MORPH_OPEN, kernel, cv::Point(-1, -1), 1);
+        cv::morphologyEx(final_mask, final_mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 1);
+        dbg.save_stage(4, final_mask, red_mask_stage_roi);
+        // 连通域分析
+        static std::vector<std::vector<cv::Point>> contours;
+        static std::vector<cv::Vec4i> hierarchy;
+        contours.clear();
+        hierarchy.clear();
+        cv::findContours(final_mask, contours, hierarchy, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+        auto analyze_upper_panel_candidate =
+            [&](const cv::RotatedRect& red_rr, cv::Point2f out_quad[4], bool& panel_valid) -> float
+        {
+            panel_valid = false;
+            zero_quad(out_quad);
+            if (roi_bgr.empty()) return 0.0f;
+    
+            cv::Point2f quad[4];
+            order_rotated_rect_quad(red_rr, quad);
+            cv::Point2f upper_left = quad[0], upper_right = quad[1];
+            cv::Point2f lower_right = quad[2], lower_left = quad[3];
+    
+            cv::Point2f upper_mid = (upper_left + upper_right) * 0.5f;
+            cv::Point2f lower_mid = (lower_left + lower_right) * 0.5f;
+            cv::Point2f up_dir = upper_mid - lower_mid;
+            float red_h = cv::norm(up_dir);
+            if (red_h < 1.0f) return 0.0f;
+            up_dir /= red_h;
+    
+            cv::Point2f side_dir = upper_right - upper_left;
+            float red_w = cv::norm(side_dir);
+            if (red_w < 1.0f) return 0.0f;
+            side_dir /= red_w;
+    
+            cv::Point2f left_edge_dir = upper_left - lower_left;
+            float left_len = cv::norm(left_edge_dir);
+            if (left_len < 1.0f) return 0.0f;
+            left_edge_dir /= left_len;
+            if (left_edge_dir.dot(up_dir) < 0.0f) left_edge_dir = -left_edge_dir;
+    
+            cv::Point2f right_edge_dir = upper_right - lower_right;
+            float right_len = cv::norm(right_edge_dir);
+            if (right_len < 1.0f) return 0.0f;
+            right_edge_dir /= right_len;
+            if (right_edge_dir.dot(up_dir) < 0.0f) right_edge_dir = -right_edge_dir;
+    
+            float gap = std::clamp(red_h * 0.06f, 0.0f, 2.0f);
+            float panel_h = std::clamp(red_h * 2.35f, 10.0f, 46.0f);
+            float side_pad = std::clamp(red_w * 0.10f, 1.0f, 5.0f);
+            cv::Point2f panel_src[4] = {
+                upper_left  + left_edge_dir  * (panel_h + gap) - side_dir * side_pad,
+                upper_right + right_edge_dir * (panel_h + gap) + side_dir * side_pad,
+                upper_right + right_edge_dir * gap + side_dir * side_pad,
+                upper_left  + left_edge_dir  * gap - side_dir * side_pad
+            };
+            copy_quad(out_quad, panel_src);
+    
+            float min_x = std::min({panel_src[0].x, panel_src[1].x, panel_src[2].x, panel_src[3].x});
+            float max_x = std::max({panel_src[0].x, panel_src[1].x, panel_src[2].x, panel_src[3].x});
+            float min_y = std::min({panel_src[0].y, panel_src[1].y, panel_src[2].y, panel_src[3].y});
+            float max_y = std::max({panel_src[0].y, panel_src[1].y, panel_src[2].y, panel_src[3].y});
+            int crop_x = std::max(0, static_cast<int>(std::floor(min_x)) - 1);
+            int crop_y = std::max(0, static_cast<int>(std::floor(min_y)) - 1);
+            int crop_w = std::min(roi_bgr.cols - crop_x, static_cast<int>(std::ceil(max_x - min_x)) + 3);
+            int crop_h = std::min(roi_bgr.rows - crop_y, static_cast<int>(std::ceil(max_y - min_y)) + 3);
+            if (crop_w < 6 || crop_h < 6) return 0.0f;
+    
+            cv::Mat crop_img = roi_bgr(cv::Rect(crop_x, crop_y, crop_w, crop_h));
+            cv::Point2f crop_src[4];
+            for (int i = 0; i < 4; i++)
             {
-                max_area = red_block_area;
-                best_rect = current_rect;
+                crop_src[i].x = panel_src[i].x - crop_x;
+                crop_src[i].y = panel_src[i].y - crop_y;
             }
-            if (model_coord_flag == 0)
+    
+            int dst_w = std::clamp(static_cast<int>(std::lround(red_w + side_pad * 2.0f)), 12, 48);
+            int dst_h = std::clamp(static_cast<int>(std::lround(panel_h)), 10, 52);
+            cv::Point2f dst_pts[4] = {
+                cv::Point2f(0.0f, 0.0f),
+                cv::Point2f(static_cast<float>(dst_w - 1), 0.0f),
+                cv::Point2f(static_cast<float>(dst_w - 1), static_cast<float>(dst_h - 1)),
+                cv::Point2f(0.0f, static_cast<float>(dst_h - 1))
+            };
+    
+            cv::Mat panel_img;
+            cv::Mat mat = cv::getPerspectiveTransform(crop_src, dst_pts);
+            cv::warpPerspective(crop_img, panel_img, mat, cv::Size(dst_w, dst_h),
+                                cv::INTER_LINEAR, cv::BORDER_CONSTANT, cv::Scalar(255, 255, 255));
+            if (panel_img.empty()) return 0.0f;
+    
+            cv::Mat panel_hsv, panel_gray, white_mask, dark_mask, edges;
+            cv::cvtColor(panel_img, panel_hsv, cv::COLOR_BGR2HSV);
+            cv::cvtColor(panel_img, panel_gray, cv::COLOR_BGR2GRAY);
+            cv::inRange(panel_hsv, cv::Scalar(0, 0, 115), cv::Scalar(180, 85, 255), white_mask);
+            cv::inRange(panel_gray, cv::Scalar(0), cv::Scalar(105), dark_mask);
+            cv::Canny(panel_gray, edges, 40, 110);
+    
+            float area = static_cast<float>(panel_img.rows * panel_img.cols);
+            if (area <= 1.0f) return 0.0f;
+            float white_ratio = static_cast<float>(cv::countNonZero(white_mask)) / area;
+            float dark_ratio = static_cast<float>(cv::countNonZero(dark_mask)) / area;
+            float edge_ratio = static_cast<float>(cv::countNonZero(edges)) / area;
+            cv::Scalar mean_gray, std_gray;
+            cv::meanStdDev(panel_gray, mean_gray, std_gray);
+    
+            float white_pref = 1.0f - std::clamp(std::fabs(white_ratio - 0.72f) / 0.42f, 0.0f, 1.0f);
+            float info_score = std::clamp(edge_ratio / 0.055f, 0.0f, 1.0f) * 0.50f
+                             + std::clamp(dark_ratio / 0.035f, 0.0f, 1.0f) * 0.20f
+                             + std::clamp(static_cast<float>(std_gray[0]) / 24.0f, 0.0f, 1.0f) * 0.30f;
+            float blank_penalty = (white_ratio > 0.90f && edge_ratio < 0.015f && dark_ratio < 0.012f) ? 1.0f : 0.0f;
+            float dark_penalty = (mean_gray[0] < 95.0) ? 0.5f : 0.0f;
+            float panel_score = white_pref * 14.0f + info_score * 22.0f - blank_penalty * 14.0f - dark_penalty * 6.0f;
+            panel_valid = (panel_score > 10.0f &&
+                           white_ratio > 0.34f && white_ratio < 0.95f &&
+                           info_score > 0.18f &&
+                           !(blank_penalty > 0.5f));
+            return panel_score;
+        };
+        // 在未做形态学平滑的红色原始 mask 上局部精修，尽量保留梯形边界。
+        auto refine_rotated_box_from_raw_mask =
+            [&](const cv::Rect& candidate_rect, const cv::RotatedRect& coarse_rr,
+                const std::vector<cv::Point>& seed_contour,
+                cv::RotatedRect& refined_rr, cv::Point2f refined_quad[4], float& refined_confidence) -> bool
+        {
+            refined_confidence = 0.0f;
+            if (red_mask.empty() || candidate_rect.width <= 0 || candidate_rect.height <= 0) return false;
+    
+            const int expand_px = 5;
+            cv::Rect expanded = candidate_rect + cv::Size(expand_px * 2, expand_px * 2);
+            expanded.x -= expand_px;
+            expanded.y -= expand_px;
+            expanded &= cv::Rect(0, 0, red_mask.cols, red_mask.rows);
+            if (expanded.width <= 0 || expanded.height <= 0) return false;
+    
+            // 精修阶段改用未受赛道约束裁边的原始红色掩膜，减少弯道里把红条一侧切掉。
+            cv::Mat local_raw = red_mask(expanded).clone();
+            // 急救包这类红色图案可能与底部红条在竖直方向粘连。
+            // 仅在行投影上出现明显“中间谷值”时，切掉上半部分，保留下方红条。
+            auto keep_bottom_red_band = [&](cv::Mat& mask) -> bool
             {
-                model_coord_flag = 1;
-                model_control.block_x = (uint8_t)(cx/2); // y 轴坐标
-                model_control.block_y = (uint8_t)(absolute_y/2); // x 轴坐标
-                printf("[SUCCESS] Red Block Found!\r\n");
-                printf("\033[1;33m[DEBUG]\033[0m red block: (row = %d, column = %d)\n", model_control.block_y, model_control.block_x);
+                if (mask.empty()) return false;
+    
+                std::vector<int> row_counts(mask.rows, 0);
+                int top_nz = -1, bottom_nz = -1;
+                for (int y = 0; y < mask.rows; y++)
+                {
+                    row_counts[y] = cv::countNonZero(mask.row(y));
+                    if (row_counts[y] > 0)
+                    {
+                        if (top_nz < 0) top_nz = y;
+                        bottom_nz = y;
+                    }
+                }
+                if (top_nz < 0 || bottom_nz - top_nz < 8) return false;
+    
+                std::vector<int> prefix(mask.rows + 1, 0);
+                for (int y = 0; y < mask.rows; y++) prefix[y + 1] = prefix[y] + row_counts[y];
+    
+                int best_split = -1;
+                float best_gain = 0.0f;
+                for (int y = top_nz + 2; y <= bottom_nz - 2; y++)
+                {
+                    int top_peak = 0, bottom_peak = 0;
+                    for (int ty = top_nz; ty < y; ty++) top_peak = std::max(top_peak, row_counts[ty]);
+                    for (int by = y + 1; by <= bottom_nz; by++) bottom_peak = std::max(bottom_peak, row_counts[by]);
+    
+                    int top_sum = prefix[y] - prefix[top_nz];
+                    int bottom_sum = prefix[bottom_nz + 1] - prefix[y + 1];
+                    int valley = row_counts[y];
+                    int support = std::min(top_peak, bottom_peak);
+                    if (top_sum < 10 || bottom_sum < 12 || support < 4) continue;
+                    if (valley > support * 0.45f) continue;
+    
+                    float gain = support - valley;
+                    if (gain > best_gain)
+                    {
+                        best_gain = gain;
+                        best_split = y;
+                    }
+                }
+                if (best_split < 0) return false;
+    
+                cv::Mat bottom_mask = mask.clone();
+                bottom_mask.rowRange(0, best_split + 1).setTo(cv::Scalar(0));
+    
+                std::vector<std::vector<cv::Point>> split_contours;
+                cv::findContours(bottom_mask, split_contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+                if (split_contours.empty()) return false;
+    
+                int best_idx = -1;
+                float best_score = -1e9f;
+                const float target_x = coarse_rr.center.x;
+                for (size_t i = 0; i < split_contours.size(); i++)
+                {
+                    float area = static_cast<float>(cv::contourArea(split_contours[i]));
+                    if (area < std::max(10.0f, static_cast<float>(MIN_AREA) * 0.12f)) continue;
+                    cv::Moments m = cv::moments(split_contours[i]);
+                    if (m.m00 == 0.0) continue;
+                    float cx = static_cast<float>(m.m10 / m.m00);
+                    cv::Rect band_box = cv::boundingRect(split_contours[i]);
+                    float bottom_y = static_cast<float>(band_box.y + band_box.height);
+                    float band_aspect = static_cast<float>(band_box.width) / std::max(1, band_box.height);
+                    float flat_bonus = std::clamp((band_aspect - 1.2f) * 18.0f, 0.0f, 36.0f);
+                    float width_bonus = band_box.width * 0.8f;
+                    float band_score = score_bottom_band(bottom_mask, split_contours[i]);
+                    float score = area
+                                + bottom_y * 3.0f
+                                + width_bonus
+                                + flat_bonus
+                                + band_score
+                                - std::fabs(cx - target_x) * 3.5f;
+                    if (score > best_score)
+                    {
+                        best_score = score;
+                        best_idx = static_cast<int>(i);
+                    }
+                }
+                if (best_idx < 0) return false;
+    
+                // 必须同时存在一个明显位于上方的红色部分，才认为确实发生了“图案+红条”粘连。
+                bool has_upper_part = false;
+                for (size_t i = 0; i < split_contours.size(); i++)
+                {
+                    if (static_cast<int>(i) == best_idx) continue;
+                    float area = static_cast<float>(cv::contourArea(split_contours[i]));
+                    if (area < std::max(8.0f, static_cast<float>(MIN_AREA) * 0.08f)) continue;
+                    cv::Rect upper_box = cv::boundingRect(split_contours[i]);
+                    if (upper_box.y + upper_box.height < best_split &&
+                        upper_box.y + upper_box.height < mask.rows - 3)
+                    {
+                        has_upper_part = true;
+                        break;
+                    }
+                }
+                if (!has_upper_part) return false;
+    
+                cv::Rect band_box = cv::boundingRect(split_contours[best_idx]);
+                float kept_area = static_cast<float>(cv::contourArea(split_contours[best_idx]));
+                cv::Rect coarse_local_box = coarse_rr.boundingRect();
+                coarse_local_box &= cv::Rect(0, 0, mask.cols, mask.rows);
+                float width_ratio = static_cast<float>(band_box.width) / std::max(1, coarse_local_box.width);
+                float height_ratio = static_cast<float>(band_box.height) / std::max(1, coarse_local_box.height);
+                float area_ratio = kept_area / std::max(1.0f, static_cast<float>(cv::countNonZero(mask)));
+                bool anchored_bottom = (band_box.y + band_box.height >= bottom_nz - 1);
+                if (!anchored_bottom) return false;
+                if (width_ratio < 0.45f) return false;
+                if (height_ratio < 0.18f) return false;
+                if (area_ratio < 0.16f || area_ratio > 0.78f) return false;
+    
+                cv::Mat selected = cv::Mat::zeros(mask.size(), CV_8UC1);
+                cv::drawContours(selected, split_contours, best_idx, cv::Scalar(255), cv::FILLED);
+                if (cv::countNonZero(selected) < std::max(10.0, static_cast<double>(MIN_AREA) * 0.12)) return false;
+    
+                mask = selected;
+                return true;
+            };
+            keep_bottom_red_band(local_raw);
+            dbg.save_stage(5, local_raw, expanded);
+            red_debug_local_bbox_valid = false;
+            red_debug_fallback_valid = false;
+            red_debug_chosen_valid = false;
+            zero_quad(red_debug_local_bbox_quad);
+            zero_quad(red_debug_fallback_quad);
+            zero_quad(red_debug_chosen_quad);
+    
+            struct RefineStrategyCandidate
+            {
+                bool valid = false;
+                uint8_t strategy = RedRoiStrategyNone;
+                uint8_t source_kind = RedQuadSourceNone;
+                cv::RotatedRect rr;
+                cv::Point2f quad[4];
+                float confidence = 0.0f;
+            };
+    
+            auto fallback_fit_quad_from_mask =
+                [&](cv::RotatedRect& fallback_rr, cv::Point2f fallback_quad[4],
+                    float& fallback_confidence, uint8_t& fallback_strategy) -> bool
+            {
+                fallback_confidence = 0.0f;
+                fallback_strategy = RedRoiStrategyNone;
+                std::vector<cv::Point2f> contour_pts;
+                float contour_area = 0.0f;
+                auto extract_primary_raw_contour =
+                    [&](std::vector<cv::Point2f>& out_pts, float& out_area) -> bool
+                {
+                    cv::Mat contour_src = local_raw.clone();
+                    std::vector<std::vector<cv::Point>> raw_contours;
+                    cv::findContours(contour_src, raw_contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_NONE);
+                    if (raw_contours.empty()) return false;
+    
+                    int best_idx = -1;
+                    float best_score = -1e9f;
+                    for (size_t idx = 0; idx < raw_contours.size(); ++idx)
+                    {
+                        float area = static_cast<float>(cv::contourArea(raw_contours[idx]));
+                        if (area < std::max(10.0f, static_cast<float>(MIN_AREA) * 0.12f)) continue;
+                        cv::Moments m = cv::moments(raw_contours[idx]);
+                        if (m.m00 == 0.0) continue;
+                        cv::Rect box = cv::boundingRect(raw_contours[idx]);
+                        cv::Point2f local_center(static_cast<float>(m.m10 / m.m00), static_cast<float>(m.m01 / m.m00));
+                        cv::Point2f global_center(local_center.x + expanded.x, local_center.y + expanded.y);
+                        float center_dist = cv::norm(global_center - coarse_rr.center);
+                        float bottom_bonus = static_cast<float>(box.y + box.height) * 2.0f;
+                        float width_bonus = static_cast<float>(box.width) * 0.6f;
+                        float score = area + bottom_bonus + width_bonus - center_dist * 4.5f;
+                        if (score > best_score)
+                        {
+                            best_score = score;
+                            best_idx = static_cast<int>(idx);
+                        }
+                    }
+                    if (best_idx < 0) return false;
+    
+                    out_pts.clear();
+                    out_pts.reserve(raw_contours[best_idx].size());
+                    for (const auto& pt : raw_contours[best_idx])
+                    {
+                        out_pts.emplace_back(static_cast<float>(pt.x + expanded.x),
+                                             static_cast<float>(pt.y + expanded.y));
+                    }
+                    out_area = std::fabs(static_cast<float>(cv::contourArea(raw_contours[best_idx])));
+                    return out_pts.size() >= 4;
+                };
+    
+                if (!extract_primary_raw_contour(contour_pts, contour_area))
+                {
+                    contour_pts.reserve(seed_contour.size());
+                    for (const auto& pt : seed_contour)
+                    {
+                        if (pt.x < expanded.x || pt.y < expanded.y ||
+                            pt.x >= expanded.x + expanded.width || pt.y >= expanded.y + expanded.height)
+                        {
+                            continue;
+                        }
+                        int lx = pt.x - expanded.x;
+                        int ly = pt.y - expanded.y;
+                        if (lx < 0 || ly < 0 || lx >= local_raw.cols || ly >= local_raw.rows) continue;
+                        if (local_raw.at<uint8_t>(ly, lx) > 0)
+                        {
+                            contour_pts.emplace_back(static_cast<float>(pt.x), static_cast<float>(pt.y));
+                        }
+                    }
+                    contour_area = std::fabs(static_cast<float>(cv::contourArea(contour_pts)));
+                }
+                if (contour_pts.size() < 4) return false;
+    
+                const int mask_area = cv::countNonZero(local_raw);
+                if (mask_area <= 0) return false;
+    
+                auto score_quad_candidate =
+                    [&](const cv::Point2f quad[4]) -> float
+                {
+                    std::vector<cv::Point2f> quad_pts(quad, quad + 4);
+                    float quad_area = std::fabs(static_cast<float>(cv::contourArea(quad_pts)));
+                    if (quad_area < 8.0f) return -1.0f;
+    
+                    cv::Point local_poly[4];
+                    for (int qi = 0; qi < 4; ++qi)
+                    {
+                        local_poly[qi] = cv::Point(
+                            static_cast<int>(std::lround(quad[qi].x - expanded.x)),
+                            static_cast<int>(std::lround(quad[qi].y - expanded.y)));
+                    }
+                    std::vector<cv::Point> local_poly_vec(local_poly, local_poly + 4);
+                    cv::Rect box = cv::boundingRect(local_poly_vec);
+                    box &= cv::Rect(0, 0, local_raw.cols, local_raw.rows);
+                    if (box.width <= 1 || box.height <= 1) return -1.0f;
+    
+                    cv::Mat quad_mask = cv::Mat::zeros(box.height, box.width, CV_8UC1);
+                    cv::Point shifted_poly[4];
+                    for (int qi = 0; qi < 4; ++qi) shifted_poly[qi] = local_poly[qi] - box.tl();
+                    cv::fillConvexPoly(quad_mask, shifted_poly, 4, cv::Scalar(255));
+                    int quad_pixels = cv::countNonZero(quad_mask);
+                    if (quad_pixels <= 0) return -1.0f;
+    
+                    cv::Mat overlap;
+                    cv::bitwise_and(local_raw(box), quad_mask, overlap);
+                    int inter_pixels = cv::countNonZero(overlap);
+                    int union_pixels = mask_area + quad_pixels - inter_pixels;
+                    if (union_pixels <= 0) return -1.0f;
+    
+                    float recall = static_cast<float>(inter_pixels) / static_cast<float>(mask_area);
+                    float precision = static_cast<float>(inter_pixels) / static_cast<float>(quad_pixels);
+                    float iou = static_cast<float>(inter_pixels) / static_cast<float>(union_pixels);
+                    float ref_area = std::max(1.0f, contour_area > 1.0f ? contour_area : static_cast<float>(mask_area));
+                    float area_ratio = quad_area / ref_area;
+                    float area_score = 1.0f - std::clamp(std::fabs(area_ratio - 1.0f) / 0.70f, 0.0f, 1.0f);
+                    return iou * 0.48f + recall * 0.28f + precision * 0.16f + area_score * 0.08f;
+                };
+    
+                struct QuadCandidate
+                {
+                    bool valid = false;
+                    uint8_t strategy = RedRoiStrategyNone;
+                    uint8_t source_kind = RedQuadSourceNone;
+                    cv::Point2f quad[4];
+                    float score = -1.0f;
+                };
+                std::vector<QuadCandidate> quad_candidates;
+                quad_candidates.reserve(4);
+                auto strategy_rank =
+                    [&](uint8_t strategy) -> int
+                {
+                    switch (strategy)
+                    {
+                    case RedRoiStrategyMain: return 3;
+                    case RedRoiStrategyFallback: return 2;
+                    case RedRoiStrategySafeguard: return 1;
+                    default: return 0;
+                    }
+                };
+                auto append_candidate =
+                    [&](bool candidate_valid, const cv::Point2f quad[4], uint8_t strategy,
+                        uint8_t source_kind)
+                {
+                    if (!candidate_valid) return;
+                    float score = score_quad_candidate(quad);
+                    if (score < 0.0f) return;
+                    QuadCandidate candidate;
+                    candidate.valid = true;
+                    candidate.strategy = strategy;
+                    candidate.source_kind = source_kind;
+                    candidate.score = score;
+                    copy_quad(candidate.quad, quad);
+                    quad_candidates.push_back(candidate);
+                };
+                auto choose_better_candidate =
+                    [&](const QuadCandidate& lhs, const QuadCandidate& rhs) -> bool
+                {
+                    if (!rhs.valid) return lhs.valid;
+                    if (!lhs.valid) return false;
+                    if (lhs.score > rhs.score + 0.015f) return true;
+                    if (rhs.score > lhs.score + 0.015f) return false;
+                    return strategy_rank(lhs.strategy) > strategy_rank(rhs.strategy);
+                };
+    
+                cv::RotatedRect raw_rr = cv::minAreaRect(contour_pts);
+                cv::Point2f raw_rr_quad[4];
+                order_rotated_rect_quad(raw_rr, raw_rr_quad);
+    
+                cv::Point2f corner_quad[4];
+                bool corner_ok = quad_from_extremum_pts(contour_pts, raw_rr, corner_quad);
+    
+                cv::Point2f edge_ref_quad[4];
+                copy_quad(edge_ref_quad, raw_rr_quad);
+                cv::Point2f edge_quad[4];
+                bool edge_ok = quad_from_edge_lines(contour_pts, edge_ref_quad, edge_quad);
+                if (edge_ok)
+                {
+                    red_debug_local_bbox_valid = true;
+                    copy_quad(red_debug_local_bbox_quad, edge_quad);
+                }
+    
+                cv::Point2f approx_quad[4];
+                bool approx_ok = false;
+                std::vector<cv::Point2f> hull_pts;
+                cv::convexHull(contour_pts, hull_pts, true, true);
+                if (hull_pts.size() >= 4)
+                {
+                    std::vector<cv::Point2f> approx_pts;
+                    double peri = cv::arcLength(hull_pts, true);
+                    const double eps_list[] = {0.008, 0.012, 0.018, 0.026, 0.036, 0.050};
+                    for (double eps_ratio : eps_list)
+                    {
+                        if (peri <= 1.0) break;
+                        cv::approxPolyDP(hull_pts, approx_pts, peri * eps_ratio, true);
+                        if (approx_pts.size() == 4 && cv::isContourConvex(approx_pts) &&
+                            order_general_quad_points(approx_pts, raw_rr, approx_quad))
+                        {
+                            approx_ok = true;
+                            break;
+                        }
+                    }
+                }
+                if (approx_ok)
+                {
+                    red_debug_fallback_valid = true;
+                    copy_quad(red_debug_fallback_quad, approx_quad);
+                }
+                else
+                {
+                    red_debug_fallback_valid = true;
+                    copy_quad(red_debug_fallback_quad, raw_rr_quad);
+                }
+    
+                append_candidate(edge_ok, edge_quad, RedRoiStrategyMain, RedQuadSourceEdge);
+                append_candidate(approx_ok, approx_quad, RedRoiStrategyFallback, RedQuadSourceApprox);
+                append_candidate(corner_ok, corner_quad, RedRoiStrategyFallback, RedQuadSourceCorner);
+                append_candidate(true, raw_rr_quad, RedRoiStrategySafeguard, RedQuadSourceRawRR);
+    
+                QuadCandidate best_candidate;
+                for (const auto& candidate : quad_candidates)
+                {
+                    if (!best_candidate.valid || choose_better_candidate(candidate, best_candidate))
+                    {
+                        best_candidate = candidate;
+                    }
+                }
+                if (!best_candidate.valid) return false;
+    
+                copy_quad(fallback_quad, best_candidate.quad);
+                std::vector<cv::Point2f> quad_pts(fallback_quad, fallback_quad + 4);
+                fallback_rr = cv::minAreaRect(quad_pts);
+                fallback_strategy = best_candidate.strategy;
+                fallback_confidence = std::clamp(best_candidate.score * 0.98f + 0.01f, 0.0f, 0.98f);
+                red_debug_candidate_name = red_quad_source_to_name(best_candidate.source_kind);
+                if (best_candidate.source_kind > RedQuadSourceNone &&
+                    best_candidate.source_kind < RedQuadSourceCount)
+                {
+                    g_red_quad_pick_counts[best_candidate.source_kind]++;
+                    g_red_quad_pick_total++;
+                }
+                g_red_roi_locked_source_kind = best_candidate.source_kind;
+                return true;
+            };
+    
+            RefineStrategyCandidate fallback_candidate;
+            {
+                cv::RotatedRect fallback_rr;
+                cv::Point2f fallback_quad[4];
+                float fallback_confidence = 0.0f;
+                uint8_t fallback_strategy = RedRoiStrategyNone;
+                if (fallback_fit_quad_from_mask(fallback_rr, fallback_quad, fallback_confidence, fallback_strategy))
+                {
+                    fallback_candidate.valid = true;
+                    fallback_candidate.strategy = fallback_strategy;
+                    fallback_candidate.source_kind = g_red_roi_locked_source_kind;
+                    fallback_candidate.rr = fallback_rr;
+                    fallback_candidate.confidence = fallback_confidence;
+                    copy_quad(fallback_candidate.quad, fallback_quad);
+                    red_debug_fallback_valid = true;
+                    copy_quad(red_debug_fallback_quad, fallback_quad);
+                    copy_quad(red_debug_chosen_quad, fallback_quad);
+                    red_debug_chosen_valid = true;
+                }
+            }
+    
+            auto lock_selected_candidate =
+                [&](const RefineStrategyCandidate& candidate)
+            {
+                g_red_roi_locked_rr = candidate.rr;
+                g_red_roi_locked_confidence = candidate.confidence;
+                g_red_roi_locked_source_kind = candidate.source_kind;
+                g_red_roi_locked_valid = true;
+                copy_quad(g_red_roi_locked_quad, candidate.quad);
+            };
+            auto fill_output_from_candidate =
+                [&](const RefineStrategyCandidate& candidate)
+            {
+                refined_rr = candidate.rr;
+                refined_confidence = candidate.confidence;
+                copy_quad(refined_quad, candidate.quad);
+                copy_quad(red_debug_chosen_quad, candidate.quad);
+                red_debug_chosen_valid = true;
+                red_debug_strategy_name = red_roi_strategy_to_name(candidate.strategy);
+                red_debug_candidate_name = red_quad_source_to_name(candidate.source_kind);
+            };
+    
+            if (fallback_candidate.valid)
+            {
+                g_red_roi_active_strategy = fallback_candidate.strategy;
+                lock_selected_candidate(fallback_candidate);
+                fill_output_from_candidate(fallback_candidate);
+                return true;
+            }
+    
+            if (g_red_roi_locked_valid &&
+                (g_red_roi_active_strategy == RedRoiStrategyFallback ||
+                 g_red_roi_active_strategy == RedRoiStrategySafeguard))
+            {
+                refined_rr = g_red_roi_locked_rr;
+                refined_confidence = g_red_roi_locked_confidence;
+                copy_quad(refined_quad, g_red_roi_locked_quad);
+                copy_quad(red_debug_chosen_quad, g_red_roi_locked_quad);
+                red_debug_chosen_valid = true;
+                red_debug_strategy_name = red_roi_strategy_to_name(g_red_roi_active_strategy);
+                red_debug_candidate_name = red_quad_source_to_name(g_red_roi_locked_source_kind);
+                return true;
+            }
+            return false;
+        };
+        bool best_candidate_valid = false;
+        cv::Rect best_rect;
+        cv::Point2f best_panel_quad[4];
+        zero_quad(best_panel_quad);
+        bool best_panel_valid = false;
+        float best_panel_score = 0.0f;
+        bool best_refined_ok = false;
+        float best_bottom_y = -1.0f;
+        float best_ratio_delta = 1e9f;
+        float best_center_dist = 1e9f;
+        float best_area = -1.0f;
+        double best_cx = 0.0;
+        double best_absolute_y = 0.0;
+        constexpr float kTargetStripAspect = 12.0f / 5.0f;
+        constexpr float kBottomTieTolerance = 2.0f;
+        constexpr float kRatioTieTolerance = 0.18f;
+        constexpr float kDistanceTieTolerance = 3.0f;
+        constexpr int kMaxHeavyCandidates = 1;
+        struct PreRedCandidate
+        {
+            size_t contour_idx = 0;
+            cv::Rect rect;
+            cv::RotatedRect coarse_rr;
+            float contour_area = 0.0f;
+            float bottom_y = 0.0f;
+            float ratio_delta = 1e9f;
+            float center_dist = 1e9f;
+            double cx = 0.0;
+            double absolute_y = 0.0;
+        };
+        auto is_better_red_candidate =
+            [&](bool has_best, bool refined_ok, float bottom_y, float ratio_delta,
+                float center_dist, float area) -> bool
+        {
+            if (!has_best) return true;
+    
+            if (refined_ok != best_refined_ok) return refined_ok && !best_refined_ok;
+    
+            if (bottom_y > best_bottom_y + kBottomTieTolerance) return true;
+            if (best_bottom_y > bottom_y + kBottomTieTolerance) return false;
+    
+            if (ratio_delta + kRatioTieTolerance < best_ratio_delta) return true;
+            if (best_ratio_delta + kRatioTieTolerance < ratio_delta) return false;
+    
+            if (smooth_valid)
+            {
+                if (center_dist + kDistanceTieTolerance < best_center_dist) return true;
+                if (best_center_dist + kDistanceTieTolerance < center_dist) return false;
+            }
+    
+            if (area > best_area + 1.0f) return true;
+            if (best_area > area + 1.0f) return false;
+    
+            return false;
+        };
+        auto pre_candidate_better =
+            [&](const PreRedCandidate& lhs, const PreRedCandidate& rhs) -> bool
+        {
+            if (lhs.bottom_y > rhs.bottom_y + kBottomTieTolerance) return true;
+            if (rhs.bottom_y > lhs.bottom_y + kBottomTieTolerance) return false;
+    
+            if (lhs.ratio_delta + kRatioTieTolerance < rhs.ratio_delta) return true;
+            if (rhs.ratio_delta + kRatioTieTolerance < lhs.ratio_delta) return false;
+    
+            if (smooth_valid)
+            {
+                if (lhs.center_dist + kDistanceTieTolerance < rhs.center_dist) return true;
+                if (rhs.center_dist + kDistanceTieTolerance < lhs.center_dist) return false;
+            }
+    
+            if (lhs.contour_area > rhs.contour_area + 1.0f) return true;
+            if (rhs.contour_area > lhs.contour_area + 1.0f) return false;
+    
+            return lhs.contour_idx < rhs.contour_idx;
+        };
+        std::vector<PreRedCandidate> pre_candidates;
+        pre_candidates.reserve(std::min<size_t>(contours.size(), static_cast<size_t>(kMaxHeavyCandidates + 2)));
+        auto insert_pre_candidate =
+            [&](const PreRedCandidate& candidate)
+        {
+            auto pos = pre_candidates.begin();
+            while (pos != pre_candidates.end() && !pre_candidate_better(candidate, *pos)) ++pos;
+            pre_candidates.insert(pos, candidate);
+            if (pre_candidates.size() > static_cast<size_t>(kMaxHeavyCandidates))
+            {
+                pre_candidates.pop_back();
+            }
+        };
+        for(size_t i = 0; i < contours.size(); ++i)
+        {
+            float contour_area = static_cast<float>(cv::contourArea(contours[i]));
+            if(contour_area < MIN_AREA) continue;
+            cv::Moments m = cv::moments(contours[i]);
+            if(m.m00 == 0) continue;
+            double cx = m.m10 / m.m00 + col_min;  // 绝对 x
+            cv::Rect current_rect = cv::boundingRect(contours[i]);
+            double absolute_y = current_rect.y + row_min + current_rect.height / 2;
+            bool box_center = ((cx - col_min) >= (col_max - col_min) * CENTER_TOLERANCE) && ((cx - col_min) <= (col_max - col_min) * (1.0f - CENTER_TOLERANCE));
+            bool box_enough = contour_area > MIN_AREA && contour_area < MAX_AREA;
+            if(box_center && box_enough)
+            {
+                std::vector<cv::Point> coarse_hull;
+                cv::convexHull(contours[i], coarse_hull, true, true);
+                const std::vector<cv::Point>& coarse_rr_pts = (coarse_hull.size() >= 4) ? coarse_hull : contours[i];
+                cv::RotatedRect coarse_rr = cv::minAreaRect(coarse_rr_pts);  // ROI局部坐标
+                coarse_rr = inflate_rotated_rect_axes(coarse_rr, kCoarseHullLongScale, kCoarseHullShortScale);
+                if (!validate_red_strip(final_mask, contours[i], current_rect, coarse_rr,
+                                                  contour_area))
+                {
+                    continue;
+                }
+                float rr_long = std::max(coarse_rr.size.width, coarse_rr.size.height);
+                float rr_short = std::max(1.0f, std::min(coarse_rr.size.width, coarse_rr.size.height));
+                PreRedCandidate pre_candidate;
+                pre_candidate.contour_idx = i;
+                pre_candidate.rect = current_rect;
+                pre_candidate.coarse_rr = coarse_rr;
+                pre_candidate.contour_area = contour_area;
+                pre_candidate.bottom_y = static_cast<float>(current_rect.y + current_rect.height);
+                pre_candidate.ratio_delta = std::fabs(rr_long / rr_short - kTargetStripAspect);
+                pre_candidate.center_dist = smooth_valid ? cv::norm(coarse_rr.center - smooth_rr.center) : 0.0f;
+                pre_candidate.cx = cx;
+                pre_candidate.absolute_y = absolute_y;
+                insert_pre_candidate(pre_candidate);
             }
         }
+        for (const auto& pre_candidate : pre_candidates)
+        {
+            const std::vector<cv::Point>& contour = contours[pre_candidate.contour_idx];
+            cv::Point2f coarse_quad[4];
+            std::vector<cv::Point2f> contour_f;
+            contour_f.reserve(contour.size());
+            for (const auto& pt : contour)
+                contour_f.emplace_back(static_cast<float>(pt.x), static_cast<float>(pt.y));
+            if (!quad_from_approx_poly(contour_f, pre_candidate.coarse_rr, coarse_quad))
+                order_rotated_rect_quad(pre_candidate.coarse_rr, coarse_quad);
+    
+            cv::RotatedRect refined_rr;
+            cv::Point2f raw_quad[4];
+            float refined_confidence = 0.0f;
+            bool refined_ok = refine_rotated_box_from_raw_mask(pre_candidate.rect, pre_candidate.coarse_rr,
+                                                               contour,
+                                                               refined_rr, raw_quad, refined_confidence);
+            cv::RotatedRect panel_rr = refined_ok ? refined_rr : pre_candidate.coarse_rr;
+            float rr_long = std::max(panel_rr.size.width, panel_rr.size.height);
+            float rr_short = std::max(1.0f, std::min(panel_rr.size.width, panel_rr.size.height));
+            float ratio_delta = std::fabs(rr_long / rr_short - kTargetStripAspect);
+            float center_dist = smooth_valid ? cv::norm(panel_rr.center - smooth_rr.center) : 0.0f;
+            if(is_better_red_candidate(best_candidate_valid, refined_ok, pre_candidate.bottom_y,
+                                       ratio_delta, center_dist,
+                                       pre_candidate.contour_area))
+            {
+                best_candidate_valid = true;
+                red_debug_coarse_rr = pre_candidate.coarse_rr;
+                red_debug_coarse_valid = true;
+                copy_quad(red_debug_coarse_quad, coarse_quad);
+                Red.rotated_box = refined_ok ? refined_rr : pre_candidate.coarse_rr;
+                if (!refined_ok) red_debug_strategy_name = "Coarse";
+                if (!refined_ok) order_rotated_rect_quad(Red.rotated_box, raw_quad);
+                red_debug_refined_rr = Red.rotated_box;
+                red_debug_refined_valid = true;
+                copy_quad(red_debug_refined_quad, raw_quad);
+                best_rect = Red.rotated_box.boundingRect();
+                best_rect &= cv::Rect(0, 0, roi_w, roi_h);
+                red_block_area = pre_candidate.contour_area;
+                Red.area = red_block_area;
+                Red.bounding_box = best_rect;
+                best_panel_valid = false;
+                best_panel_score = 0.0f;
+                best_refined_ok = refined_ok;
+                best_bottom_y = pre_candidate.bottom_y;
+                best_ratio_delta = ratio_delta;
+                best_center_dist = center_dist;
+                best_area = pre_candidate.contour_area;
+                best_cx = pre_candidate.cx;
+                best_absolute_y = pre_candidate.absolute_y;
+                zero_quad(best_panel_quad);
+    
+                // ---- 自适应低通滤波：抗翻转 + 动态平滑 ----
+                float area_change = (prev_area_smooth > 0.0f)
+                    ? std::fabs(Red.area - prev_area_smooth) / prev_area_smooth : 0.0f;
+                prev_area_smooth = Red.area;
+    
+                float alpha_pos, alpha_ang, max_da;
+                if (area_change < 0.05f)
+                {
+                    alpha_pos = 0.40f;  alpha_ang = 0.15f;  max_da = 2.0f;
+                }
+                else if (area_change < 0.20f)
+                {
+                    alpha_pos = 0.60f;  alpha_ang = 0.35f;  max_da = 10.0f;
+                }
+                else
+                {
+                    alpha_pos = 0.75f;  alpha_ang = 0.60f;  max_da = 20.0f;
+                }
+    
+                if (smooth_valid)
+                {
+                    // 翻转检测：新角度与平滑角度差超过 40° → 判定为 minAreaRect 翻转
+                    float raw_angle = Red.rotated_box.angle;
+                    float da = raw_angle - smooth_rr.angle;
+                    if (da >  90.0f) da -= 180.0f;
+                    if (da < -90.0f) da += 180.0f;
+                    bool flipped = (std::fabs(da) > 40.0f);
+                    float center_move = cv::norm(Red.rotated_box.center - smooth_rr.center);
+                    float motion_gate = std::max(4.0f, std::max(smooth_rr.size.width, smooth_rr.size.height) * 0.22f);
+                    bool fast_realign = (center_move > motion_gate) || (std::fabs(da) > 12.0f);
+                    float quad_move = quad_avg_move(raw_quad, smooth_quad);
+    
+                    float a_pos = flipped ? alpha_pos * 0.3f : alpha_pos;
+                    if (fast_realign) a_pos = std::max(a_pos, 0.82f);
+                    float a_quad = std::max(a_pos, 0.72f);
+                    if (fast_realign || quad_move > std::max(3.0f, std::max(smooth_rr.size.width, smooth_rr.size.height) * 0.18f))
+                    {
+                        a_quad = 0.92f;
+                    }
+                    cv::Point2f sc(
+                        smooth_rr.center.x * (1.0f - a_pos) + Red.rotated_box.center.x * a_pos,
+                        smooth_rr.center.y * (1.0f - a_pos) + Red.rotated_box.center.y * a_pos);
+                    cv::Size2f ss(
+                        smooth_rr.size.width  * (1.0f - a_pos) + Red.rotated_box.size.width  * a_pos,
+                        smooth_rr.size.height * (1.0f - a_pos) + Red.rotated_box.size.height * a_pos);
+    
+                    float sa;
+                    if (flipped)
+                    {
+                        if (fast_realign)
+                        {
+                            sa = raw_angle;
+                            copy_quad(Red.quad, raw_quad);
+                        }
+                        else
+                        {
+                            sa = smooth_rr.angle;  // 翻转：保持旧角度
+                            // 同时恢复旧尺寸（翻转帧的宽高是交换过的，不可靠）
+                            ss = smooth_rr.size;
+                            copy_quad(Red.quad, smooth_quad);
+                        }
+                    }
+                    else
+                    {
+                        float a_ang = fast_realign ? std::max(alpha_ang, 0.72f) : alpha_ang;
+                        da = std::max(-max_da, std::min(max_da, da));
+                        sa = smooth_rr.angle + da * a_ang;
+                        if (sa < -90.0f) sa += 180.0f;
+                        if (sa >=  0.0f) sa -= 180.0f;
+                        lerp_quad(Red.quad, smooth_quad, raw_quad, a_quad);
+                    }
+                    Red.rotated_box = cv::RotatedRect(sc, ss, sa);
+                }
+                else
+                {
+                    copy_quad(Red.quad, raw_quad);
+                }
+                smooth_rr = Red.rotated_box;
+                copy_quad(smooth_quad, Red.quad);
+                smooth_valid = true;
+                Red.quad_valid = true;
+                Red.panel_valid = best_panel_valid;
+                Red.panel_score = best_panel_score;
+                copy_quad(Red.panel_quad, best_panel_quad);
+            }
+        }
+        if (best_candidate_valid)
+        {
+            bool winner_panel_valid = false;
+            cv::Point2f winner_panel_quad[4];
+            float winner_panel_score = analyze_upper_panel_candidate(Red.rotated_box, winner_panel_quad, winner_panel_valid);
+            best_panel_valid = winner_panel_valid;
+            best_panel_score = winner_panel_score;
+            copy_quad(best_panel_quad, winner_panel_quad);
+            Red.panel_valid = best_panel_valid;
+            Red.panel_score = best_panel_score;
+            copy_quad(Red.panel_quad, best_panel_quad);
+        }
+        find_block = best_candidate_valid;
+        if(find_block && model_coord_flag == 0)
+        {
+            model_coord_flag = 1;
+            model_control.block_x = (uint8_t)(best_cx/2); // y 轴坐标
+            model_control.block_y = (uint8_t)(best_absolute_y/2); // x 轴坐标
+            model_control.middle_end_row = center.middle_end_row + 5;
+            model_control.middle_end_column = center.middle[center.middle_end_row + 5].column - START_MIDDLE_COLUMN;
+            printf("[SUCCESS] Red Block Found!\r\n");
+            printf("\033[1;33m[DEBUG]\033[0m red block: (row = %d, column = %d)   end point = (row = %d, column = %d) \n", model_control.block_y, model_control.block_x, model_control.middle_end_row, model_control.middle_end_column);
+        }
+        if(find_block)
+        {
+            bottom_left_x = best_rect.x + col_min;
+            bottom_left_y = best_rect.y + row_min + best_rect.height;
+            red_block_w = best_rect.width;
+            red_block_h = best_rect.height;
+            stop.detect_RGB_red = true;
+            Red.bounding_box = cv::Rect(best_rect.x + col_min, best_rect.y + row_min,
+                                        best_rect.width, best_rect.height);
+            // 旋转矩形转全帧坐标
+            cv::RotatedRect local_rr = Red.rotated_box;
+            Red.rotated_box = offset_rotated_rect_copy(local_rr, col_min, row_min);
+            if (Red.quad_valid)        offset_quad(Red.quad, col_min, row_min);
+            if (Red.panel_valid)       offset_quad(Red.panel_quad, col_min, row_min);
+            if (red_debug_coarse_valid)
+            {
+                offset_rotated_rect(red_debug_coarse_rr, col_min, row_min);
+                offset_quad(red_debug_coarse_quad, col_min, row_min);
+            }
+            if (red_debug_local_bbox_valid)  offset_quad(red_debug_local_bbox_quad, col_min, row_min);
+            if (red_debug_fallback_valid)    offset_quad(red_debug_fallback_quad, col_min, row_min);
+            if (red_debug_chosen_valid)      offset_quad(red_debug_chosen_quad, col_min, row_min);
+            if (red_debug_refined_valid)
+            {
+                offset_rotated_rect(red_debug_refined_rr, col_min, row_min);
+                offset_quad(red_debug_refined_quad, col_min, row_min);
+            }
+            Red.angle = local_rr.angle;
+            Red.found = true;
+            update_detect_time();
+            return true;
+        }
+        // 未找到 → 继续下一搜索窗
     }
-    if (find_block)
-    {
-        bottom_left_x = best_rect.x + col_min;
-        bottom_left_y = best_rect.y + row_min + best_rect.height;
-        red_block_w = best_rect.width;
-        red_block_h = best_rect.height;
-        model_area = red_block_w * red_block_h;
-        stop.detect_RGB_red = true;
-    }
-    else
-    {
-        model_coord_flag = 0; // 未找到有效色块，重置坐标标志
-        stop.detect_RGB_red = false; // 色块消失，恢复低帧率检测
-    }
-    return find_block;
+    // 所有搜索窗耗尽
+    reset_red_detection_state();
+    update_detect_time();
+    return false;
 }
 
 /**
@@ -307,18 +1927,19 @@ uint8_t model_index_categorize(void)
 #if MODEL_TESTING == 0
 static bool model_finish_flag = false;
 #endif
+
 void detect_model(void)
 {
     // 模型识别
     #if MODEL_TESTING == 1
     static int16_t i = 0;
     i++;
-    if (i >= 2)
+    if(i >= 2)
     {
-        model_type = 3;
+        model_type = 2;
         printf("model type: %d\n", model_type);
     }
-    if (i >= 4) // 假设0.03s识别完模型
+    if(i >= 4) // 假设0.03s识别完模型
     {
         // classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
         i = 0;
@@ -326,7 +1947,7 @@ void detect_model(void)
     #else
     static uint8_t i = 0;
     float confidence = Active_classifier.getPredictionConfidence();
-    if (confidence >= CONFIDENCE_THRESHOLD)
+    if(confidence >= CONFIDENCE_THRESHOLD)
     {
         model_output[i] = Active_classifier.getPredictionIndex();
     }
@@ -335,10 +1956,42 @@ void detect_model(void)
         model_output[i] = -1; // 低于阈值，丢弃本次预测
     }
     i = (i + 1) % 5;
-    model_type = model_index_categorize();
-    model_finish_flag = true;
-    printf("model output: %s; model type: %d\n", Active_classifier.getPredictionLabel(), model_type);
-    if (model_finish_flag == true)
+    // 5帧窗口多数投票：统计各类别出现次数
+    int count[NCNN_OUTPUT_CLASS_NUM] = {0};
+    int valid_frames = 0;
+    for(int j = 0; j < 5; j++)
+    {
+        if(model_output[j] >= 0)
+        {
+            count[model_output[j]]++;
+            valid_frames++;
+        }
+    }
+    int best_class = -1, best_cnt = 0;
+    for(int j = 0; j < NCNN_OUTPUT_CLASS_NUM; j++)
+    {
+        if(count[j] > best_cnt)
+        {
+            best_cnt = count[j];
+            best_class = j;
+        }
+    }
+    // 强力共识(≥3票) 或 窗口满5帧且有≥2票 → 输出结果
+    if(!model_finish_flag && (best_cnt >= 3 || (valid_frames >= 5 && best_cnt >= 2)))
+    {
+        model_type = model_index_categorize();
+        model_finish_flag = true;
+        printf("model output: %s (%.2f) | votes: %d/%d | model type: %d\n",
+               Active_classifier.getPredictionLabel(), confidence, best_cnt, valid_frames, model_type);
+    }
+    else if(!model_finish_flag && valid_frames >= 5 && best_cnt < 2) // 5帧满但无2票一致
+    {
+        model_type = 3; // 识别失败默认载具
+        model_finish_flag = true;
+        printf("model output failed (best=%d cnt=%d/%d); model type: %d (default Vehicle)\n",
+               best_class, best_cnt, valid_frames, model_type);
+    }
+    if(model_finish_flag == true)
     {
         i = 0;
         Active_classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
@@ -479,77 +2132,325 @@ int16_t majority_vote_get(MajorityVoteFilter *filter)
  * @note 基于detect_red_block()输出的全局色块坐标和陀螺仪数据动态调整ROI区域
  * @author 毛线
  */
-bool get_model_roi(const cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect)
+bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
+                   bool draw_result)
 {
-    const int block_x = bottom_left_x;
-    const int block_y = bottom_left_y - red_block_h;
-    const int block_w = red_block_w;
-    const int block_h = red_block_h;
+    auto roi_start = std::chrono::high_resolution_clock::now();
+    auto update_roi_time = [&]()
+    {
+        auto roi_end = std::chrono::high_resolution_clock::now();
+        red_roi_time_us =
+            std::chrono::duration_cast<std::chrono::microseconds>(roi_end - roi_start).count();
+        red_chain_time_us = red_detect_time_us + red_roi_time_us;
+    };
+    static float smooth_top_width = 0.0f;
+    static float smooth_roi_height = 0.0f;
+    static bool smooth_top_valid = false;
+    auto safe_normalize =
+        [](const cv::Point2f& vec, const cv::Point2f& fallback) -> cv::Point2f
+    {
+        float n = cv::norm(vec);
+        if (n < 1e-4f) return fallback;
+        return vec * (1.0f / n);
+    };
+    roi_img.release();
+    roi_rect = cv::Rect();
+    if (!Red.found)
+    {
+        smooth_top_valid = false;
+        update_roi_time();
+        return false;
+    }
 
-    const int cx = block_x + block_w / 2;
-    const int cy = block_y + block_h / 2;
-    const int base = std::max(block_w, block_h);
-    const float turn = std::fabs((float)(center.middle[center.middle_end_row + 5].column - START_MIDDLE_COLUMN));
+    cv::Point2f upper_left, upper_right, lower_right, lower_left;
+    if (Red.quad_valid)
+    {
+        upper_left = Red.quad[0];
+        upper_right = Red.quad[1];
+        lower_right = Red.quad[2];
+        lower_left = Red.quad[3];
+    }
+    else
+    {
+        cv::Point2f ordered[4];
+        order_rotated_rect_quad(Red.rotated_box, ordered);
+        upper_left = ordered[0];
+        upper_right = ordered[1];
+        lower_right = ordered[2];
+        lower_left = ordered[3];
+    }
 
-    int size_max = 70;
-    float gain = 1.5;
-    if (turn > DEVIATION_THRESHOLD_LOW)
+    // 红块上边朝图案区延长，下边仅轻微回收，尽量减少底部背景进入透视结果。
+    cv::Point2f upper_mid = (upper_left + upper_right) * 0.5f;
+    cv::Point2f lower_mid = (lower_left + lower_right) * 0.5f;
+    cv::Point2f up_dir = upper_mid - lower_mid;
+    float red_height = cv::norm(up_dir);
+    if (red_height < 1.0f)
     {
-        size_max = 60;
-        gain = 1.5f;
+        update_roi_time();
+        return false;
     }
-    if (turn > DEVIATION_THRESHOLD_HIGH)
+
+    up_dir /= red_height;
+    cv::Point2f top_edge_vec = upper_right - upper_left;
+    float top_edge_width = cv::norm(top_edge_vec);
+    if (top_edge_width < 1.0f)
     {
-        size_max = 60;
-        gain = 1.65;
+        update_roi_time();
+        return false;
     }
-    const int size = (int)std::lround(std::clamp(base * gain, 40.0f, (float)size_max));
-    const int extra_w = (int)std::lround(std::clamp(size * std::max(0.0f, (gain - 1.4f)), 0.0f, (float)(size / 2)));
-    const int y0 = cy - (int)std::lround(size * 0.65f);
-    int x0 = cx - size / 2;
-    int w = size;
-    if (extra_w > 0)
+    cv::Point2f bottom_edge_vec = lower_right - lower_left;
+    float bottom_edge_width = cv::norm(bottom_edge_vec);
+    if (bottom_edge_width < 1.0f) bottom_edge_width = top_edge_width;
+
+    cv::Point2f side_dir = safe_normalize(top_edge_vec + bottom_edge_vec,
+                                          safe_normalize(top_edge_vec, cv::Point2f(1.0f, 0.0f)));
+    float red_top_width = 0.5f * (top_edge_width + bottom_edge_width);
+    // 以 -90 度为近似正视基准，转向越大只做轻度模板放大，不再让 ROI 结构随多路观测联动漂移。
+    float angle_error = Red.angle + 90.0f;
+    if (angle_error > 90.0f) angle_error -= 180.0f;
+    if (angle_error < -90.0f) angle_error += 180.0f;
+    float angle_ratio = std::min(1.0f, std::fabs(angle_error) / 60.0f);
+    float skew_ratio = std::min(1.0f, std::fabs(up_dir.x));
+    float far_ratio_h = std::clamp((12.0f - red_height) / 8.0f, 0.0f, 1.0f);
+    float far_ratio_a = std::clamp((260.0f - Red.area) / 180.0f, 0.0f, 1.0f);
+    float far_ratio_w = std::clamp((20.0f - red_top_width) / 10.0f, 0.0f, 1.0f);
+    float far_ratio = std::max(std::max(far_ratio_h, far_ratio_a), far_ratio_w);
+    float curve_ratio = std::max(angle_ratio, skew_ratio);
+
+    float panel_height = 0.0f;
+    if (Red.panel_valid)
     {
-        const float signed_turn = (float)(center.middle[center.middle_end_row + 5].column - START_MIDDLE_COLUMN);
-        printf("\033[1;33m[DEBUG]\033[0m turn: %.2f, signed_turn: %.2f, extra_w: %d\n", turn, signed_turn, extra_w);
-        if (signed_turn < 0.0f)
-        {
-            if (fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
-            {
-                x0 = x0 - extra_w;
-                w = size + extra_w / 2;
-            }
-            else if (fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
-            {
-                x0 = x0 - extra_w / 2.2f;
-            }
-        }
-        else if (signed_turn > 0.0f)
-        {
-            if (fabs(signed_turn) > DEVIATION_THRESHOLD_HIGH)
-            {
-                x0 = x0 + extra_w / 2;
-                w = size - extra_w / 4;
-            }
-            else if (fabs(signed_turn) > DEVIATION_THRESHOLD_LOW)
-            {
-                x0 = x0 + extra_w / 2.2f;
-            }
-        }
+        cv::Point2f panel_tl = Red.panel_quad[0];
+        cv::Point2f panel_tr = Red.panel_quad[1];
+        panel_height = std::max(std::max(0.0f, (panel_tl - upper_left).dot(up_dir)),
+                                std::max(0.0f, (panel_tr - upper_right).dot(up_dir)));
     }
-    roi_rect = cv::Rect(x0, y0, w, size);
+
+    // 简化模板：底边只做左右微扩和轻微上抬，图象区整体由少量固定模板参数决定。
+    float bottom_pad = std::clamp(red_top_width * (0.050f + 0.010f * far_ratio), 0.6f, 2.2f);
+    float anchor_lift = std::clamp(0.25f + 0.35f * far_ratio, 0.2f, 0.9f);
+    cv::Point2f bottom_left_anchor = upper_left - side_dir * bottom_pad + up_dir * anchor_lift;
+    cv::Point2f bottom_right_anchor = upper_right + side_dir * bottom_pad + up_dir * anchor_lift;
+    float bottom_width = cv::norm(bottom_right_anchor - bottom_left_anchor);
+    if (bottom_width < 1.0f)
+    {
+        update_roi_time();
+        return false;
+    }
+
+    // 弱梯形固定模板：高度主要由红块厚度决定，远处只给顶部少量额外补偿。
+    float top_margin_px = 2.0f + 3.0f * far_ratio;
+    float roi_height_meas = red_height * (1.95f + 0.18f * far_ratio) + top_margin_px;
+    if (panel_height > 2.0f)
+    {
+        float panel_target_height = panel_height + 1.2f + top_margin_px * 0.25f;
+        roi_height_meas = std::max(roi_height_meas, panel_target_height);
+    }
+    roi_height_meas = std::clamp(roi_height_meas,
+                                 red_height * 1.75f + top_margin_px * 0.40f,
+                                 red_height * (2.45f + 0.12f * far_ratio) + top_margin_px);
+
+    float top_expand = bottom_width * (0.015f + 0.020f * far_ratio + 0.030f * curve_ratio);
+    float top_width_meas = std::clamp(bottom_width + top_expand * 2.0f,
+                                      bottom_width,
+                                      bottom_width * (1.16f + 0.04f * far_ratio));
+    if (smooth_top_valid)
+    {
+        float width_change = std::fabs(top_width_meas - smooth_top_width) / std::max(1.0f, smooth_top_width);
+        float height_change = std::fabs(roi_height_meas - smooth_roi_height) / std::max(1.0f, smooth_roi_height);
+        float alpha_size = std::clamp(0.12f + 0.55f * std::max(width_change, height_change) / 0.12f,
+                                      0.10f, 0.72f);
+        smooth_roi_height = smooth_roi_height * (1.0f - alpha_size) + roi_height_meas * alpha_size;
+        smooth_top_width = smooth_top_width * (1.0f - alpha_size) + top_width_meas * alpha_size;
+    }
+    else
+    {
+        smooth_roi_height = roi_height_meas;
+        smooth_top_width = top_width_meas;
+        smooth_top_valid = true;
+    }
+
+    if (curve_ratio < 0.18f)
+    {
+        smooth_top_width = smooth_top_width * 0.18f + bottom_width * 0.82f;
+    }
+
+    cv::Point2f bottom_center = (bottom_left_anchor + bottom_right_anchor) * 0.5f;
+    cv::Point2f top_center = bottom_center + up_dir * smooth_roi_height;
+    cv::Point2f src_bottom_left = bottom_left_anchor;
+    cv::Point2f src_bottom_right = bottom_right_anchor;
+    cv::Point2f src_top_left = top_center - side_dir * (smooth_top_width * 0.5f);
+    cv::Point2f src_top_right = top_center + side_dir * (smooth_top_width * 0.5f);
+    cv::Point2f src_pts[4] = {
+        src_top_left,
+        src_top_right,
+        src_bottom_right,
+        src_bottom_left
+    };
+
+#if USE_PERSPECTIVE_CORRECT
+    // ---- 透视矫正路径 ----
+    float dst_width  = std::max(cv::norm(src_pts[1] - src_pts[0]), cv::norm(src_pts[2] - src_pts[3]));
+    float dst_height = cv::max(cv::norm(src_pts[0] - src_pts[3]), cv::norm(src_pts[1] - src_pts[2]));
+    dst_width  = std::min(dst_width,  200.0f);
+    dst_height = std::min(dst_height, 300.0f);
+    if (dst_width < 10.0f || dst_height < 10.0f)
+    {
+        update_roi_time();
+        return false;
+    }
+
+    int iw = static_cast<int>(dst_width);
+    int ih = static_cast<int>(dst_height);
+
+    cv::Point2f dst_pts[4] = {
+        cv::Point2f(0.0f, 0.0f),
+        cv::Point2f(dst_width - 1.0f, 0.0f),
+        cv::Point2f(dst_width - 1.0f, dst_height - 1.0f),
+        cv::Point2f(0.0f, dst_height - 1.0f)
+    };
+
+    float min_x = std::min({src_pts[0].x, src_pts[1].x, src_pts[2].x, src_pts[3].x});
+    float max_x = std::max({src_pts[0].x, src_pts[1].x, src_pts[2].x, src_pts[3].x});
+    float min_y = std::min({src_pts[0].y, src_pts[1].y, src_pts[2].y, src_pts[3].y});
+    float max_y = std::max({src_pts[0].y, src_pts[1].y, src_pts[2].y, src_pts[3].y});
+
+    int pad = 5 + static_cast<int>(std::lround(6.0f * angle_ratio + 5.0f * far_ratio));
+    int crop_x = std::max(0, static_cast<int>(min_x) - pad);
+    int crop_y = std::max(0, static_cast<int>(min_y) - pad);
+    int crop_w = std::min(src_bgr.cols - crop_x, static_cast<int>(max_x - min_x) + pad * 2);
+    int crop_h = std::min(src_bgr.rows - crop_y, static_cast<int>(max_y - min_y) + pad * 2);
+    if (crop_w <= 0 || crop_h <= 0)
+    {
+        update_roi_time();
+        return false;
+    }
+
+    cv::Mat crop_img = src_bgr(cv::Rect(crop_x, crop_y, crop_w, crop_h));
+    cv::Point2f crop_src[4];
+    for (int i = 0; i < 4; i++)
+    {
+        crop_src[i].x = src_pts[i].x - crop_x;
+        crop_src[i].y = src_pts[i].y - crop_y;
+    }
+    cv::Mat perspective_mat = cv::getPerspectiveTransform(crop_src, dst_pts);
+    cv::warpPerspective(crop_img, roi_img, perspective_mat,
+                        cv::Size(iw, ih),
+                        cv::INTER_LINEAR, cv::BORDER_CONSTANT, cv::Scalar(0, 0, 0));
+
+    float bottom_guard_ratio = std::clamp(0.040f + 0.025f * far_ratio, 0.035f, 0.085f);
+    int symbol_bottom = ih - static_cast<int>(std::lround(ih * bottom_guard_ratio));
+    if (symbol_bottom < 4)
+    {
+        update_roi_time();
+        return false;
+    }
+    cv::Mat symbol_roi = roi_img(cv::Range(0, symbol_bottom), cv::Range::all()).clone();
+    cv::resize(symbol_roi, roi_img, cv::Size(MODEL_INOUT_SIZE, MODEL_INOUT_SIZE), 0, 0, cv::INTER_LINEAR);
+
+    // 将实际送入分类器的顶部符号区反投影回原图，并输出其外接矩形。
+    cv::Point2f cls_warped[4] = {
+        {0.0f, 0.0f}, {(float)iw - 1, 0.0f},
+        {(float)iw - 1, (float)symbol_bottom - 1}, {0.0f, (float)symbol_bottom - 1}};
+    cv::Mat inv_M;
+    if (cv::invert(perspective_mat, inv_M) <= 0.0)
+    {
+        roi_img.release();
+        update_roi_time();
+        return false;
+    }
+    std::vector<cv::Point2f> cls_warped_vec(cls_warped, cls_warped + 4);
+    std::vector<cv::Point2f> cls_crop_vec;
+    cv::perspectiveTransform(cls_warped_vec, cls_crop_vec, inv_M);
+    std::vector<cv::Point2f> cls_src_vec;
+    cls_src_vec.reserve(4);
+    for (const auto& pt : cls_crop_vec)
+    {
+        cls_src_vec.emplace_back(pt.x + crop_x, pt.y + crop_y);
+    }
+    roi_rect = cv::boundingRect(cls_src_vec);
     roi_rect &= cv::Rect(0, 0, src_bgr.cols, src_bgr.rows);
     if (roi_rect.area() <= 0)
     {
-        printf("❌ ROI 区域无效！\n");
+        roi_img.release();
+        roi_rect = cv::Rect();
+        update_roi_time();
         return false;
     }
-    else if (roi_rect.area() <= ROI_MIN_AREA)
+
+    // ---- 逆透视：分类区4角点映射回原图 → 画绿框 ----
+    if (draw_result)
     {
-        printf("❌ ROI 区域面积过小！\n");
+        cv::Point src_pts_int[4];
+        for (int i = 0; i < 4; i++)
+            src_pts_int[i] = cv::Point((int)src_pts[i].x, (int)src_pts[i].y);
+        cv::polylines(src_bgr,
+            std::vector<std::vector<cv::Point>>{{src_pts_int[0], src_pts_int[1], src_pts_int[2], src_pts_int[3]}},
+            true, cv::Scalar(0, 255, 255), 1);
+        cv::putText(src_bgr, "SRC ROI",
+            cv::Point(src_pts_int[0].x, std::max(10, src_pts_int[0].y - 6)),
+            cv::FONT_HERSHEY_SIMPLEX, 0.4, cv::Scalar(0, 255, 255), 1);
+
+        cv::Point pts_int[4];
+        for (int i = 0; i < 4; i++)
+            pts_int[i] = cv::Point((int)cls_src_vec[i].x,
+                                   (int)cls_src_vec[i].y);
+        cv::polylines(src_bgr,
+            std::vector<std::vector<cv::Point>>{{pts_int[0], pts_int[1], pts_int[2], pts_int[3]}},
+            true, cv::Scalar(0, 255, 0), 2);
+        cv::putText(src_bgr, "ROI 48x48",
+            cv::Point(pts_int[0].x, std::max(10, pts_int[0].y - 5)),
+            cv::FONT_HERSHEY_SIMPLEX, 0.4, cv::Scalar(0, 255, 0), 1);
+    }
+#else
+    // ---- 轴对齐裁剪路径 ----
+    cv::Rect red_bb = Red.rotated_box.boundingRect();
+    int ext_px = (int)(red_bb.height * 1.65f);
+    int cy = std::max(0, red_bb.y - ext_px);
+    int ch = std::min(src_bgr.rows - cy, red_bb.height + ext_px + red_bb.y - cy);
+    int cx = std::max(0, red_bb.x - 10);
+    int cw = std::min(src_bgr.cols - cx, red_bb.width + 20);
+    if (cw <= 0 || ch <= 0)
+    {
+        update_roi_time();
         return false;
     }
-    roi_img = src_bgr(roi_rect).clone();
+    roi_img = src_bgr(cv::Rect(cx, cy, cw, ch)).clone();
+
+    // ---- 截取顶部图案区 → 48×48 分类输入 ----
+    int symbol_h = (int)(ch * 0.55f);
+    if (symbol_h < 4)
+    {
+        update_roi_time();
+        return false;
+    }
+    cv::Mat symbol_roi = roi_img(cv::Range(0, symbol_h), cv::Range::all()).clone();
+    cv::resize(symbol_roi, roi_img, cv::Size(MODEL_INOUT_SIZE, MODEL_INOUT_SIZE), 0, 0, cv::INTER_LINEAR);
+    roi_rect = cv::Rect(cx, cy, cw, symbol_h);
+
+    // ---- 分类区在原图对应矩形 → 画绿框 ----
+    if (draw_result)
+    {
+        cv::rectangle(src_bgr, roi_rect, cv::Scalar(0, 255, 0), 2);
+        cv::putText(src_bgr, "ROI 48x48",
+            cv::Point(cx, std::max(10, cy - 5)),
+            cv::FONT_HERSHEY_SIMPLEX, 0.4, cv::Scalar(0, 255, 0), 1);
+    }
+#endif
+
+    if (roi_img.empty())
+    {
+        update_roi_time();
+        return false;
+    }
+    if (roi_img.rows * roi_img.cols <= ROI_MIN_AREA)
+    {
+        update_roi_time();
+        return false;
+    }
+
+    update_roi_time();
     return true;
 }
 //=================================================== 模型识别 =================================================
@@ -579,7 +2480,7 @@ TFLiteCameraClassifier::TFLiteCameraClassifier()
       majority_filter_(nullptr)
 {
 
- }
+}
 
 /**
  * @brief 释放TFLite相机分类器资源

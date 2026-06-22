@@ -309,34 +309,34 @@ void thread_image_control()
                         i = 0;
                     }
                     #endif
-                    // // 红色色块检测：未检测到时每3帧检测一次，检测到后每帧都检测
-                    // // 转向阶段也继续检测，色块消失后切换到回赛道阶段
-                    // static uint8_t red_detect_count = 0;
-                    // if (stop.detect_RGB_red == true || model_control.turn_flag == true)
-                    // {
-                    //     detect_red_block();
-                    //     // 请求模型推理，由模型线程处理
-                    //     if (stop.detect_RGB_red == true && model_type == 0
-                    //         && model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA)
-                    //     {
-                    //         model_infer_request.store(true);
-                    //     }
-                    //     // 转向阶段色块消失 → 进入回赛道阶段
-                    //     if (model_control.turn_flag == true && stop.detect_RGB_red == false)
-                    //     {
-                    //         model_control.turn_flag = false;
-                    //         model_control.return_flag = true;
-                    //     }
-                    // }
-                    // else if (++red_detect_count >= 3)
-                    // {
-                    //     red_detect_count = 0;
-                    //     detect_red_block();
-                    // }
-                    // ips200.displayimage_rgb565(rgb_image_ptr, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
-                    // ips200.displayimage_gray(gray_image_ptr, COL, ROW); // 显示二值化图像
-                    // display_image();
-                    // ips200.displayimage_gray(image_buffer[0], COL, ROW); // 显示处理赛道后的图像
+                    // 红色色块检测：未检测到时每3帧检测一次，检测到后每帧都检测
+                    // 转向阶段也继续检测，色块消失后切换到回赛道阶段
+                    static uint8_t red_detect_count = 0;
+                    if (stop.detect_RGB_red == true || model_control.turn_flag == true)
+                    {
+                        detect_red_block(100, 210, 40, 280);
+                        // 请求模型推理，由模型线程处理
+                        if (stop.detect_RGB_red == true && model_type == 0
+                            && model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA)
+                        {
+                            model_infer_request.store(true);
+                        }
+                        // 转向阶段色块消失 → 进入回赛道阶段
+                        if (model_control.turn_flag == true && stop.detect_RGB_red == false)
+                        {
+                            model_control.turn_flag = false;
+                            model_control.return_flag = true;
+                        }
+                    }
+                    else if (++red_detect_count >= 3)
+                    {
+                        red_detect_count = 0;
+                        detect_red_block(100, 210, 40, 280);
+                    }
+                    ips200.displayimage_rgb565(rgb_image_ptr, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
+                    ips200.displayimage_gray(gray_image_ptr, COL, ROW); // 显示二值化图像
+                    display_image();
+                    ips200.displayimage_gray(image_buffer[0], COL, ROW); // 显示处理赛道后的图像
                 }
                 else
                 {
