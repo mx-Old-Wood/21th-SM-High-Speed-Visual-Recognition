@@ -331,7 +331,7 @@ void thread_model()
             {
                 detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
                 // 检测到合格色块 → 进行模型推理
-                if (stop.detect_RGB_red == true && model_type == 0 && model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA)
+                if (stop.detect_RGB_red == true && model_type == 0 && red_block_area > DEAL_MODEL_AREA && red_block_area < MAX_MODEL_AREA)
                 {
                     if (Active_classifier.captureFrame())
                     {

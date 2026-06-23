@@ -6,8 +6,8 @@
 //=================================================== 色块识别 =================================================
 #define  USE_GREEN_DETECT           (1)         // 是否使用绿色检测进行发车
 #define  MIN_START_AERA             (2000.0)    // 最小发车面积阈值 2000.0 ( < 4000 )
-#define  MIN_AREA                   (90.0)      // 最小色块面积 55cm 90.0
-#define  MAX_AREA                   (840.0)     // 最大色块面积 15cm 840.0
+#define  MIN_AREA                   (0.0)      // 最小色块面积 55cm 90.0
+#define  MAX_AREA                   (1840.0)     // 最大色块面积 15cm 840.0
 #define  DEAL_MODEL_AREA            (170.0)     // 模型识别最小面积阈值 40cm 170.0
 #define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 20cm 600.0
 #define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
@@ -54,7 +54,6 @@ struct RedRuntimeState
 
 extern uint8_t model_coord_flag; // 色块坐标标志位
 extern float red_block_area; // 红色色块面积
-extern float model_area; // 模型面积
 extern int16_t bottom_left_x, bottom_left_y, red_block_w, red_block_h;
 extern FindBlockResult Red;
 extern RedTimingStats g_red_timing;
@@ -71,8 +70,8 @@ extern RedRuntimeState g_red_runtime;
 #define g_red_roi_locked_source_kind (g_red_runtime.locked_source_kind)
 #define g_red_roi_locked_valid      (g_red_runtime.locked_valid)
 
-bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 搜索红色色块
-float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 搜索绿色色块
+bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col);      // 搜索红色色块
+float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col);   // 搜索绿色色块
 //=================================================== 色块识别 =================================================
 
 //=================================================== 模型识别 =================================================
@@ -112,7 +111,8 @@ struct MajorityVoteFilter // 多数投票滤波器结构体
 
 void detect_model(void); // 搜索模型
 bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
-                   bool draw_result = false);  // 红块四边形 → 透视矫正 → 分类输入
+                   bool draw_result = false,
+                   cv::Mat* warped_symbol_roi = nullptr);  // 红块四边形 → 透视矫正 → 分类输入
 void majority_vote_free(MajorityVoteFilter *filter); // 释放多数投票滤波器内存
 //=================================================== 模型识别 =================================================
 
@@ -134,6 +134,8 @@ public:
     bool init(zf_device_uvc* uvc); // 初始化模型处理器，传入摄像头对象指针
     bool captureFrame(); // 捕获当前摄像头帧并进行预处理，准备输入模型
     bool runInference(); // 运行模型推理，返回是否成功
+    bool save_current_roi_jpg(const char *path = nullptr, int quality = 95) const; // 保存当前ROI图像到JPG
+    bool save_current_training_pack_jpgs(const char *path_prefix = nullptr, int quality = 95) const; // 保存原图/透视图/最终ROI三份JPG
     int16_t getPredictionIndex() const { return max_index_; } // 获取预测类别索引
     float getPredictionConfidence() const { return max_confidence_; } // 获取预测类别置信度
     const char* getPredictionLabel() const { return class_labels[max_index_]; } // 获取预测类别标签
@@ -151,6 +153,7 @@ private:
     cv::Mat resized_img_; // 模型输入尺寸的图像（BGR格式）
     cv::Mat float_img_; // 模型输入格式的图像（浮点数格式，归一化）
     cv::Mat roi_img_; // 模型输入的ROI图像（根据需要裁剪）
+    cv::Mat warped_symbol_img_; // 透视矫正后、缩放前的中间图像
     cv::Rect roi_rect_; // ROI矩形定义（相对于原始图像坐标系）
     int16_t frame_count_; // 已处理帧数（用于日志控制）
     bool first_frame_logged_; // 是否已打印第一帧的预处理日志（调试用）
@@ -185,6 +188,8 @@ public:
     bool init(); // 初始化NCNN模型处理器
     bool captureFrame(); // 捕获当前摄像头帧，调用extract_model_roi提取ROI
     bool runInference(); // 运行模型推理，返回是否成功
+    bool save_current_roi_jpg(const char *path = nullptr, int quality = 95) const; // 保存当前ROI图像到JPG
+    bool save_current_training_pack_jpgs(const char *path_prefix = nullptr, int quality = 95) const; // 保存原图/透视图/最终ROI三份JPG
     int16_t getPredictionIndex() const { return max_index_; } // 获取预测类别索引
     float getPredictionConfidence() const { return max_confidence_; } // 获取预测类别置信度
     const char* getPredictionLabel() const; // 获取预测类别标签
@@ -215,6 +220,7 @@ private:
     cv::Mat resized_img_; // 模型输入尺寸的图像
     cv::Mat rgb_img_; // BGR转RGB后的图像
     cv::Mat roi_img_; // 模型输入的ROI图像（从src_img_裁剪）
+    cv::Mat warped_symbol_img_; // 透视矫正后、缩放前的中间图像
     cv::Rect roi_rect_; // ROI矩形定义（相对于原始图像坐标系）
     int16_t frame_count_; // 已处理帧数
     bool first_frame_logged_; // 是否已打印第一帧的预处理日志（调试用）

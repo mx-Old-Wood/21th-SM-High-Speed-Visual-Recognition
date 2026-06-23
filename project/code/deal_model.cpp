@@ -3,7 +3,6 @@
 // 色块检查
 uint8_t model_coord_flag = 0; // 0:未获取坐标 1:已获取坐标
 float red_block_area = 0.0f; // 红色色块面积
-float model_area = 0.0f; // 模型面积
 int16_t bottom_left_x = 0, bottom_left_y = 0, red_block_w = 0, red_block_h = 0;
 FindBlockResult Red;
 RedTimingStats g_red_timing;
@@ -43,6 +42,83 @@ constexpr int kLocalSearchMinMarginY = 40;       // 局部搜索时 Y 方向最�
 unsigned int g_red_quad_pick_counts[RedQuadSourceCount] = {0};
 unsigned int g_red_quad_pick_total = 0;          // 总选中次数
 
+std::string build_default_model_roi_path(const char* prefix, int frame_count)
+{
+    std::time_t now = std::time(nullptr);
+    std::tm time_info = {};
+#if defined(_WIN32)
+    localtime_s(&time_info, &now);
+#else
+    localtime_r(&now, &time_info);
+#endif
+
+    char path_buffer[160] = {0};
+    std::snprintf(path_buffer,
+                  sizeof(path_buffer),
+                  "/home/root/%s_%04d%02d%02d_%02d%02d%02d_f%05d.jpg",
+                  prefix,
+                  time_info.tm_year + 1900,
+                  time_info.tm_mon + 1,
+                  time_info.tm_mday,
+                  time_info.tm_hour,
+                  time_info.tm_min,
+                  time_info.tm_sec,
+                  std::max(0, frame_count));
+    return std::string(path_buffer);
+}
+
+std::string build_default_model_pack_base_path(int frame_count)
+{
+    std::time_t now = std::time(nullptr);
+    std::tm time_info = {};
+#if defined(_WIN32)
+    localtime_s(&time_info, &now);
+#else
+    localtime_r(&now, &time_info);
+#endif
+
+    char path_buffer[160] = {0};
+    std::snprintf(path_buffer,
+                  sizeof(path_buffer),
+                  "/home/root/model_pack_%04d%02d%02d_%02d%02d%02d_f%05d",
+                  time_info.tm_year + 1900,
+                  time_info.tm_mon + 1,
+                  time_info.tm_mday,
+                  time_info.tm_hour,
+                  time_info.tm_min,
+                  time_info.tm_sec,
+                  std::max(0, frame_count));
+    return std::string(path_buffer);
+}
+
+bool save_model_jpg(const cv::Mat& image, const std::string& save_path, int quality, const char* log_tag)
+{
+    if (image.empty())
+    {
+        printf("[%s] 保存失败: 当前图像为空\n", log_tag);
+        return false;
+    }
+
+    const int clamped_quality = std::max(0, std::min(100, quality));
+    std::vector<int> encode_params = {cv::IMWRITE_JPEG_QUALITY, clamped_quality};
+
+    try
+    {
+        if (!cv::imwrite(save_path, image, encode_params))
+        {
+            printf("[%s] 保存失败: %s\n", log_tag, save_path.c_str());
+            return false;
+        }
+    }
+    catch (const cv::Exception& e)
+    {
+        printf("[%s] 保存异常: %s | %s\n", log_tag, save_path.c_str(), e.what());
+        return false;
+    }
+
+    printf("[%s] 已保存: %s\n", log_tag, save_path.c_str());
+    return true;
+}
 
 // ==================================================
 // 基础工具：旋转矩形 & 四边形顶点处理
@@ -1801,7 +1877,7 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
 
 /**
  * @brief 检测绿色块
- * 
+ *
  * @param min_row 最小行索引
  * @param max_row 最大行索引
  * @param min_col 最小列索引
@@ -2133,7 +2209,7 @@ int16_t majority_vote_get(MajorityVoteFilter *filter)
  * @author 毛线
  */
 bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
-                   bool draw_result)
+                   bool draw_result, cv::Mat* warped_symbol_roi)
 {
     auto roi_start = std::chrono::high_resolution_clock::now();
     auto update_roi_time = [&]()
@@ -2154,6 +2230,10 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
         return vec * (1.0f / n);
     };
     roi_img.release();
+    if (warped_symbol_roi != nullptr)
+    {
+        warped_symbol_roi->release();
+    }
     roi_rect = cv::Rect();
     if (!Red.found)
     {
@@ -2347,6 +2427,10 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
         return false;
     }
     cv::Mat symbol_roi = roi_img(cv::Range(0, symbol_bottom), cv::Range::all()).clone();
+    if (warped_symbol_roi != nullptr)
+    {
+        *warped_symbol_roi = symbol_roi.clone();
+    }
     cv::resize(symbol_roi, roi_img, cv::Size(MODEL_INOUT_SIZE, MODEL_INOUT_SIZE), 0, 0, cv::INTER_LINEAR);
 
     // 将实际送入分类器的顶部符号区反投影回原图，并输出其外接矩形。
@@ -2426,6 +2510,10 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
         return false;
     }
     cv::Mat symbol_roi = roi_img(cv::Range(0, symbol_h), cv::Range::all()).clone();
+    if (warped_symbol_roi != nullptr)
+    {
+        *warped_symbol_roi = symbol_roi.clone();
+    }
     cv::resize(symbol_roi, roi_img, cv::Size(MODEL_INOUT_SIZE, MODEL_INOUT_SIZE), 0, 0, cv::INTER_LINEAR);
     roi_rect = cv::Rect(cx, cy, cw, symbol_h);
 
@@ -2606,12 +2694,52 @@ bool TFLiteCameraClassifier::captureFrame()
         return false;
     }
     // 提取ROI区域
-    if (!get_model_roi(src_img_, roi_img_, roi_rect_))
+    if (!get_model_roi(src_img_, roi_img_, roi_rect_, false, &warped_symbol_img_))
     {
         return false;
     }
     frame_count_++;
     return true;
+}
+
+bool TFLiteCameraClassifier::save_current_roi_jpg(const char *path, int quality) const
+{
+    if (roi_img_.empty())
+    {
+        printf("[MODEL ROI] 保存失败: 当前 ROI 图像为空\n");
+        return false;
+    }
+
+    const std::string save_path =
+        (path != nullptr && path[0] != '\0') ? std::string(path) : build_default_model_roi_path("model_roi", frame_count_);
+    return save_model_jpg(roi_img_, save_path, quality, "MODEL ROI");
+}
+
+bool TFLiteCameraClassifier::save_current_training_pack_jpgs(const char *path_prefix, int quality) const
+{
+    if (src_img_.empty())
+    {
+        printf("[MODEL PACK] 保存失败: 当前原图为空\n");
+        return false;
+    }
+    if (warped_symbol_img_.empty())
+    {
+        printf("[MODEL PACK] 保存失败: 当前透视中间图为空\n");
+        return false;
+    }
+    if (roi_img_.empty())
+    {
+        printf("[MODEL PACK] 保存失败: 当前 ROI 图像为空\n");
+        return false;
+    }
+
+    const std::string base_path =
+        (path_prefix != nullptr && path_prefix[0] != '\0') ? std::string(path_prefix)
+                                                           : build_default_model_pack_base_path(frame_count_);
+    const bool src_ok = save_model_jpg(src_img_, base_path + "_src.jpg", quality, "MODEL PACK SRC");
+    const bool warp_ok = save_model_jpg(warped_symbol_img_, base_path + "_warp.jpg", quality, "MODEL PACK WARP");
+    const bool roi_ok = save_model_jpg(roi_img_, base_path + "_roi.jpg", quality, "MODEL PACK ROI");
+    return src_ok && warp_ok && roi_ok;
 }
 
 /**
@@ -2868,12 +2996,52 @@ bool NCNNCameraClassifier::captureFrame()
     }
 
     // 提取ROI区域
-    if (!get_model_roi(src_img_, roi_img_, roi_rect_))
+    if (!get_model_roi(src_img_, roi_img_, roi_rect_, false, &warped_symbol_img_))
     {
         return false;
     }
     frame_count_++;
     return true;
+}
+
+bool NCNNCameraClassifier::save_current_roi_jpg(const char *path, int quality) const
+{
+    if (roi_img_.empty())
+    {
+        printf("[MODEL ROI] 保存失败: 当前 ROI 图像为空\n");
+        return false;
+    }
+
+    const std::string save_path =
+        (path != nullptr && path[0] != '\0') ? std::string(path) : build_default_model_roi_path("model_roi", frame_count_);
+    return save_model_jpg(roi_img_, save_path, quality, "MODEL ROI");
+}
+
+bool NCNNCameraClassifier::save_current_training_pack_jpgs(const char *path_prefix, int quality) const
+{
+    if (src_img_.empty())
+    {
+        printf("[MODEL PACK] 保存失败: 当前原图为空\n");
+        return false;
+    }
+    if (warped_symbol_img_.empty())
+    {
+        printf("[MODEL PACK] 保存失败: 当前透视中间图为空\n");
+        return false;
+    }
+    if (roi_img_.empty())
+    {
+        printf("[MODEL PACK] 保存失败: 当前 ROI 图像为空\n");
+        return false;
+    }
+
+    const std::string base_path =
+        (path_prefix != nullptr && path_prefix[0] != '\0') ? std::string(path_prefix)
+                                                           : build_default_model_pack_base_path(frame_count_);
+    const bool src_ok = save_model_jpg(src_img_, base_path + "_src.jpg", quality, "MODEL PACK SRC");
+    const bool warp_ok = save_model_jpg(warped_symbol_img_, base_path + "_warp.jpg", quality, "MODEL PACK WARP");
+    const bool roi_ok = save_model_jpg(roi_img_, base_path + "_roi.jpg", quality, "MODEL PACK ROI");
+    return src_ok && warp_ok && roi_ok;
 }
 
 /**

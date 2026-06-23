@@ -25,6 +25,10 @@ static float step_unit[STEP_LENGTH] = {0.02, 0.05, 0.1, 1.0, 2.0, 5.0, 10.0}; //
 static int red_block_debug_stage_index = 0; // 红色色块调试步骤预览索引
 const char* menu_action_name = nullptr; // 菜单动作名称
 static bool departure_dialog_show = false; // 发车确认对话框显示标志
+static int color_image_capture_feedback_frames = 0; // Color Image 抓图反馈显示剩余帧数
+static bool color_image_capture_last_ok = false; // Color Image 上次抓图结果
+static int model_roi_capture_feedback_frames = 0; // Model Detect ROI 抓图反馈显示剩余帧数
+static bool model_roi_capture_last_ok = false; // Model Detect ROI 上次抓图结果
 // Flash initial
 static UI_menu menu_array[MENU_MAX_SIZE]; // 存储菜单节点
 uint8_t Flash_Page; // 当前使用FLASH的页号
@@ -321,6 +325,13 @@ void UI_menu_display(void)
                 if (strcmp(menu_action_name, "Color Image") == 0 && rgb_image_ptr != nullptr)
                 {
                     ips200.displayimage_rgb565(rgb_image_ptr, UVC_WIDTH, UVC_HEIGHT);
+                    if (color_image_capture_feedback_frames > 0)
+                    {
+                        fill_rect(0, SCREEN_HEIGHT - 18, SCREEN_WIDTH, 18, RGB565_BLACK);
+                        ips200.show_string(0, SCREEN_HEIGHT - 18,
+                                           color_image_capture_last_ok ? "JPG saved: /home/root/" : "JPG save failed");
+                        color_image_capture_feedback_frames--;
+                    }
                 }
                 else if (strcmp(menu_action_name, "Gray Image") == 0 && gray_image_ptr != nullptr)
                 {
@@ -447,6 +458,14 @@ void UI_menu_display(void)
                     else
                     {
                         ips200.show_string(0, 304, "cls: ---");
+                    }
+
+                    if (model_roi_capture_feedback_frames > 0)
+                    {
+                        fill_rect(0, SCREEN_HEIGHT - 18, SCREEN_WIDTH, 18, RGB565_BLACK);
+                        ips200.show_string(0, SCREEN_HEIGHT - 18,
+                                           model_roi_capture_last_ok ? "Train JPGs saved: /home/root/" : "Train JPGs save failed");
+                        model_roi_capture_feedback_frames--;
                     }
 
                     stop.detect_RGB_red = saved_detect;
@@ -726,9 +745,36 @@ void UI_menu_display(void)
             if (key == 5)
             {
                 menu_action_name = nullptr;
+                color_image_capture_feedback_frames = 0;
+                model_roi_capture_feedback_frames = 0;
                 ips200.full(RGB565_BLACK);
                 display_title();
                 display_menu();
+            }
+            else if (strcmp(menu_action_name, "Color Image") == 0 && key == 4)
+            {
+                color_image_capture_last_ok = (camera.save_current_frame_jpg() == 0);
+                color_image_capture_feedback_frames = 25;
+            }
+            else if (strcmp(menu_action_name, "Model Detect") == 0 && key == 4)
+            {
+                model_roi_capture_last_ok = Active_classifier.save_current_training_pack_jpgs();
+                model_roi_capture_feedback_frames = 25;
+            }
+            else if (strcmp(menu_action_name, "Red Block Debug") == 0 && key != 0)
+            {
+                if (key == 1) // 上键 - 切换到上一个调试阶段
+                {
+                    red_block_debug_stage_index--;
+                    if (red_block_debug_stage_index < 0)
+                        red_block_debug_stage_index = RED_DEBUG_STAGE_COUNT - 1;
+                }
+                else if (key == 2) // 下键 - 切换到下一个调试阶段
+                {
+                    red_block_debug_stage_index++;
+                    if (red_block_debug_stage_index >= RED_DEBUG_STAGE_COUNT)
+                        red_block_debug_stage_index = 0;
+                }
             }
             system_delay_ms(20);
             continue;

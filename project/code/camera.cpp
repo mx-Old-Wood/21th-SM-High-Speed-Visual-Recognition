@@ -1,9 +1,35 @@
 #include "camera.h"
 #include <cmath>
+#include <cstdio>
+#include <ctime>
+#include <vector>
 
 Camera camera; // 摄像头全局对象
 uint16_t* rgb_image_ptr = nullptr;  // 定义RGB图像数据指针，用于存放摄像头采集到的RGB图像首地址
 uint8_t* gray_image_ptr = nullptr;  // 灰度图像数据指针，指向摄像头采集到的灰度图像缓冲区首地址
+
+static std::string build_default_jpg_path()
+{
+    std::time_t now = std::time(nullptr);
+    std::tm time_info = {};
+#if defined(_WIN32)
+    localtime_s(&time_info, &now);
+#else
+    localtime_r(&now, &time_info);
+#endif
+
+    char path_buffer[128] = {0};
+    std::snprintf(path_buffer,
+                  sizeof(path_buffer),
+                  CAMERA_JPG_SAVE_DIR "/camera_%04d%02d%02d_%02d%02d%02d.jpg",
+                  time_info.tm_year + 1900,
+                  time_info.tm_mon + 1,
+                  time_info.tm_mday,
+                  time_info.tm_hour,
+                  time_info.tm_min,
+                  time_info.tm_sec);
+    return std::string(path_buffer);
+}
 
 //-------------------------------------------------------------------------------------------------------------------
 // 构造函数，初始化成员变量
@@ -365,6 +391,50 @@ cv::Mat Camera::get_frame_mjpg() const
     }
     // 使用 clone() 返回真正的深拷贝，避免外部修改污染内部数据
     return frame_mjpg.clone();
+}
+
+//====================================================================================================================
+// 保存当前缓存帧为JPG图片
+// 线程安全：锁内仅复制当前帧，锁外执行磁盘写入，避免长时间阻塞采图流程
+// 参数: path-保存路径，nullptr/空字符串时自动保存到 /home/root/camera_时间戳.jpg
+// 返回: 0-保存成功  -1-无有效帧/保存失败
+//====================================================================================================================
+int8 Camera::save_current_frame_jpg(const char *path, int quality)
+{
+    cv::Mat frame_to_save;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mtx);
+        if (frame_mjpg.empty())
+        {
+            std::cerr << "\033[31m[Camera] 无有效图像帧，无法保存 JPG\033[0m" << std::endl;
+            return -1;
+        }
+        frame_to_save = frame_mjpg.clone();
+    }
+
+    const std::string save_path = (path != nullptr && path[0] != '\0') ? std::string(path) : build_default_jpg_path();
+    const int clamped_quality = std::max(0, std::min(100, quality));
+    std::vector<int> encode_params;
+    encode_params.push_back(cv::IMWRITE_JPEG_QUALITY);
+    encode_params.push_back(clamped_quality);
+
+    try
+    {
+        if (!cv::imwrite(save_path, frame_to_save, encode_params))
+        {
+            std::cerr << "\033[31m[Camera] 保存 JPG 失败: " << save_path << "\033[0m" << std::endl;
+            return -1;
+        }
+    }
+    catch (const cv::Exception& e)
+    {
+        std::cerr << "\033[31m[Camera] 保存 JPG 异常: " << e.what()
+                  << " 路径: " << save_path << "\033[0m" << std::endl;
+        return -1;
+    }
+
+    std::cout << "\033[32m[Camera] JPG 已保存: " << save_path << "\033[0m" << std::endl;
+    return 0;
 }
 
 //====================================================================================================================

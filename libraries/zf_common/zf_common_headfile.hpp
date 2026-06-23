@@ -82,6 +82,8 @@
 #include <thread>
 #include <chrono>
 #include <atomic>
+#include <cstdio>
+#include <ctime>
 //===================================================外部组件库===================================================
 
 

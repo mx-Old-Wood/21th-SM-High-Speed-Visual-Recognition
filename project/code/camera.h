@@ -8,6 +8,7 @@
 #define CAMERA_FPS                 60            // 帧率
 #define CAMERA_PATH               "/dev/video0"  // 设备节点路径
 #define CAMERA_DEFAULT_EXPOSURE    300           // 默认手动曝光值
+#define CAMERA_JPG_SAVE_DIR       "/home/root"   // 默认JPG保存目录（龙芯板卡）
 
 //=================================================== 系统头文件 =======================================================
 #include "zf_common_headfile.hpp"
@@ -48,6 +49,7 @@ public:
     double get_auto_exposure_mode();
     double get_current_exposure();
     cv::Mat get_frame_mjpg() const;
+    int8 save_current_frame_jpg(const char *path = nullptr, int quality = 95);
     int8 init(const char *path = CAMERA_PATH);
     uvc_exposure_type_enum get_exposure_type() const;
 };

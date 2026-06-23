@@ -118,6 +118,7 @@ struct BLDC_control_struct // BLDC控制结构体
     bool start_lock;
     uint16_t bldc_constant_pwm;
 };
+void bldc_control_start(void);
 extern BLDC_control_struct BLDC_control;
 //=================================================== BLDC 电机控制 =================================================
 
