@@ -65,7 +65,7 @@ bool should_capture_red_debug_images(void)
 {
     if (menu_action_name == NULL) return false;
     return (std::strcmp(menu_action_name, "Red Block Debug") == 0) ||
-           (std::strcmp(menu_action_name, "Perspective ROI Debug") == 0);
+           (std::strcmp(menu_action_name, "Model ROI Debug") == 0);
 }
 
 const char* red_roi_strategy_to_name(uint8_t strategy)
@@ -401,7 +401,7 @@ void UI_menu_display(void)
                                              SCREEN_WIDTH, 176, 0);
 
                     fill_rect(0, 176, SCREEN_WIDTH, SCREEN_HEIGHT - 176, RGB565_BLACK);
-                    ips200.show_string(0, 178, "Perspective ROI Debug");
+                    ips200.show_string(0, 178, "Model ROI Debug");
 
                     if(roi_debug_valid && !debug_roi_img.empty())
                     {
@@ -464,7 +464,15 @@ void UI_menu_display(void)
                     {
                         fill_rect(0, SCREEN_HEIGHT - 18, SCREEN_WIDTH, 18, RGB565_BLACK);
                         ips200.show_string(0, SCREEN_HEIGHT - 18,
+#if ENABLE_MODEL_OUTPUT_JPG == 0
+                                           "Model JPG save disabled");
+#elif ENABLE_MODEL_PACK_JPG == 1
                                            model_roi_capture_last_ok ? "Train JPGs saved: /home/root/" : "Train JPGs save failed");
+#elif ENABLE_MODEL_ROI_JPG == 1
+                                           model_roi_capture_last_ok ? "ROI JPG saved: /home/root/" : "ROI JPG save failed");
+#else
+                                           "Train JPG save disabled");
+#endif
                         model_roi_capture_feedback_frames--;
                     }
 
@@ -758,7 +766,15 @@ void UI_menu_display(void)
             }
             else if (strcmp(menu_action_name, "Model Detect") == 0 && key == 4)
             {
+#if ENABLE_MODEL_OUTPUT_JPG == 0
+                model_roi_capture_last_ok = false;
+#elif ENABLE_MODEL_PACK_JPG == 1
                 model_roi_capture_last_ok = Active_classifier.save_current_training_pack_jpgs();
+#elif ENABLE_MODEL_ROI_JPG == 1
+                model_roi_capture_last_ok = Active_classifier.save_current_roi_jpg();
+#else
+                model_roi_capture_last_ok = false;
+#endif
                 model_roi_capture_feedback_frames = 25;
             }
             else if (strcmp(menu_action_name, "Red Block Debug") == 0 && key != 0)
