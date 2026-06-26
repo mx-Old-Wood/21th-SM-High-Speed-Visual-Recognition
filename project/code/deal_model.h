@@ -8,7 +8,7 @@
 #define  MIN_START_AERA             (2000.0)    // 最小发车面积阈值 2000.0 ( < 4000 )
 #define  MIN_AREA                   (0.0)      // 最小色块面积 55cm 90.0
 #define  MAX_AREA                   (1840.0)     // 最大色块面积 15cm 840.0
-#define  DEAL_MODEL_AREA            (170.0)     // 模型识别最小面积阈值 40cm 170.0
+#define  DEAL_MODEL_AREA            (100.0)     // 模型识别最小面积阈值 40cm 170.0
 #define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 20cm 600.0
 #define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
 
@@ -77,15 +77,15 @@ float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int1
 //=================================================== 模型识别 =================================================
 #define  ROI_MIN_AREA               (32 * 32)    // ROI最小面积（像素），过小可能是噪声
 #define  MODEL_INOUT_SIZE           (48)         // 模型输入图像尺寸（假设输入为正方形）
-#define  USE_ROTATION_ROI_NORMALIZE (1)         // 1: 保留红块并做旋转归一化 0: 关闭该路径
+#define  USE_ROTATION_ROI_NORMALIZE (0)         // 1: 保留红块并做旋转归一化 0: 关闭该路径
 #define  USE_PERSPECTIVE_CORRECT    (1)          // 1: 透视矫正ROI  0: 轴对齐裁剪（保持原始透视）
-#define  USE_MODEL_ROI_WEAK_CORRECT (1)          // 1: 旋转后追加轻量弱矫正 0: 仅旋转归一化
+#define  USE_MODEL_ROI_WEAK_CORRECT (0)          // 1: 旋转后追加轻量弱矫正 0: 仅旋转归一化
 #define  MODEL_ROI_WEAK_CORRECT_MAX (0.55f)      // 弱矫正最大强度，避免回到强透视带来的细节损伤
 #define  MODEL_ROI_WARP_INTERP      (cv::INTER_LINEAR) // 几何归一化插值方式，兼顾自然边缘与细节保留
 #define  MODEL_ROI_RESIZE_INTERP    (cv::INTER_LANCZOS4) // ROI缩放插值方式，提升小目标细节保留
 #define  MODEL_ROI_EXTRA_PAD        (4)          // 几何归一化前额外安全边，降低边缘被截概率
 #define  CONFIDENCE_THRESHOLD       (0.3f)       // 置信度阈值，低于此值的预测直接丢弃（0~1）
-#define MAJORITY_FILTER_SIZE        (5)          // 多数投票滤波窗口大小
+#define  MAJORITY_FILTER_SIZE       (5)          // 多数投票滤波窗口大小
 
 enum image_categories
 {
