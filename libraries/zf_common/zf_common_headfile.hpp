@@ -105,6 +105,7 @@
 #include "deal_image.h"
 #include "deal_model.h"
 #include "direction.h"
+#include "fuzzy_control.h"
 #include "get_image.h"
 #include "menu.h"
 #include "system_initialization.h"

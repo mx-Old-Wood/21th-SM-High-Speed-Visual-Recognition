@@ -49,48 +49,33 @@ static bool     last_right_roadblock_flag;
 static bool     last_ramp_flag;
 
 //=================================================== 基础循迹 =================================================
-/**
- * @brief 初始化边界搜索
- * @param void
- * @return void
- * @note 初始化边界搜索的参数，包括边界搜索的起始行、结束行、边界搜索的预测列、边界搜索的预测行
- * @author YuYu
- */
 void search_edge_init(void)
 {
-    // 起点 / 终点
-    verge.left_first_point  = (boundary_element){WANT_START_ROW, LEFT_BOUNDARY_COLUMN,  0};
+    // 起点、终点、拐点、丢线
+    verge.left_first_point = (boundary_element){WANT_START_ROW, LEFT_BOUNDARY_COLUMN, 0};
     verge.right_first_point = (boundary_element){WANT_START_ROW, RIGHT_BOUNDARY_COLUMN, 0};
-    verge.left_last_point   = (boundary_element){WANT_START_ROW, LEFT_BOUNDARY_COLUMN,  0};
-    verge.right_last_point  = (boundary_element){WANT_START_ROW, RIGHT_BOUNDARY_COLUMN, 0};
+    verge.left_last_point = (boundary_element){WANT_START_ROW, LEFT_BOUNDARY_COLUMN, 0};
+    verge.right_last_point = (boundary_element){WANT_START_ROW, RIGHT_BOUNDARY_COLUMN, 0};
+    verge.left_inflection = (boundary_element){WANT_END_ROW, LEFT_BOUNDARY_COLUMN, 0};
+    verge.right_inflection = (boundary_element){WANT_END_ROW, RIGHT_BOUNDARY_COLUMN, 0};
+    verge.left_lose_line = (boundary_element){WANT_END_ROW, LEFT_BOUNDARY_COLUMN, 0};
+    verge.right_lose_line = (boundary_element){WANT_END_ROW, RIGHT_BOUNDARY_COLUMN, 0};
     // 中线终点
     center.middle_end_row = WANT_START_ROW;
-    // 拐点 / 丢线
-    verge.left_inflection  = (boundary_element){WANT_END_ROW, LEFT_BOUNDARY_COLUMN,  0};
-    verge.right_inflection = (boundary_element){WANT_END_ROW, RIGHT_BOUNDARY_COLUMN, 0};
-    verge.left_lose_line   = (boundary_element){WANT_END_ROW, LEFT_BOUNDARY_COLUMN,  0};
-    verge.right_lose_line  = (boundary_element){WANT_END_ROW, RIGHT_BOUNDARY_COLUMN, 0};
     // 最长白列
     longest_white_column.column = START_MIDDLE_COLUMN;
-    longest_white_column.row    = WANT_START_ROW;
+    longest_white_column.row = WANT_START_ROW;
     longest_white_column1 = longest_white_column2 = START_MIDDLE_COLUMN;
-    longest_white_row1    = longest_white_row2    = WANT_START_ROW;
-    // 初始化边界数组
+    longest_white_row1 = longest_white_row2 = WANT_START_ROW;
+    // 初始化边界
     for (uint8_t row = WANT_START_ROW; row >= WANT_END_ROW; row--)
     {
-        verge.left[row]   = (boundary_element){row, LEFT_BOUNDARY_COLUMN,  0};
-        verge.right[row]  = (boundary_element){row, RIGHT_BOUNDARY_COLUMN, 0};
-        center.middle[row] = (boundary_element){row, START_MIDDLE_COLUMN,  0};
+        verge.left[row] = (boundary_element){row, LEFT_BOUNDARY_COLUMN, 0};
+        verge.right[row] = (boundary_element){row, RIGHT_BOUNDARY_COLUMN, 0};
+        center.middle[row] = (boundary_element){row, START_MIDDLE_COLUMN, 0};
     }
 }
 
-/**
- * @brief 搜索单侧边界
- * @param type 边界类型 (1: 左边界, 2: 右边界)
- * @return void
- * @note 左右边界的搜索逻辑
- * @author YuYu
- */
 static void search_single_edge(uint8_t type)
 {
     boundary_element *edge = (type == 1) ? verge.left : verge.right;
@@ -167,6 +152,7 @@ static void search_single_edge(uint8_t type)
             }
             lose_line->row = row + lose_threshold;
             last_point->row = row + lose_threshold;
+            last_point->column = edge[last_point->row + 1].column; // 丢线前最后一个有效行的列
             lose_line->flag = 1;
             break;
         }
@@ -189,80 +175,112 @@ static void search_single_edge(uint8_t type)
     }
 }
 
-/**
- * @brief 单侧最长白列搜索
- * @param start_column 起始列
- * @param end_column 结束列
- * @param best_col 输出最佳列
- * @param best_row 输出最佳行
- * @return void
- * @note 从 start_column 扫描到 end_column，找到最短有效白列
- * @author YuYu
- */
-static void find_longest_white_side(uint8_t start_column, uint8_t end_column, uint8_t *best_col, uint8_t *best_row)
-{
-    for (uint8_t col = start_column; col + 5 < end_column; col += 5)
-    {
-        longest_white_column.search_longest_row(WANT_START_ROW, WANT_END_ROW, col);
-        if (longest_white_column.down[col].row < *best_row && longest_white_column.down[col].row >= WANT_END_ROW)
-        {
-            *best_col = col;
-            *best_row = longest_white_column.down[col].row;
-        }
-    }
-}
-
-/**
- * @brief 搜索图像边界
- * @param void
- * @return void
- * @note 搜索图像边界，包括搜索最长白列、搜索中线、搜索偏差
- * @author YuYu
- */
 void search_image_edge(void)
 {
     search_edge_init();
-    // 设置起始搜索列
-    verge.left_first_point.column  = START_MIDDLE_COLUMN - 20;
-    verge.right_first_point.column = START_MIDDLE_COLUMN + 20;
-    // 寻找起点
-    verge.search_left_edge (WANT_START_ROW, verge.left_first_point.column,  LEFT_BOUNDARY_COLUMN);
+    uint8_t lcolumn, rcolumn;
+    uint8_t longest_left_column, longest_right_column;
+    // 左起点：从右往左扫，找白→黑的边界过渡，内缩20列作为起点
+    for (lcolumn = RIGHT_BOUNDARY_COLUMN - 8; lcolumn > START_MIDDLE_COLUMN - 10; lcolumn--)
+    {
+        if (image_buffer[want_start_row][lcolumn] == WHITE && image_buffer[want_start_row][lcolumn - 1] == BLACK
+            && image_buffer[want_start_row][lcolumn - 2] == BLACK && image_buffer[want_start_row][lcolumn - 3] == BLACK
+            && image_buffer[want_start_row][lcolumn - 20] == BLACK && image_buffer[want_start_row][lcolumn - 30] == BLACK
+            && image_buffer[(want_start_row - 5)][lcolumn - 2] == BLACK)
+        {
+            verge.left_first_point.column = lcolumn + 20;
+            verge.left_first_point.column = limit_value(verge.left_first_point.column, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+            break;
+        }
+    }
+    // 右起点：从左往右扫，找白→黑的边界过渡，内缩20列作为起点
+    for (rcolumn = LEFT_BOUNDARY_COLUMN + 8; rcolumn < START_MIDDLE_COLUMN + 10; rcolumn++)
+    {
+        if (image_buffer[want_start_row][rcolumn] == WHITE && image_buffer[want_start_row][rcolumn + 1] == BLACK
+            && image_buffer[want_start_row][rcolumn + 2] == BLACK && image_buffer[want_start_row][rcolumn + 3] == BLACK
+            && image_buffer[want_start_row][rcolumn + 20] == BLACK && image_buffer[want_start_row][rcolumn + 30] == BLACK
+            && image_buffer[(want_start_row - 5)][rcolumn + 2] == BLACK)
+        {
+            verge.right_first_point.column = rcolumn - 20;
+            verge.right_first_point.column = limit_value(verge.right_first_point.column, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+            break;
+        }
+    }
+    // 未找到过渡点则回退到中间偏左/偏右
+    if (verge.left_first_point.column == LEFT_BOUNDARY_COLUMN)
+    {
+        verge.left_first_point.column = START_MIDDLE_COLUMN - 25;
+        verge.left_first_point.column = limit_value(verge.left_first_point.column, START_MIDDLE_COLUMN, LEFT_BOUNDARY_COLUMN);
+    }
+    if (verge.right_first_point.column == RIGHT_BOUNDARY_COLUMN)
+    {
+        verge.right_first_point.column = START_MIDDLE_COLUMN + 25;
+        verge.right_first_point.column = limit_value(verge.right_first_point.column, RIGHT_BOUNDARY_COLUMN, START_MIDDLE_COLUMN);
+    }
+    // 搜索 WANT_START_ROW 的左右边界
+    verge.search_left_edge(WANT_START_ROW, verge.left_first_point.column, LEFT_BOUNDARY_COLUMN);
     verge.search_right_edge(WANT_START_ROW, verge.right_first_point.column, RIGHT_BOUNDARY_COLUMN);
     // 限制寻找最长白列的范围
-    uint16_t track_center = verge.right[WANT_START_ROW].column + verge.left[WANT_START_ROW].column;
-    uint8_t right_search_start = (verge.left[WANT_START_ROW].column < LEFT_BOUNDARY_COLUMN + 8) ? LEFT_BOUNDARY_COLUMN : (uint8_t)(track_center / 4);
-    uint8_t left_search_end = (verge.right[WANT_START_ROW].column > RIGHT_BOUNDARY_COLUMN - 8) ? RIGHT_BOUNDARY_COLUMN : (uint8_t)(track_center * 3 / 4);
-    // 寻找最长白列（左右各扫一侧，取白列最短者）
-    find_longest_white_side(verge.left[WANT_START_ROW].column,  left_search_end,   &longest_white_column1, &longest_white_row1);
-    find_longest_white_side(right_search_start, verge.right[WANT_START_ROW].column, &longest_white_column2, &longest_white_row2);
-    longest_white_column.column = (uint8_t)((longest_white_column1 + longest_white_column2) / 2.0f + 0.5f);
+    if (verge.left[WANT_START_ROW].column < (LEFT_BOUNDARY_COLUMN + 8))
+    {
+        longest_right_column = LEFT_BOUNDARY_COLUMN;
+    }
+    else
+    {
+        longest_right_column = ((verge.right[WANT_START_ROW].column + verge.left[WANT_START_ROW].column) / 4 * 1);
+    }
+    if (verge.right[WANT_START_ROW].column > (RIGHT_BOUNDARY_COLUMN - 8))
+    {
+        longest_left_column = RIGHT_BOUNDARY_COLUMN;
+    }
+    else
+    {
+        longest_left_column = ((verge.right[WANT_START_ROW].column + verge.left[WANT_START_ROW].column) / 4 * 3);
+    }
+    // 寻找最长白列（左侧）
+    for (lcolumn = verge.left[WANT_START_ROW].column; lcolumn + 5 < longest_left_column; lcolumn += 5)
+    {
+        longest_white_column.search_longest_row(WANT_START_ROW, WANT_END_ROW, lcolumn);
+        if (longest_white_column.down[lcolumn].row < longest_white_row1 && longest_white_column.down[lcolumn].row >= WANT_END_ROW)
+        {
+            longest_white_column1 = lcolumn;
+            longest_white_row1 = longest_white_column.down[lcolumn].row;
+        }
+    }
+    // 寻找最长白列（右侧）
+    for (rcolumn = longest_right_column; rcolumn + 5 < verge.right[WANT_START_ROW].column; rcolumn += 5)
+    {
+        longest_white_column.search_longest_row(WANT_START_ROW, WANT_END_ROW, rcolumn);
+        if (longest_white_column.down[rcolumn].row < longest_white_row2 && longest_white_column.down[rcolumn].row >= WANT_END_ROW)
+        {
+            longest_white_column2 = rcolumn;
+            longest_white_row2 = longest_white_column.down[rcolumn].row;
+        }
+    }
+    longest_white_column.column = (uint8_t)(((longest_white_column1 + longest_white_column2) / 2.0f) + 0.5f);
     longest_white_column.row    = (uint8_t)find_min(longest_white_row1, longest_white_row2);
     // 只在找到有效白列时才更新结束行
     if (longest_white_column.column >= LEFT_BOUNDARY_COLUMN && longest_white_column.column <= RIGHT_BOUNDARY_COLUMN
         && longest_white_column.row <= WANT_START_ROW && longest_white_column.row >= WANT_END_ROW)
     {
-        want_end_row = (uint8_t)limit_value(longest_white_column.row, LONGEST_END_ROW, WANT_END_ROW);
-        verge.left_first_point.column = verge.right_first_point.column = longest_white_column.column;
+        want_end_row = longest_white_column.row;
+        verge.left_first_point.column = longest_white_column.column;
+        verge.right_first_point.column = longest_white_column.column;
+        if (want_end_row < WANT_END_ROW)
+            want_end_row = WANT_END_ROW;
+        if (want_end_row > LONGEST_END_ROW)
+            want_end_row = LONGEST_END_ROW;
     }
-    /**************************************** find left & right edge ****************************************/
+    // 寻找边界、计算误差、寻找拐点
     search_single_edge(1);
     search_single_edge(2);
-    /**************************************** search line error ****************************************/
     search_line_error();
-    /**************************************** find inflection ****************************************/
-    verge.search_left_inflection (verge.left_first_point.row,  verge.left_last_point.row);
+    verge.search_left_inflection(verge.left_first_point.row, verge.left_last_point.row);
     verge.search_right_inflection(verge.right_first_point.row, verge.right_last_point.row);
-    /**************************************** judge element ****************************************/
+    // 元素判断
     judge_element();
 }
 
-/**
- * @brief 搜索线错误
- * @param void
- * @return void
- * @note 搜索线错误，包括搜索左边界线错误、搜索右边界线错误
- * @author YuYu
- */
 void search_line_error(void)
 {
     // 左/右边界偏离中线过远则清除
@@ -278,7 +296,7 @@ void search_line_error(void)
         if (verge.left[row].flag == 1 && verge.right[row].flag == 1 && verge.left[row].column >= verge.right[row].column)
         {
             if (verge.left[row].column > longest_white_column.column)
-                verge.left[row]  = (boundary_element){row, LEFT_BOUNDARY_COLUMN,  0};
+                verge.left[row]  = (boundary_element){row, LEFT_BOUNDARY_COLUMN, 0};
             if (verge.right[row].column < longest_white_column.column)
                 verge.right[row] = (boundary_element){row, RIGHT_BOUNDARY_COLUMN, 0};
         }
@@ -287,18 +305,6 @@ void search_line_error(void)
 //=================================================== 基础循迹 =================================================
 
 //=================================================== 十字 =================================================
-/**
- * @brief 水平方向像素扫描（内部实现）
- * @param row 当前行
- * @param start_col 起始列
- * @param end_col 结束列
- * @param step 扫描步进方向（-1:左, +1:右）
- * @param color 目标像素颜色
- * @param threshold 阈值
- * @return 目标像素数量
- * @note 从 start_col 向 end_col 扫描，目标像素达到阈值立即返回
- * @author YuYu
- */
 static inline uint8_t check_horizontal_pixel(uint8_t row, int16_t start_col, int16_t end_col, int8_t step, uint8_t color, uint8_t threshold)
 {
     uint8_t count = 0;
@@ -311,45 +317,16 @@ static inline uint8_t check_horizontal_pixel(uint8_t row, int16_t start_col, int
     return count;
 }
 
-/**
- * @brief 左拐点上方白像素扫描
- * @param row 当前行
- * @param start_col 起始列
- * @param end_col 结束列
- * @param threshold 白像素阈值
- * @return 白像素数量
- * @note 从 start_col 向左扫到 end_col，白像素达到阈值立即返回
- * @author YuYu
- */
 static inline uint8_t check_left_white(uint8_t row, uint8_t start_col, uint8_t end_col, uint8_t threshold)
 {
     return check_horizontal_pixel(row, start_col, end_col, -1, WHITE, threshold);
 }
 
-/**
- * @brief 右拐点上方白像素扫描
- * @param row 当前行
- * @param start_col 起始列
- * @param end_col 结束列
- * @param threshold 白像素阈值
- * @return 白像素数量
- * @note 从 start_col 向右扫到 end_col，白像素达到阈值立即返回
- * @author YuYu
- */
 static inline uint8_t check_right_white(uint8_t row, uint8_t start_col, uint8_t end_col, uint8_t threshold)
 {
     return check_horizontal_pixel(row, start_col, end_col, +1, WHITE, threshold);
 }
 
-/**
- * @brief 十字拐点上方白像素3级检测（内部实现）
- * @param inflection_row 拐点行
- * @param inflection_col 拐点列
- * @param dir_sign 检测方向（-1:左, +1:右）
- * @return true 满足阈值, false 不满足
- * @note 在拐点上方3个层级检测白像素是否达到递增阈值
- * @author YuYu
- */
 static inline bool crossroad_check_white_side(int16_t inflection_row, int16_t inflection_col, int8_t dir_sign)
 {
     uint8_t col = (uint8_t)inflection_col;
@@ -359,71 +336,30 @@ static inline bool crossroad_check_white_side(int16_t inflection_row, int16_t in
         && check_horizontal_pixel(inflection_row - 5, col, end_col, dir_sign, WHITE, CROSS_THRESHOLD + 2) >= (CROSS_THRESHOLD + 2);
 }
 
-/**
- * @brief 左拐点上方3级白像素阈值检测
- * @param inflection_row 拐点行
- * @param inflection_col 拐点列
- * @return true 满足阈值, false 不满足
- * @note 在拐点上方3个层级检测左方白像素是否达到递增阈值
- * @author YuYu
- */
 static inline bool crossroad_check_left_white(int16_t inflection_row, int16_t inflection_col)
 {
     return crossroad_check_white_side(inflection_row, inflection_col, -1);
 }
 
-/**
- * @brief 右拐点上方3级白像素阈值检测
- * @param inflection_row 拐点行
- * @param inflection_col 拐点列
- * @return true 满足阈值, false 不满足
- * @note 在拐点上方3个层级检测右方白像素是否达到递增阈值
- * @author YuYu
- */
 static inline bool crossroad_check_right_white(int16_t inflection_row, int16_t inflection_col)
 {
     return crossroad_check_white_side(inflection_row, inflection_col, +1);
 }
 
-/**
- * @brief 左尖点模式检测
- * @param row 当前行
- * @param col 当前列
- * @return true 匹配, false 不匹配
- * @note 检测3×3窗口内左尖点特征模式
- * @author YuYu
- */
 static inline bool find_left_sharp_point_row(int16_t row, int16_t col)
 {
-    return image_buffer[row - 2][col - 2] == BLACK && image_buffer[row - 1][col + 2] == WHITE
+    return image_buffer[row - 1][col - 1] == BLACK && image_buffer[row - 1][col + 2] == WHITE
         && image_buffer[row][col] == BLACK && image_buffer[row][col + 2] == WHITE
-        && image_buffer[row + 1][col - 2] == WHITE && image_buffer[row + 1][col] == WHITE && image_buffer[row + 1][col + 2] == WHITE;
+        && image_buffer[row + 1][col] == WHITE && image_buffer[row + 1][col + 2] == WHITE;
 }
 
-/**
- * @brief 右尖点模式检测
- * @param row 当前行
- * @param col 当前列
- * @return true 匹配, false 不匹配
- * @note 检测3×3窗口内右尖点特征模式
- * @author YuYu
- */
 static inline bool find_right_sharp_point(int16_t row, int16_t col)
 {
-    return image_buffer[row - 1][col - 2] == WHITE && image_buffer[row - 2][col + 2] == BLACK
+    return image_buffer[row - 1][col - 2] == WHITE && image_buffer[row - 1][col + 1] == BLACK
         && image_buffer[row][col - 2] == WHITE && image_buffer[row][col] == BLACK
-        && image_buffer[row + 1][col - 2] == WHITE && image_buffer[row + 1][col] == WHITE && image_buffer[row + 1][col + 2] == WHITE;
+        && image_buffer[row + 1][col - 2] == WHITE && image_buffer[row + 1][col] == WHITE;
 }
 
-/**
- * @brief 搜索十字尖点
- * @param detect 尖点模式检测函数指针
- * @param max_row/min_row/col_min/col_max 搜索范围
- * @param out_row/out_col 输出尖点坐标
- * @return true 找到, false 未找到
- * @note 从 col_max 向左扫到 col_min，逐行查找尖点模式
- * @author YuYu
- */
 typedef bool (*sharp_detect_fn)(int16_t, int16_t);
 static inline bool crossroad_search_sharp_point(sharp_detect_fn detect, int16_t max_row, int16_t min_row, int16_t col_min, int16_t col_max, int16_t *out_row, int16_t *out_col)
 {
@@ -433,49 +369,16 @@ static inline bool crossroad_search_sharp_point(sharp_detect_fn detect, int16_t 
     return false;
 }
 
-/**
- * @brief 寻找左尖点
- * @param max_row 搜索起始行
- * @param min_row 搜索结束行
- * @param col_min 搜索最小列
- * @param col_max 搜索最大列
- * @param out_row 输出尖点行
- * @param out_col 输出尖点列
- * @return true 找到, false 未找到
- * @note 从 col_max 向左扫到 col_min，逐行查找左尖点模式
- * @author YuYu
- */
 static inline bool crossroad_search_left_point(int16_t max_row, int16_t min_row, int16_t col_min, int16_t col_max, int16_t *out_row, int16_t *out_col)
 {
     return crossroad_search_sharp_point(find_left_sharp_point_row, max_row, min_row, col_min, col_max, out_row, out_col);
 }
 
-/**
- * @brief 寻找右尖点
- * @param max_row 搜索起始行
- * @param min_row 搜索结束行
- * @param col_min 搜索最小列
- * @param col_max 搜索最大列
- * @param out_row 输出尖点行
- * @param out_col 输出尖点列
- * @return true 找到, false 未找到
- * @note 从 col_max 向左扫到 col_min，逐行查找右尖点模式
- * @author YuYu
- */
 static inline bool crossroad_search_right_point(int16_t max_row, int16_t min_row, int16_t col_min, int16_t col_max, int16_t *out_row, int16_t *out_col)
 {
     return crossroad_search_sharp_point(find_right_sharp_point, max_row, min_row, col_min, col_max, out_row, out_col);
 }
 
-/**
- * @brief 寻找十字空白高度
- * @param max_row 搜索起始行
- * @param col 搜索列
- * @param inflection_row 拐点行
- * @return 空白高度
- * @note 从 max_row 往上扫到 min_row，找到第一个黑色像素后计算高度
- * @author YuYu
- */
 static inline int16_t crossroad_find_blank_height(int16_t max_row, int16_t col, int16_t inflection_row)
 {
     int16_t min_row = (WANT_END_ROW + CROSS_RANG_ROW);
@@ -485,22 +388,6 @@ static inline int16_t crossroad_find_blank_height(int16_t max_row, int16_t col, 
     return inflection_row;
 }
 
-/**
- * @brief 十字补线
- * @param edge 边界数组
- * @param inflection_row 拐点行
- * @param inflection_column 拐点列
- * @param first_row 首个有效行
- * @param sharp_found 是否找到尖点
- * @param sharp_row 尖点行
- * @param sharp_column 尖点列
- * @param deep_threshold 深层阈值
- * @param fallback_offset 回退偏移
- * @param side 边界类型(1:左, 2:右)
- * @return void
- * @note 根据是否找到尖点选择锚点并线性补线
- * @author YuYu
- */
 static inline void crossroad_draw_side(boundary_element *edge, int16_t inflection_row, int16_t inflection_column, int16_t first_row, bool sharp_found, int16_t sharp_row, int16_t sharp_column, int16_t deep_threshold, int16_t fallback_offset, uint8_t side)
 {
     int16_t ref_row = first_row - 2;
@@ -521,14 +408,6 @@ static inline void crossroad_draw_side(boundary_element *edge, int16_t inflectio
     verge.linear_function_draw_line(start_row, (WANT_END_ROW + CROSS_RANG_ROW), k, b, side);
 }
 
-/**
- * @brief 更新十字边界终点
- * @param last 边界终点指针
- * @param edge 边界数组指针
- * @return void
- * @note 将边界终点更新为已补线的十字末端位置
- * @author YuYu
- */
 static inline void crossroad_update_verge(boundary_element *last, boundary_element *edge)
 {
     last->row = (WANT_END_ROW + CROSS_RANG_ROW);
@@ -536,13 +415,6 @@ static inline void crossroad_update_verge(boundary_element *last, boundary_eleme
     last->flag = 1;
 }
 
-/**
- * @brief 搜索十字路口
- * @param void
- * @return void
- * @note 搜索十字路口，用于判断是否有十字路口
- * @author YuYu
- */
 void search_cross_road(void)
 {
     // 正入十字：两侧都恢复才清除
@@ -564,7 +436,7 @@ void search_cross_road(void)
         && verge.left_first_point.row > CROSS_START_ROW && verge.right_first_point.row > CROSS_START_ROW
         && verge.left_inflection.row > CROSS_LEFT_INFLECTION && verge.right_inflection.row > CROSS_RIGHT_INFLECTION
         && verge.left_inflection.row <= (WANT_START_ROW - 5) && verge.right_inflection.row <= (WANT_START_ROW - 5)
-        && verge.left_inflection.column < (START_MIDDLE_COLUMN + 5) && verge.right_inflection.column > (START_MIDDLE_COLUMN - 5)
+        && verge.left_inflection.column < (START_MIDDLE_COLUMN + 15) && verge.right_inflection.column > (START_MIDDLE_COLUMN - 15)
         && abs(verge.left_inflection.row - verge.right_inflection.row) < CROSS_INFLECTION_ROW
         && abs(verge.left_inflection.column - verge.right_inflection.column) > CROSS_INFLECTION_COLUMN)
         || judge_crossroad.cross_flag)
@@ -597,11 +469,11 @@ void search_cross_road(void)
         if (find_right_max_row <= find_min_row) 
             find_right_max_row = (int16_t)limit_value((verge.right_inflection.row + CROSS_RANG_ROW), (WANT_START_ROW - CROSS_RANG_ROW), (WANT_END_ROW + CROSS_RANG_ROW));
         // 左尖点
-        int16_t find_left_min_col = (int16_t)limit_value((verge.left[(verge.left_first_point.row - 2)].column - 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
-        int16_t find_left_max_col = verge.right[(verge.right_first_point.row - 2)].column - 10;
+        int16_t find_left_min_col = (int16_t)limit_value((verge.left[(verge.left_inflection.row + 1)].column - 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+        int16_t find_left_max_col = find_max(verge.left[(verge.left_inflection.row + 1)].column + 20, verge.right[(verge.right_inflection.row + 1)].column - 10);
         // 右尖点
-        int16_t find_right_min_col = verge.left[(verge.left_first_point.row - 2)].column + 10;
-        int16_t find_right_max_col = (int16_t)limit_value((verge.right[(verge.right_first_point.row - 2)].column + 15), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+        int16_t find_right_min_col = find_min(verge.left[(verge.left_inflection.row + 1)].column + 10, verge.right[(verge.right_inflection.row + 1)].column - 20);
+        int16_t find_right_max_col = (int16_t)limit_value((verge.right[(verge.right_inflection.row + 1)].column + 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
         bool find_left_sharp = crossroad_search_left_point(find_left_max_row, find_min_row, find_left_min_col, find_left_max_col, &left_sharp_point_row, &left_sharp_point_column);
         bool find_right_sharp = crossroad_search_right_point(find_right_max_row, find_min_row, find_right_min_col, find_right_max_col, &right_sharp_point_row, &right_sharp_point_column);
         crossroad_draw_side(verge.left, verge.left_inflection.row, verge.left_inflection.column, verge.left_first_point.row, find_left_sharp, left_sharp_point_row, left_sharp_point_column, CROSS_LEFT_INFLECTION + 25, +8, 1);
@@ -610,59 +482,52 @@ void search_cross_road(void)
         crossroad_update_verge(&verge.left_last_point, verge.left);
         crossroad_update_verge(&verge.right_last_point, verge.right);
     }
-    // 左斜入十字
-    else if ((verge.left_first_point.flag == 1 && (verge.right_first_point.row < CROSS_START_ROW || verge.right_first_point.row == WANT_START_ROW)
-        && verge.left_inflection.row > CROSS_LEFT_INFLECTION && verge.left_inflection.column < (START_MIDDLE_COLUMN + 20)
-        && verge.left_inflection.column > (LEFT_BOUNDARY_COLUMN + 8)
-        && abs(verge.right_last_point.column - verge.right_inflection.column) < CROSS_DIFFER_INFLECTION
-        && verge.left[verge.left_last_point.row].column < (verge.left_inflection.column + 6))
-        || judge_crossroad.cross_left_flag)
-    {
-        if (crossroad_check_left_white(verge.left_inflection.row, verge.left_inflection.column))
-            judge_crossroad.cross_left_flag = true;
-        // 寻找左尖点
-        int16_t left_sharp_point_row = 0, left_sharp_point_column = 0;
-        int16_t find_max_row = (int16_t)limit_value((verge.left_inflection.row - CROSS_RANG_ROW), (WANT_START_ROW - CROSS_RANG_ROW), (WANT_END_ROW + CROSS_RANG_ROW));
-        int16_t find_max_col = verge.right[(verge.right_first_point.row - 2)].column;
-        int16_t find_min_col = LEFT_BOUNDARY_COLUMN;
-        bool find_left_sharp = crossroad_search_left_point(find_max_row, (WANT_END_ROW + CROSS_RANG_ROW), find_min_col, find_max_col, &left_sharp_point_row, &left_sharp_point_column);
-        // 左十字补线
-        crossroad_draw_side(verge.left, verge.left_inflection.row, verge.left_inflection.column, verge.left_first_point.row, find_left_sharp, left_sharp_point_row, left_sharp_point_column, CROSS_LEFT_INFLECTION + 25, +8, 1);
-        // 更新边界终点
-        crossroad_update_verge(&verge.left_last_point, verge.left);
-    }
-    // 右斜入十字
-    else if ((verge.right_first_point.flag == 1 && (verge.left_first_point.row < CROSS_START_ROW || verge.left_first_point.row == WANT_START_ROW)
-        && verge.right_inflection.row > CROSS_RIGHT_INFLECTION && verge.right_inflection.column > (START_MIDDLE_COLUMN - 20)
-        && verge.right_inflection.column < (RIGHT_BOUNDARY_COLUMN - 8)
-        && abs(verge.left_last_point.column - verge.left_inflection.column) < CROSS_DIFFER_INFLECTION
-        && verge.right[verge.right_last_point.row].column > (verge.right_inflection.column - 6))
-        || judge_crossroad.cross_right_flag)
-    {
-        if (crossroad_check_right_white(verge.right_inflection.row, verge.right_inflection.column))
-            judge_crossroad.cross_right_flag = true;
-        // 寻找右尖点：从右边界向左扫到左fp-2列
-        int16_t right_sharp_point_row = 0, right_sharp_point_column = 0;
-        int16_t find_max_row = (int16_t)limit_value((verge.right_inflection.row - CROSS_RANG_ROW), (WANT_START_ROW - CROSS_RANG_ROW), (WANT_END_ROW + CROSS_RANG_ROW));
-        int16_t find_min_col = verge.left[(verge.left_first_point.row - 2)].column;
-        int16_t find_max_col = RIGHT_BOUNDARY_COLUMN;
-        bool find_right_sharp = crossroad_search_right_point(find_max_row, (WANT_END_ROW + CROSS_RANG_ROW), find_min_col, find_max_col, &right_sharp_point_row, &right_sharp_point_column);
-        // 右十字补线
-        crossroad_draw_side(verge.right, verge.right_inflection.row, verge.right_inflection.column, verge.right_first_point.row, find_right_sharp, right_sharp_point_row, right_sharp_point_column, CROSS_RIGHT_INFLECTION + 25, -8, 2);
-        // 更新边界终点
-        crossroad_update_verge(&verge.right_last_point, verge.right);
-    }
+    // // 左斜入十字
+    // else if ((verge.left_first_point.flag == 1 && (verge.right_first_point.row < CROSS_START_ROW || verge.right_first_point.row == WANT_START_ROW)
+    //     && verge.left_inflection.row > CROSS_LEFT_INFLECTION && verge.left_inflection.column < (START_MIDDLE_COLUMN + 20)
+    //     && verge.left_inflection.column > (LEFT_BOUNDARY_COLUMN + 8)
+    //     && abs(verge.right_last_point.column - verge.right_inflection.column) < CROSS_DIFFER_INFLECTION
+    //     && verge.left[verge.left_last_point.row].column < (verge.left_inflection.column + 6))
+    //     || judge_crossroad.cross_left_flag)
+    // {
+    //     if (crossroad_check_left_white(verge.left_inflection.row, verge.left_inflection.column))
+    //         judge_crossroad.cross_left_flag = true;
+    //     // 寻找左尖点
+    //     int16_t left_sharp_point_row = 0, left_sharp_point_column = 0;
+    //     int16_t find_max_row = (int16_t)limit_value((verge.left_inflection.row - CROSS_RANG_ROW), (WANT_START_ROW - CROSS_RANG_ROW), (WANT_END_ROW + CROSS_RANG_ROW));
+    //     int16_t find_min_col = (int16_t)limit_value((verge.left[(verge.left_inflection.row + 1)].column - 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+    //     int16_t find_max_col = (int16_t)limit_value((verge.left[(verge.left_inflection.row + 1)].column + 25), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+    //     bool find_left_sharp = crossroad_search_left_point(find_max_row, (WANT_END_ROW + CROSS_RANG_ROW), find_min_col, find_max_col, &left_sharp_point_row, &left_sharp_point_column);
+    //     // 左十字补线
+    //     crossroad_draw_side(verge.left, verge.left_inflection.row, verge.left_inflection.column, verge.left_first_point.row, find_left_sharp, left_sharp_point_row, left_sharp_point_column, CROSS_LEFT_INFLECTION + 25, +8, 1);
+    //     // 更新边界终点
+    //     crossroad_update_verge(&verge.left_last_point, verge.left);
+    // }
+    // // 右斜入十字
+    // else if ((verge.right_first_point.flag == 1 && (verge.left_first_point.row < CROSS_START_ROW || verge.left_first_point.row == WANT_START_ROW)
+    //     && verge.right_inflection.row > CROSS_RIGHT_INFLECTION && verge.right_inflection.column > (START_MIDDLE_COLUMN - 20)
+    //     && verge.right_inflection.column < (RIGHT_BOUNDARY_COLUMN - 8)
+    //     && abs(verge.left_last_point.column - verge.left_inflection.column) < CROSS_DIFFER_INFLECTION
+    //     && verge.right[verge.right_last_point.row].column > (verge.right_inflection.column - 6))
+    //     || judge_crossroad.cross_right_flag)
+    // {
+    //     if (crossroad_check_right_white(verge.right_inflection.row, verge.right_inflection.column))
+    //         judge_crossroad.cross_right_flag = true;
+    //     // 寻找右尖点：从右边界向左扫到左fp-2列
+    //     int16_t right_sharp_point_row = 0, right_sharp_point_column = 0;
+    //     int16_t find_max_row = (int16_t)limit_value((verge.right_inflection.row - CROSS_RANG_ROW), (WANT_START_ROW - CROSS_RANG_ROW), (WANT_END_ROW + CROSS_RANG_ROW));
+    //     int16_t find_min_col = (int16_t)limit_value((verge.right[(verge.right_inflection.row + 1)].column - 25), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+    //     int16_t find_max_col = (int16_t)limit_value((verge.right[(verge.right_inflection.row + 1)].column + 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+    //     bool find_right_sharp = crossroad_search_right_point(find_max_row, (WANT_END_ROW + CROSS_RANG_ROW), find_min_col, find_max_col, &right_sharp_point_row, &right_sharp_point_column);
+    //     // 右十字补线
+    //     crossroad_draw_side(verge.right, verge.right_inflection.row, verge.right_inflection.column, verge.right_first_point.row, find_right_sharp, right_sharp_point_row, right_sharp_point_column, CROSS_RIGHT_INFLECTION + 25, -8, 2);
+    //     // 更新边界终点
+    //     crossroad_update_verge(&verge.right_last_point, verge.right);
+    // }
 }
 //=================================================== 十字 =================================================
 
 //=================================================== 斑马线 =================================================
-/**
- * @brief 搜索斑马线
- * @param void
- * @return void
- * @note 搜索斑马线，用于判断是否有斑马线
- * @author YuYu
- */
 void search_zebra_line(void)
 {
     if (judge_zebra_line.flag != 1)
@@ -696,15 +561,6 @@ void search_zebra_line(void)
 //=================================================== 斑马线 =================================================
 
 //=================================================== 避障 =================================================
-/**
- * @brief 检测区域内砖红色像素数量
- * @param min_row 最小行(UVC坐标)
- * @param max_row 最大行(UVC坐标)
- * @param min_col 最小列(UVC坐标)
- * @param max_col 最大列(UVC坐标)
- * @return 砖红色像素个数
- * @author YuYu
- */
 static int16_t roadblock_red_count(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
 {
     if (rgb_image_ptr == NULL)
@@ -733,31 +589,16 @@ static int16_t roadblock_red_count(int16_t min_row, int16_t max_row, int16_t min
     return red_count;
 }
 
-/**
- * @brief 左拐点上方黑像素扫描（包装）
- * @note 从 start_col 向右扫到 end_col，黑像素达到阈值立即返回
- */
 static inline uint8_t check_left_black(uint8_t row, uint8_t start_col, uint8_t end_col, uint8_t threshold)
 {
     return check_horizontal_pixel(row, start_col, end_col, +1, BLACK, threshold);
 }
 
-/**
- * @brief 右拐点上方黑像素扫描（包装）
- * @note 从 start_col 向左扫到 end_col，黑像素达到阈值立即返回
- */
 static inline uint8_t check_right_black(uint8_t row, uint8_t start_col, uint8_t end_col, uint8_t threshold)
 {
     return check_horizontal_pixel(row, start_col, end_col, -1, BLACK, threshold);
 }
 
-/**
- * @brief 搜索避障
- * @param void
- * @return void
- * @note 搜索避障，用于判断是否有避障
- * @author YuYu
- */
 void search_roadblock(void)
 {
     if (element_cooldown.roadblock_cooldown > 0)
@@ -900,13 +741,6 @@ void search_roadblock(void)
 //=================================================== 避障 =================================================
 
 //=================================================== 坡道 =================================================
-/**
- * @brief 搜索坡道
- * @param void
- * @return void
- * @note 搜索坡道，用于判断是否有坡道
- * @author YuYu
- */
 void search_ramp(void)
 {
     if (element_cooldown.ramp_cooldown > 0)
@@ -973,13 +807,6 @@ void search_ramp(void)
 //=================================================== 坡道 =================================================
 
 //=================================================== 环岛 =================================================
-/**
- * @brief 搜索环岛尖点
- * @param detect 尖点模式检测函数指针
- * @param col_step 列扫描步进方向（-1:左递减, +1:右递增）
- * @note 逐行逐列扫描，匹配即返回
- * @author YuYu
- */
 typedef bool (*island_sharp_fn)(int16_t, int16_t);
 static inline bool island_search_sharp_point(island_sharp_fn detect, int16_t max_row, int16_t min_row, int16_t max_column, int16_t min_column, int8_t col_step, uint8_t *out_row, uint8_t *out_column)
 {
@@ -996,40 +823,16 @@ static inline bool island_search_sharp_point(island_sharp_fn detect, int16_t max
     return false;
 }
 
-/**
- * @brief 搜索环岛左侧尖点
- * @param max_row/min_row/max_column/min_column 搜索范围
- * @param out_row/out_column 输出尖点坐标
- * @return true 找到, false 未找到
- * @note 从左向右递减搜索左尖点模式
- * @author YuYu
- */
 static inline bool island_search_left_point(int16_t max_row, int16_t min_row, int16_t max_column, int16_t min_column, uint8_t *out_row, uint8_t *out_column)
 {
     return island_search_sharp_point(find_left_sharp_point_row, max_row, min_row, max_column, min_column, -1, out_row, out_column);
 }
 
-/**
- * @brief 搜索环岛右侧尖点
- * @param max_row/min_row/max_column/min_column 搜索范围
- * @param out_row/out_column 输出尖点坐标
- * @return true 找到, false 未找到
- * @note 从右向左递增搜索右尖点模式
- * @author YuYu
- */
 static inline bool island_search_right_point(int16_t max_row, int16_t min_row, int16_t max_column, int16_t min_column, uint8_t *out_row, uint8_t *out_column)
 {
-    return island_search_sharp_point(find_right_sharp_point, max_row, min_row, min_column, max_column, +1, out_row, out_column);
+    return island_search_sharp_point(find_right_sharp_point, max_row, min_row, max_column, min_column, +1, out_row, out_column);
 }
 
-/**
- * @brief 更新环岛边界终点
- * @param last 终点指针
- * @param edge 边界数组
- * @param row 行号
- * @note 将 last_point 更新为指定行的边界值
- * @author YuYu
- */
 static inline void island_update_verge(boundary_element *last, boundary_element *edge, uint8_t row)
 {
     last->row = row;
@@ -1037,26 +840,12 @@ static inline void island_update_verge(boundary_element *last, boundary_element 
     last->flag = 1;
 }
 
-/**
- * @brief 清除单侧边界
- * @param edge 边界数组
- * @param boundary_col 边界默认列
- * @note 将 WANT_START_ROW ~ WANT_END_ROW 的边界全部归零
- * @author YuYu
- */
 static inline void island_clear_edge(boundary_element *edge, uint8_t boundary_col)
 {
     for (uint8_t row = WANT_START_ROW; row >= WANT_END_ROW; row--)
         edge[row] = (boundary_element){row, boundary_col, 1};
 }
 
-/**
- * @brief 搜索左环岛
- * @param void
- * @return void
- * @note 搜索左环岛，用于判断是否有左环岛
- * @author YuYu
- */
 void search_left_island(void)
 {
     if (element_cooldown.island_cooldown > 0)
@@ -1101,9 +890,10 @@ void search_left_island(void)
             b = (LEFT_BOUNDARY_COLUMN + 8) - k * ISLAND_WANT_START_ROW;
             verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, k, b, 1);
             // 退出环岛一阶段
-            if (verge.left_first_point.row >= (ISLAND_WANT_START_ROW - 5)
-                && verge.left_inflection.row > (ISLAND_INFLECTION_ROW + 5) && verge.left_inflection.row <= (ISLAND_INFLECTION_ROW + 20)
-                && abs(verge.left_inflection.row - verge.left_first_point.row) <= 18)
+            if (verge.left_first_point.row > (ISLAND_WANT_START_ROW - 5)
+                && verge.left_inflection.row > (ISLAND_INFLECTION_ROW + 5) && verge.left_inflection.row <= (ISLAND_INFLECTION_ROW + 25)
+                && verge.left_inflection.column < (LEFT_BOUNDARY_COLUMN + 25)
+                && abs(verge.left_inflection.row - verge.left_first_point.row) <= 28)
             {
 
                 judge_island.left_island_type = 2;
@@ -1115,7 +905,7 @@ void search_left_island(void)
             k = (verge.left_inflection.column - verge.left[(verge.left_first_point.row - 2)].column) * 1.0f/(verge.left_inflection.row - (verge.left_first_point.row - 2));
             b = verge.left_inflection.column - k * verge.left_inflection.row;
             verge.linear_function_draw_line((verge.left_inflection.row + 2), ISLAND_WANT_END_ROW, k, b, 1);
-            if (verge.left_inflection.row > (ISLAND_INFLECTION_ROW + 20) && verge.left[(verge.left_first_point.row - 2)].column < (LEFT_BOUNDARY_COLUMN + 18))
+            if (verge.left_inflection.row > (ISLAND_INFLECTION_ROW + 25) && verge.left[(verge.left_first_point.row - 2)].column < (LEFT_BOUNDARY_COLUMN + 18))
                 judge_island.left_type1_flag = true;
         }
         // 更新边界终点
@@ -1128,15 +918,15 @@ void search_left_island(void)
         static uint8_t lefth2_shangjiandian_column = 0;
         static bool lefth2_shangjiandian_flag = false;
         // 寻找尖点
-        if (lefth2_shangjiandian_flag)
+        if (!lefth2_shangjiandian_flag) // 首次或丢失尖点，用右边界附近作为搜索范围
         {
-            int16_t max_row = limit_value((verge.right_last_point.row + (3 * judge_island.range_row)), WANT_START_ROW, verge.right_last_point.row);
-            int16_t min_row = verge.right_last_point.row;
-            int16_t min_column = limit_value((verge.right[verge.right_last_point.row].column - 4 * judge_island.range_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
-            int16_t max_column = limit_value((verge.right[verge.right_last_point.row].column - 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+            int16_t max_row = limit_value(((verge.right_last_point.row + 1) + (3 * judge_island.range_row)), WANT_START_ROW, verge.right_last_point.row + 1);
+            int16_t min_row = (verge.right_last_point.row + 1);
+            int16_t min_column = limit_value((verge.right[verge.right_last_point.row + 1].column - 4 * judge_island.range_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+            int16_t max_column = limit_value((verge.right[verge.right_last_point.row + 1].column - 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
             lefth2_shangjiandian_flag = island_search_left_point(max_row, min_row, max_column, min_column, &lefth2_shangjiandian_row, &lefth2_shangjiandian_column);
         }
-        else
+        else // 跟踪模式：在上一帧尖点位置附近搜索
         {
             int16_t max_row = limit_value((lefth2_shangjiandian_row + judge_island.range_row), WANT_START_ROW, lefth2_shangjiandian_row);
             int16_t min_row = limit_value((lefth2_shangjiandian_row - judge_island.range_row), lefth2_shangjiandian_row, WANT_END_ROW);
@@ -1146,12 +936,12 @@ void search_left_island(void)
         }
         if (lefth2_shangjiandian_flag)
         {
-            k = ((RIGHT_BOUNDARY_COLUMN - 8) - (lefth2_shangjiandian_column + 5)) * 1.0f/(WANT_START_ROW - lefth2_shangjiandian_row);
-            b = (RIGHT_BOUNDARY_COLUMN - 8) - k * WANT_START_ROW;
+            k = (RIGHT_BOUNDARY_COLUMN - lefth2_shangjiandian_column) * 1.0f/(WANT_START_ROW - lefth2_shangjiandian_row);
+            b = RIGHT_BOUNDARY_COLUMN - k * WANT_START_ROW;
             if (fabs(k) < 1.36)
             {
                 judge_island.left_type2_k = 1.36;
-                judge_island.left_type2_b = RIGHT_BOUNDARY_COLUMN - judge_island.left_type2_k * WANT_START_ROW;
+                judge_island.left_type2_b = (RIGHT_BOUNDARY_COLUMN - 8) - judge_island.left_type2_k * WANT_START_ROW;
             }
             else 
             {
@@ -1165,9 +955,7 @@ void search_left_island(void)
         // 更新边界终点
         island_update_verge(&verge.right_last_point, verge.right, ISLAND_WANT_END_ROW);
         if (verge.left_inflection.row < (WANT_END_ROW + 20)) // 防止过早入环
-            island_clear_edge(verge.left, LEFT_BOUNDARY_COLUMN); // 清除左边界, 切换为单边扫线入环
-        // printf("row = %d, col = %d\n", lefth2_shangjiandian_row, lefth2_shangjiandian_column);
-        // printf("gyro_element.island = %f", gyro_element.island);
+            island_clear_edge(verge.left, LEFT_BOUNDARY_COLUMN);
         if ((lefth2_shangjiandian_row > (WANT_START_ROW - 15) && lefth2_shangjiandian_column > (START_MIDDLE_COLUMN + 25) // (75, 105)
             && verge.right_first_point.row > (WANT_START_ROW - 20) && fabsf(gyro_element.island) > 15.0f)
             || (verge.right_first_point.row > (WANT_START_ROW - 10) && fabsf(gyro_element.island) > 20.0f))
@@ -1183,8 +971,8 @@ void search_left_island(void)
     // 环岛中
     if (judge_island.left_island_type == 3)
     {
-        island_clear_edge(verge.left, (LEFT_BOUNDARY_COLUMN + 8)); // 清除左边界, 切换为单边扫线
-        if ((verge.right_inflection.row > (WANT_END_ROW + 20) && verge.right_inflection.column > (START_MIDDLE_COLUMN - 20)
+        island_clear_edge(verge.left, LEFT_BOUNDARY_COLUMN);
+        if ((verge.right_inflection.row > (WANT_END_ROW + 15) && verge.right_inflection.column > (START_MIDDLE_COLUMN - 15)
             && image_buffer[verge.right_inflection.row - 2][verge.right_inflection.column] == WHITE
             && image_buffer[verge.right_inflection.row - 3][verge.right_inflection.column] == WHITE
             && fabsf(gyro_element.island) > 120.0f))
@@ -1248,7 +1036,7 @@ void search_left_island(void)
         }
         // 更新边界终点
         island_update_verge(&verge.right_last_point, verge.right, ISLAND_WANT_END_ROW);
-        island_clear_edge(verge.left, LEFT_BOUNDARY_COLUMN); // 清除左边界, 切换为单边扫线
+        island_clear_edge(verge.left, LEFT_BOUNDARY_COLUMN);
         if ((judge_island.out_island_flag && verge.right_inflection.row < (WANT_END_ROW + 20) 
             && verge.right_inflection.column > (LEFT_BOUNDARY_COLUMN + 8) && verge.right_inflection.column < (START_MIDDLE_COLUMN - 30)
             && abs(verge.left_inflection.column - verge.right_inflection.column) > 8))
@@ -1306,13 +1094,6 @@ void search_left_island(void)
     }
 }
 
-/**
- * @brief 搜索右环岛
- * @param void
- * @return void
- * @note 搜索右环岛，用于判断是否有右环岛
- * @author YuYu
- */
 void search_right_island(void)
 {
     if (element_cooldown.island_cooldown > 0)
@@ -1358,9 +1139,10 @@ void search_right_island(void)
             b = (RIGHT_BOUNDARY_COLUMN - 8) - k * ISLAND_WANT_START_ROW;
             verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, k, b, 2);
             // 退出环岛一阶段
-            if (verge.right_first_point.row >= (ISLAND_WANT_START_ROW - 5)
-                && verge.right_inflection.row > (ISLAND_INFLECTION_ROW + 5) && verge.right_inflection.row <= (ISLAND_INFLECTION_ROW + 20)
-                && abs(verge.right_inflection.row - verge.right_first_point.row) <= 18)
+            if (verge.right_first_point.row > (ISLAND_WANT_START_ROW - 5)
+                && verge.right_inflection.row > (ISLAND_INFLECTION_ROW + 5) && verge.right_inflection.row <= (ISLAND_INFLECTION_ROW + 25)
+                && verge.right_inflection.column > (RIGHT_BOUNDARY_COLUMN - 25)
+                && abs(verge.right_inflection.row - verge.right_first_point.row) <= 28)
             {
                 judge_island.right_island_type = 2;
                 judge_island.right_type1_flag = false;
@@ -1371,7 +1153,7 @@ void search_right_island(void)
             k = (verge.right_inflection.column - verge.right[(verge.right_first_point.row - 2)].column) * 1.0f/(verge.right_inflection.row - (verge.right_first_point.row - 2));
             b = verge.right_inflection.column - k * verge.right_inflection.row;
             verge.linear_function_draw_line((verge.right_inflection.row + 2), ISLAND_WANT_END_ROW, k, b, 2);
-            if (verge.right_inflection.row > (ISLAND_INFLECTION_ROW + 20) && verge.right[verge.right_first_point.row - 2].column > (RIGHT_BOUNDARY_COLUMN - 18))
+            if (verge.right_inflection.row > (ISLAND_INFLECTION_ROW + 25) && verge.right[verge.right_first_point.row - 2].column > (RIGHT_BOUNDARY_COLUMN - 18))
                 judge_island.right_type1_flag = true;
         }
         // 更新边界终点
@@ -1384,15 +1166,15 @@ void search_right_island(void)
         static uint8_t righth2_shangjiandian_column = 0;
         static bool righth2_shangjiandian_flag = false;
         // 寻找尖点
-        if (righth2_shangjiandian_flag )
+        if (!righth2_shangjiandian_flag) // 首次或丢失尖点，用左边界附近作为搜索范围
         {
-            int16_t max_row = limit_value((verge.left_last_point.row + (3 * judge_island.range_row)), WANT_START_ROW, verge.left_last_point.row);
-            int16_t min_row = verge.left_last_point.row;
-            int16_t max_column = limit_value((verge.left[verge.left_last_point.row].column + 4 * judge_island.range_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
-            int16_t min_column = limit_value((verge.left[verge.left_last_point.row].column + 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+            int16_t max_row = limit_value(((verge.left_last_point.row + 1) + (3 * judge_island.range_row)), WANT_START_ROW, verge.left_last_point.row + 1);
+            int16_t min_row = verge.left_last_point.row + 1;
+            int16_t max_column = limit_value((verge.left[verge.left_last_point.row + 1].column + 4 * judge_island.range_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+            int16_t min_column = limit_value((verge.left[verge.left_last_point.row + 1].column + 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
             righth2_shangjiandian_flag = island_search_right_point(max_row, min_row, max_column, min_column, &righth2_shangjiandian_row, &righth2_shangjiandian_column);
         }
-        else
+        else // 跟踪模式：在上一帧尖点位置附近搜索
         {
             int16_t max_row = limit_value((righth2_shangjiandian_row + judge_island.range_row), WANT_START_ROW, righth2_shangjiandian_row);
             int16_t min_row = limit_value((righth2_shangjiandian_row - judge_island.range_row), righth2_shangjiandian_row, WANT_END_ROW);
@@ -1402,8 +1184,8 @@ void search_right_island(void)
         }
         if (righth2_shangjiandian_flag)
         {
-            k = ((LEFT_BOUNDARY_COLUMN + 8) - (righth2_shangjiandian_column - 5)) * 1.0f/(WANT_START_ROW - (righth2_shangjiandian_row));
-            b = (LEFT_BOUNDARY_COLUMN + 8) - k * WANT_START_ROW;
+            k = (LEFT_BOUNDARY_COLUMN - righth2_shangjiandian_column) * 1.0f/(WANT_START_ROW - (righth2_shangjiandian_row));
+            b = LEFT_BOUNDARY_COLUMN - k * WANT_START_ROW;
             if (fabs(k) < 1.36)
             {
                 judge_island.right_type2_k = -1.36;
@@ -1421,9 +1203,7 @@ void search_right_island(void)
         // 更新边界终点
         island_update_verge(&verge.left_last_point, verge.left, ISLAND_WANT_END_ROW);
         if (verge.left_inflection.row < (WANT_END_ROW + 20))
-            island_clear_edge(verge.right, RIGHT_BOUNDARY_COLUMN); // 清除右边界, 切换为单边扫线入环
-        // printf("row = %d, col = %d\n", righth2_shangjiandian_row, righth2_shangjiandian_column);
-        // printf("gyro_element.island = %f", gyro_element.island);
+            island_clear_edge(verge.right, RIGHT_BOUNDARY_COLUMN);
         // 退出环岛二阶段
         if ((righth2_shangjiandian_row > (WANT_START_ROW - 15) && righth2_shangjiandian_column < (START_MIDDLE_COLUMN - 25) // (75, 55)
             && verge.left_first_point.row > (WANT_START_ROW - 20) && fabsf(gyro_element.island) > 15.0f)
@@ -1440,8 +1220,8 @@ void search_right_island(void)
     // 环岛中
     if (judge_island.right_island_type == 3)
     {
-        island_clear_edge(verge.right, (RIGHT_BOUNDARY_COLUMN - 8)); // 清除右边界, 切换为单边扫线
-        if ((verge.left_inflection.row > (WANT_END_ROW + 20) && verge.left_inflection.column < (START_MIDDLE_COLUMN + 20)
+        island_clear_edge(verge.right, RIGHT_BOUNDARY_COLUMN);
+        if ((verge.left_inflection.row > (WANT_END_ROW + 15) && verge.left_inflection.column < (START_MIDDLE_COLUMN + 15)
             && image_buffer[verge.left_inflection.row - 2][verge.left_inflection.column] == WHITE
             && image_buffer[verge.left_inflection.row - 3][verge.left_inflection.column] == WHITE
             && fabsf(gyro_element.island) > 120.0f))
@@ -1454,7 +1234,7 @@ void search_right_island(void)
         static int16_t min_row = 0;
         if (!judge_island.out_island_flag)
         {
-            k = (verge.left_inflection.column - LEFT_BOUNDARY_COLUMN) * 1.0f/(verge.left_inflection.row - WANT_START_ROW);
+            k = ((verge.left_inflection.column + 6) - LEFT_BOUNDARY_COLUMN) * 1.0f/(verge.left_inflection.row - WANT_START_ROW);
             b = verge.left_inflection.column - k * verge.left_inflection.row;
             judge_island.right_type4_k = k;
             judge_island.right_type4_b = b;
@@ -1505,7 +1285,7 @@ void search_right_island(void)
         }
         // 更新边界终点
         island_update_verge(&verge.left_last_point, verge.left, ISLAND_WANT_END_ROW);
-        island_clear_edge(verge.right, (RIGHT_BOUNDARY_COLUMN - 8)); // 清除右边界, 切换为单边扫线
+        island_clear_edge(verge.right, RIGHT_BOUNDARY_COLUMN); // 清除右边界, 切换为单边扫线
         if (judge_island.out_island_flag && verge.left_inflection.row < (WANT_END_ROW + 20)
             && verge.left_inflection.column < (RIGHT_BOUNDARY_COLUMN - 8) && verge.left_inflection.column > (START_MIDDLE_COLUMN + 30)
             && abs(verge.left_inflection.column - verge.right_inflection.column) > 8)
@@ -1525,7 +1305,7 @@ void search_right_island(void)
         static uint8_t righth5_shangjiandian_column = 0;
         static bool righth5_shangjiandian_flag = false;
         // 寻找尖点
-        if (righth5_shangjiandian_flag )
+        if (righth5_shangjiandian_flag)
         {
             int16_t max_row = limit_value((verge.left_last_point.row + (3 * judge_island.range_row)), WANT_START_ROW, verge.left_last_point.row);
             int16_t min_row = verge.left_last_point.row;
@@ -1565,16 +1345,6 @@ void search_right_island(void)
 //=================================================== 环岛 =================================================
 
 //=================================================== 直道 =================================================
-/**
- * @brief 直道检测
- * @param sample_rows 采样行数组
- * @param n_samples 采样行数量
- * @param boundary_row 边界检查行（LONG_STRAIGHT_ROW / SHORT_STRAIGHT_ROW）
- * @param check_first_point 是否检查起点有效
- * @return true 判定为直道, false 不满足条件
- * @note 依次检查边界有效性、多点宽度收缩率、中线偏移、起点、终点
- * @author YuYu
- */
 static bool check_straight_verge(uint8_t sample_rows[], int16_t n_samples, uint8_t boundary_row, bool check_first_point)
 {
     // 边界有效性检查
@@ -1611,13 +1381,6 @@ static bool check_straight_verge(uint8_t sample_rows[], int16_t n_samples, uint8
     return (verge.left_last_point.row <= boundary_row && verge.right_last_point.row <= boundary_row);
 }
 
-/**
- * @brief 搜索直道
- * @param void
- * @return void
- * @note 通过多点宽度收缩率和中线偏移判断长直道和短直道
- * @author YuYu
- */
 void search_straight_way(void)
 {
     // 清除长直道
@@ -1643,13 +1406,6 @@ void search_straight_way(void)
 //=================================================== 直道 =================================================
 
 //=================================================== 调试 =================================================
-/**
- * @brief 判断元素
- * @param void
- * @return void
- * @note 判断元素，包括斑马线、坡道、避障、环岛、十字路口
- * @author YuYu
- */
 void judge_element(void)
 {
     /************************************************************
@@ -1681,10 +1437,10 @@ void judge_element(void)
         // 避障（需斑马线未确认、十字/坡道/环岛未触发且非绕行）
         if (no_zebra && no_cross && no_ramp && no_island && !detour_state)
             search_roadblock();
-        // 左环岛（需斑马线未确认、十字/坡道/避障/右环岛未触发）
+        // // 左环岛（需斑马线未确认、十字/坡道/避障/右环岛未触发）
         if (no_zebra && no_cross && no_ramp && no_roadblock && judge_island.right_island_type == 0)
             search_left_island();
-        // 右环岛（需斑马线未确认、十字/坡道/避障/左环岛未触发）
+        // // 右环岛（需斑马线未确认、十字/坡道/避障/左环岛未触发）
         if (no_zebra && no_cross && no_ramp && no_roadblock && judge_island.left_island_type == 0)
             search_right_island();
         // 直道（需斑马线未确认、坡道/避障/环岛未触发）
@@ -1694,13 +1450,6 @@ void judge_element(void)
     element_reminder();
 }
 
-/**
- * @brief 元素提醒
- * @param void
- * @return void
- * @note 元素提醒，用于提醒元素
- * @author YuYu
- */
 void element_reminder(void)
 {
     // 元素当前状态

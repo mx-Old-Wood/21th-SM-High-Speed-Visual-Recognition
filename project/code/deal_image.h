@@ -31,7 +31,7 @@ void search_line_error(void); // 搜索线错误
 #define CROSS_START_ROW             (70)        // 起点最小行
 #define CROSS_LEFT_INFLECTION       (52)        // 左拐点最小行
 #define CROSS_RIGHT_INFLECTION      (52)        // 右拐点最小行
-#define CROSS_INFLECTION_ROW        (28)        // 拐点行差异
+#define CROSS_INFLECTION_ROW        (32)        // 拐点行差异
 #define CROSS_INFLECTION_COLUMN     (24)        // 拐点列差异
 #define CROSS_DIFFER_INFLECTION     (20)        // 结束列和拐点列差异
 #define SEARCH_HEIGHT               (16)        // 寻找尖点高度

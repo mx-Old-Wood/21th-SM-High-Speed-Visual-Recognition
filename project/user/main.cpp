@@ -75,7 +75,7 @@ void thread_speed_control()
         if (system_self_lock && green_detect && BLDC_control.start_lock)
         {
             #if 0 == USE_REMOTE_CONTROL
-            // 斑马线/冲出赛道 → 停车 + 切回菜单
+            // 斑马线/十字/冲出赛道 → 停车 + 切回菜单
             if (judge_zebra_line.flag == 2 || stop.stop_flag == 2)
             {
                 drv8701e_pwm_1.set_duty(0);
@@ -86,6 +86,16 @@ void thread_speed_control()
                 beep.set_level(0); // 关闭蜂鸣器
                 integral_limit_flag = 0;
                 judge_zebra_line.flag = 0;
+                judge_crossroad.cross_flag = false;
+                judge_crossroad.cross_left_flag = false;
+                judge_crossroad.cross_right_flag = false;
+                judge_island.left_island_type = 0;
+                judge_island.right_island_type = 0;
+                judge_roadblock.left_roadblock_flag = false;
+                judge_roadblock.right_roadblock_flag = false;
+                judge_ramp.flag = false;
+                judge_straight.long_straight_flag = false;
+                judge_straight.short_straight_flag = false;
                 stop.stop_flag = 0;
                 system_self_lock = false; // 切回菜单
                 #if 1 == USE_BLDC
@@ -232,7 +242,7 @@ void thread_image_control()
                     // OTSU 二值化合并
                     cv::Mat gray_wrapper(ROW, COL, CV_8UC1, gray_image_ptr);
                     float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
-                    cv::threshold(gray_wrapper, img_buf, (OTSU_threshold - adaption_threshold), 255, cv::THRESH_BINARY);
+                    cv::threshold(gray_wrapper, img_buf, OTSU_threshold, 255, cv::THRESH_BINARY);
                     // 图像处理逻辑
                     if (!stop.misjudge_flag)
                         motor_control_stop();
@@ -326,31 +336,31 @@ void thread_model()
     {
         if (system_self_lock && green_detect && BLDC_control.start_lock)
         {
-            // 红色色块检测：未检测到时每2帧检测一次，检测到后或转向阶段每帧都检测
-            if (stop.detect_RGB_red == true || model_control.turn_flag == true)
-            {
-                detect_red_block();
-                // 检测到合格色块 → 进行模型推理
-                if (stop.detect_RGB_red == true && model_type == 0 && model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA)
-                {
-                    if (Active_classifier.captureFrame())
-                    {
-                        Active_classifier.runInference();
-                        detect_model();
-                    }
-                }
-                // 转向阶段色块消失 → 进入回赛道阶段
-                if (model_control.turn_flag == true && stop.detect_RGB_red == false)
-                {
-                    model_control.turn_flag = false;
-                    model_control.return_flag = true;
-                }
-            }
-            else if (++red_detect_count >= 2)
-            {
-                red_detect_count = 0;
-                detect_red_block();
-            }
+            // // 红色色块检测：未检测到时每2帧检测一次，检测到后或转向阶段每帧都检测
+            // if (stop.detect_RGB_red == true || model_control.turn_flag == true)
+            // {
+                // detect_red_block();
+                // // 检测到合格色块 → 进行模型推理
+                // if (stop.detect_RGB_red == true && model_type == 0 && model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA)
+                // {
+                //     if (Active_classifier.captureFrame())
+                //     {
+                //         Active_classifier.runInference();
+                //         detect_model();
+                //     }
+                // }
+                // // 转向阶段色块消失 → 进入回赛道阶段
+                // if (model_control.turn_flag == true && stop.detect_RGB_red == false)
+                // {
+                //     model_control.turn_flag = false;
+                //     model_control.return_flag = true;
+                // }
+            // }
+            // else if (++red_detect_count >= 2)
+            // {
+            //     red_detect_count = 0;
+            //     detect_red_block();
+            // }
         }
         else
         {

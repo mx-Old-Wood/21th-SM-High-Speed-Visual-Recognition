@@ -282,14 +282,14 @@ void UI_menu_display(void)
                     cv::Mat gray_wrapper(ROW, COL, CV_8UC1, gray_image_ptr);
                     cv::Mat binary_wrapper(ROW, COL, CV_8UC1, binary_img);
                     float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
-                    cv::threshold(gray_wrapper, binary_wrapper, (OTSU_threshold - adaption_threshold), 255, cv::THRESH_BINARY);
+                    cv::threshold(gray_wrapper, binary_wrapper, OTSU_threshold, 255, cv::THRESH_BINARY);
                     ips200.displayimage_gray(binary_img, COL, ROW);
                 }
                 else if (strcmp(menu_action_name, "Customized Image") == 0 && gray_image_ptr != nullptr)
                 {
                     cv::Mat gray_wrapper(ROW, COL, CV_8UC1, gray_image_ptr);
                     float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
-                    cv::threshold(gray_wrapper, img_buf, (OTSU_threshold - adaption_threshold), 255, cv::THRESH_BINARY);
+                    cv::threshold(gray_wrapper, img_buf, OTSU_threshold, 255, cv::THRESH_BINARY);
                     search_image_edge();
                     center.obtain_middle_line(verge);
                     display_image();
@@ -309,7 +309,7 @@ void UI_menu_display(void)
                     // 模型检测逻辑：在菜单显示模型检测界面时，如果检测到红块且模型面积在合理范围内，则进行模型检测并显示结果
                     cv::Mat gray_wrapper(ROW, COL, CV_8UC1, gray_image_ptr);
                     float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
-                    cv::threshold(gray_wrapper, img_buf, (OTSU_threshold - adaption_threshold), 255, cv::THRESH_BINARY);
+                    cv::threshold(gray_wrapper, img_buf, OTSU_threshold, 255, cv::THRESH_BINARY);
                     search_image_edge(); // 边缘检测
                     center.obtain_middle_line(verge); // 获取赛道中线
                     model_control.return_flag = false;

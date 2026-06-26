@@ -23,7 +23,7 @@ float gyro_Kd = 1.6f;
 float angle_Kp = 5.2f;
 float angle_Ki = 0.0f;
 float angle_Kd = 0.0f;
-float angle_island_Kp = 7.6f;
+float angle_island_Kp = 7.2f;
 float angle_island_Ki = 0.0;
 float angle_island_Kd = 0.0;
 // 偏差环 set_speed = 80时differ_Kp1 = 0.0，differ_Kp2 = 1.0，differ_Kd = 0.0
