@@ -342,14 +342,14 @@ void UI_menu_display(void)
                     cv::Mat gray_wrapper(ROW, COL, CV_8UC1, gray_image_ptr);
                     cv::Mat binary_wrapper(ROW, COL, CV_8UC1, binary_img);
                     float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
-                    cv::threshold(gray_wrapper, binary_wrapper, (OTSU_threshold - adaption_threshold), 255, cv::THRESH_BINARY);
+                    cv::threshold(gray_wrapper, binary_wrapper, OTSU_threshold, 255, cv::THRESH_BINARY);
                     ips200.displayimage_gray(binary_img, COL, ROW);
                 }
                 else if (strcmp(menu_action_name, "Customized Image") == 0 && gray_image_ptr != nullptr)
                 {
                     cv::Mat gray_wrapper(ROW, COL, CV_8UC1, gray_image_ptr);
                     float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
-                    cv::threshold(gray_wrapper, img_buf, (OTSU_threshold - adaption_threshold), 255, cv::THRESH_BINARY);
+                    cv::threshold(gray_wrapper, img_buf, OTSU_threshold, 255, cv::THRESH_BINARY);
                     search_image_edge();
                     center.obtain_middle_line(verge);
                     display_image();

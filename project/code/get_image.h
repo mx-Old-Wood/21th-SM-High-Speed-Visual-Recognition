@@ -12,7 +12,7 @@
 #define BLACK                       (0)                 // 黑色
 
 extern uint8_t image_buffer[ROW][COL];      // 图像缓冲区
-extern float adaption_threshold;            // OTSU算法自适应阈值调整量，正值降低阈值，负值提高阈值
+
 
 void display_image(void); // 显示图像
 //=================================================== 原始图像 =================================================
@@ -28,7 +28,7 @@ void display_image(void); // 显示图像
 #define MAX_DELTA_COLUMN            (3)                 // 连续边界最大变化列
 #define LEFT_BOUNDARY_COLUMN        (32)                // 左边界列
 #define RIGHT_BOUNDARY_COLUMN       (128)               // 右边界列
-#define WANT_START_ROW              (90)                // 起始行
+#define WANT_START_ROW              (100)               // 起始行
 #define WANT_END_ROW                (40)                // 结束行
 #define CHANGE_COLUMN               (3)                 // 变化列
 #define CBH_THRESHOLD               (6)                 // CBH阈值

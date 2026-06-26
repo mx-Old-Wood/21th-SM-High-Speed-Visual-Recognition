@@ -3,7 +3,7 @@
 
 // 原始图像
 uint8_t image_buffer[ROW][COL]; // 图像缓冲区
-float adaption_threshold = 10.0f; // OTSU算法自适应阈值调整量，正值降低阈值，负值提高阈值
+
 // 处理基本图像
 boundary verge;
 white_column longest_white_column;
@@ -163,12 +163,14 @@ static inline bool search_verge_point(uint8_t row, uint8_t column, uint8_t type)
 {
     if (image_buffer[row][column] != WHITE)
         return false;
-    if (type == 1) // 左边界
-        return (column - 1 >= LEFT_BOUNDARY_COLUMN ? image_buffer[row][column - 1] == BLACK : true)
-            && (column - 2 >= LEFT_BOUNDARY_COLUMN ? image_buffer[row][column - 2] == BLACK : true);
-    else if(type == 2) // 右边界
-        return (column + 1 <= RIGHT_BOUNDARY_COLUMN ? image_buffer[row][column + 1] == BLACK : true)
-            && (column + 2 <= RIGHT_BOUNDARY_COLUMN ? image_buffer[row][column + 2] == BLACK : true);
+    if (type == 1) // 左边界：外侧(左)黑，内侧(右)白
+        return (column <= LEFT_BOUNDARY_COLUMN ? true : image_buffer[row][column - 1] == BLACK)
+            && (column - 1 <= LEFT_BOUNDARY_COLUMN ? true : image_buffer[row][column - 2] == BLACK)
+            && (column + 1 >= RIGHT_BOUNDARY_COLUMN ? true : image_buffer[row][column + 1] == WHITE);
+    else if(type == 2) // 右边界：外侧(右)黑，内侧(左)白
+        return (column >= RIGHT_BOUNDARY_COLUMN ? true : image_buffer[row][column + 1] == BLACK)
+            && (column + 1 >= RIGHT_BOUNDARY_COLUMN ? true : image_buffer[row][column + 2] == BLACK)
+            && (column <= LEFT_BOUNDARY_COLUMN ? true : image_buffer[row][column - 1] == WHITE);
     return false;
 }
 
@@ -317,8 +319,8 @@ static void search_inflection_point(boundary &b, uint8_t type, uint8_t start_row
     // 限制搜索范围：拐点必须位于 (WANT_START_ROW - 6) 到 (WANT_END_ROW + 8) 之间
     if (start_row > (WANT_START_ROW - 6))
         start_row = WANT_START_ROW - 6;
-    if (end_row < (WANT_END_ROW + 8))
-        end_row = WANT_END_ROW + 8;
+    if (end_row < (WANT_END_ROW + 6))
+        end_row = WANT_END_ROW + 6;
     // 从 start_row 开始查找边界拐点
     for (row = start_row; row >= end_row; row--)
     {
