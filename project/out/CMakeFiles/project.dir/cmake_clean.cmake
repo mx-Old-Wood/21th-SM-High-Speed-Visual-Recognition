@@ -51,6 +51,8 @@ file(REMOVE_RECURSE
   "CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/deal_model.cpp.o.d"
   "CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.o"
   "CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.o.d"
+  "CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.o"
+  "CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.o.d"
   "CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.o"
   "CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.o.d"
   "CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/menu.cpp.o"

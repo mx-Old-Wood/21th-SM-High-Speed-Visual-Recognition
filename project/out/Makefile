@@ -753,6 +753,30 @@ home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.s
 .PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/direction.cpp.s
 
+home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.o: home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.o
+
+# target to build an object file
+home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.o
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.o
+
+home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.i: home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.i
+
+# target to preprocess a source file
+home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.i
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.i
+
+home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.s: home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.s
+
+# target to generate assembly for a file
+home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/project.dir/build.make CMakeFiles/project.dir/home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.s
+.PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.cpp.s
+
 home/mx/桌面/YUYU_LS2K0300/project/code/get_image.o: home/mx/桌面/YUYU_LS2K0300/project/code/get_image.cpp.o
 .PHONY : home/mx/桌面/YUYU_LS2K0300/project/code/get_image.o
 
@@ -960,6 +984,9 @@ help:
 	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/direction.o"
 	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/direction.i"
 	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/direction.s"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.o"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.i"
+	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/fuzzy_control.s"
 	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/get_image.o"
 	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/get_image.i"
 	@echo "... home/mx/桌面/YUYU_LS2K0300/project/code/get_image.s"

@@ -379,7 +379,7 @@ void UI_menu_display(void)
                     memcpy(image_buffer[0], gray_image_ptr, COL * ROW * sizeof(uint8_t));
                     cv::Mat menu_binary(ROW, COL, CV_8UC1, image_buffer[0]);
                     float OTSU_threshold = cv::threshold(menu_binary, menu_binary, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
-                    cv::threshold(menu_binary, menu_binary, OTSU_threshold - adaption_threshold, 255, cv::THRESH_BINARY);
+                    cv::threshold(menu_binary, menu_binary, OTSU_threshold, 255, cv::THRESH_BINARY);
                     search_image_edge();
                     center.obtain_middle_line(verge);
 
@@ -512,7 +512,7 @@ void UI_menu_display(void)
                     memcpy(image_buffer[0], gray_image_ptr, COL * ROW * sizeof(uint8_t));
                     cv::Mat menu_binary(ROW, COL, CV_8UC1, image_buffer[0]);
                     float OTSU_threshold = cv::threshold(menu_binary, menu_binary, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
-                    cv::threshold(menu_binary, menu_binary, OTSU_threshold - adaption_threshold, 255, cv::THRESH_BINARY);
+                    cv::threshold(menu_binary, menu_binary, OTSU_threshold, 255, cv::THRESH_BINARY);
                     search_image_edge();
                     center.obtain_middle_line(verge);
 
