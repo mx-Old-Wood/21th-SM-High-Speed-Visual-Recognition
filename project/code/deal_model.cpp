@@ -136,6 +136,94 @@ void finalize_model_symbol_roi(const cv::Mat& symbol_roi, cv::Mat& roi_img, cv::
                MODEL_ROI_RESIZE_INTERP);
 }
 
+/**
+ * @brief 混合策略确定符号区域底部：几何投影为主，BGR像素轻量校验兜底
+ * @param warped_bgr       warp后的BGR图像
+ * @param perspective_mat  透视变换矩阵
+ * @param red_top_left     红条上边左端点（原图坐标）
+ * @param red_top_right    红条上边右端点（原图坐标）
+ * @param crop_x, crop_y   裁剪偏移
+ * @param roi_height       warp后图像高度
+ * @param far_ratio        远处因子，用于自适应回退比例
+ * @return int 符号区域底部行号（≥6）
+ * @note  几何投影零计算成本确定候选位置，仅在该位置±3行做BGR分量轻量校验，
+ *        避免HSV转换全图扫描，也避免符号图案中红色元素的误判。
+ */
+int find_symbol_bottom_hybrid(const cv::Mat& warped_bgr,
+                               const cv::Mat& perspective_mat,
+                               const cv::Point2f& red_top_left,
+                               const cv::Point2f& red_top_right,
+                               int crop_x, int crop_y,
+                               int roi_height,
+                               float far_ratio)
+{
+    // ---- 回退值：基于固定比例，作为所有路径的保守下限 ----
+    float fallback_ratio = std::clamp(0.040f + 0.025f * far_ratio, 0.035f, 0.085f);
+    int fallback = roi_height - static_cast<int>(std::lround(roi_height * fallback_ratio));
+    fallback = std::max(6, fallback);
+
+    if (warped_bgr.empty() || roi_height <= 0)
+        return fallback;
+
+    // ---- 阶段1: 几何投影，找到红条上边在warp空间的位置 ----
+    int geo_bottom = fallback; // 默认等于回退值
+    if (!perspective_mat.empty())
+    {
+        std::vector<cv::Point2f> src = {
+            cv::Point2f(red_top_left.x  - crop_x, red_top_left.y  - crop_y),
+            cv::Point2f(red_top_right.x - crop_x, red_top_right.y - crop_y)
+        };
+        std::vector<cv::Point2f> dst;
+        cv::perspectiveTransform(src, dst, perspective_mat);
+        if (dst.size() == 2)
+        {
+            float red_top_y = std::min(dst[0].y, dst[1].y);
+            if (std::isfinite(red_top_y) && red_top_y > 0)
+            {
+                int safe_margin = std::max(1, static_cast<int>(std::lround(roi_height * 0.025f)));
+                int geom = static_cast<int>(std::floor(red_top_y)) - safe_margin;
+                if (geom >= 6 && geom < roi_height)
+                    geo_bottom = std::max(6, std::min(fallback, geom));
+            }
+        }
+    }
+
+    // ---- 阶段2: 轻量BGR校验 —— 只扫描候选行附近±3行，不做HSV转换 ----
+    if (geo_bottom > 0 && geo_bottom < warped_bgr.rows)
+    {
+        int scan_start = std::max(0, geo_bottom - 3);
+        int scan_end   = std::min(warped_bgr.rows - 1, geo_bottom + 3);
+        int red_pixels = 0, total = 0;
+
+        for (int y = scan_start; y <= scan_end; ++y)
+        {
+            const uchar* row = warped_bgr.ptr<uchar>(y);
+            for (int x = 0; x < warped_bgr.cols; ++x)
+            {
+                uchar B = row[x * 3];
+                uchar G = row[x * 3 + 1];
+                uchar R = row[x * 3 + 2];
+                // 简易红色判定: R主导，且R明显大于G和B
+                if (R > 120 && R > G + 30 && R > B + 30)
+                    red_pixels++;
+                total++;
+            }
+        }
+
+        float red_ratio = (total > 0)
+            ? static_cast<float>(red_pixels) / static_cast<float>(total) : 0.0f;
+
+        // 候选行附近红色占比超过8% → 几何投影可信，确认使用
+        if (red_ratio > 0.08f)
+            return geo_bottom;
+    }
+
+    // ---- 阶段3: 校验失败 → 更保守的兜底比例 ----
+    float conservative_ratio = std::clamp(0.060f + 0.030f * far_ratio, 0.050f, 0.110f);
+    int conservative = roi_height - static_cast<int>(std::lround(roi_height * conservative_ratio));
+    return std::max(6, conservative);
+}
+
 cv::Rect find_max_valid_inner_rect(const cv::Mat& valid_mask)
 {
     if (valid_mask.empty() || valid_mask.type() != CV_8UC1)
@@ -2290,6 +2378,12 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     static float smooth_top_width = 0.0f;
     static float smooth_roi_height = 0.0f;
     static bool smooth_top_valid = false;
+    // 方向向量时域平滑：抑制四边形帧间抖动导致的 ROI 顶部左右晃动
+    // up_dir/side_dir 的角度误差会被 roi_height/width 放大数十倍到顶部角点
+    static cv::Point2f smooth_up_dir(0.0f, -1.0f);
+    static cv::Point2f smooth_side_dir(1.0f, 0.0f);
+    static cv::Point2f smooth_bottom_center(0.0f, 0.0f);
+    static bool smooth_geo_valid = false;
     auto safe_normalize =
         [](const cv::Point2f& vec, const cv::Point2f& fallback) -> cv::Point2f
     {
@@ -2353,6 +2447,32 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
 
     cv::Point2f side_dir = safe_normalize(top_edge_vec + bottom_edge_vec,
                                           safe_normalize(top_edge_vec, cv::Point2f(1.0f, 0.0f)));
+
+    // ---- 方向向量时域平滑：角度噪声被投影距离放大，是 ROI 顶部晃动的主因 ----
+    if (smooth_geo_valid)
+    {
+        // dot 越大 → 方向变化越小 → alpha 越小(强平滑)；dot 越小 → alpha 越大(快速响应)
+        float up_dot   = std::abs(up_dir.dot(smooth_up_dir));
+        float side_dot = std::abs(side_dir.dot(smooth_side_dir));
+        float min_dot  = std::min(up_dot, side_dot);
+        // [可调] 基础平滑强度与响应速度
+        const float MODEL_ROI_DIR_SMOOTH_BASE  = 0.15f;  // dot≈1 时的 alpha (越小越平滑)
+        const float MODEL_ROI_DIR_SMOOTH_GAIN  = 3.00f;  // 方向变化放大系数 (越大响应越快)
+        float dir_alpha = std::clamp(MODEL_ROI_DIR_SMOOTH_BASE + (1.0f - min_dot) * MODEL_ROI_DIR_SMOOTH_GAIN,
+                                     0.12f, 0.65f);
+        smooth_up_dir = safe_normalize(
+            smooth_up_dir * (1.0f - dir_alpha) + up_dir * dir_alpha, up_dir);
+        smooth_side_dir = safe_normalize(
+            smooth_side_dir * (1.0f - dir_alpha) + side_dir * dir_alpha, side_dir);
+    }
+    else
+    {
+        smooth_up_dir = up_dir;
+        smooth_side_dir = side_dir;
+    }
+    up_dir   = smooth_up_dir;
+    side_dir = smooth_side_dir;
+
     float red_top_width = 0.5f * (top_edge_width + bottom_edge_width);
     // 以 -90 度为近似正视基准，转向越大只做轻度模板放大，不再让 ROI 结构随多路观测联动漂移。
     float angle_error = Red.angle + 90.0f;
@@ -2387,17 +2507,22 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
         return false;
     }
 
-    // 弱梯形固定模板：高度主要由红块厚度决定，远处只给顶部少量额外补偿。
+    // 符号区高度自适应：直道时符号紧贴红条上方，弯道时透视拉伸需要更多高度
+    const float MODEL_ROI_HEIGHT_STRAIGHT = 0.90f;  // 直道高度倍率
+    const float MODEL_ROI_HEIGHT_CURVE   = 2.10f;   // 弯道高度倍率
+    float height_mult = MODEL_ROI_HEIGHT_STRAIGHT
+                      + (MODEL_ROI_HEIGHT_CURVE - MODEL_ROI_HEIGHT_STRAIGHT) * curve_ratio;
+
     float top_margin_px = 2.0f + 3.0f * far_ratio;
-    float roi_height_meas = red_height * (1.95f + 0.18f * far_ratio) + top_margin_px;
+    float roi_height_meas = red_height * (height_mult + 0.18f * far_ratio) + top_margin_px;
     if (panel_height > 2.0f)
     {
         float panel_target_height = panel_height + 1.2f + top_margin_px * 0.25f;
         roi_height_meas = std::max(roi_height_meas, panel_target_height);
     }
     roi_height_meas = std::clamp(roi_height_meas,
-                                 red_height * 1.75f + top_margin_px * 0.40f,
-                                 red_height * (2.45f + 0.12f * far_ratio) + top_margin_px);
+                                 red_height * (height_mult - 0.20f) + top_margin_px * 0.40f,
+                                 red_height * (height_mult + 0.50f + 0.12f * far_ratio) + top_margin_px);
 
     float top_expand = bottom_width * (0.015f + 0.020f * far_ratio + 0.030f * curve_ratio);
     float top_width_meas = std::clamp(bottom_width + top_expand * 2.0f,
@@ -2425,6 +2550,19 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     }
 
     cv::Point2f bottom_center = (bottom_left_anchor + bottom_right_anchor) * 0.5f;
+    // 锚点时域平滑：抑制底部参考点的帧间抖动
+    if (smooth_geo_valid)
+    {
+        float center_move = cv::norm(bottom_center - smooth_bottom_center);
+        float pos_alpha = std::clamp(0.18f + center_move * 0.15f, 0.12f, 0.60f);
+        smooth_bottom_center = smooth_bottom_center * (1.0f - pos_alpha) + bottom_center * pos_alpha;
+        bottom_center = smooth_bottom_center;
+    }
+    else
+    {
+        smooth_bottom_center = bottom_center;
+        smooth_geo_valid = true;
+    }
     cv::Point2f top_center = bottom_center + up_dir * smooth_roi_height;
     cv::Point2f src_bottom_left = bottom_left_anchor;
     cv::Point2f src_bottom_right = bottom_right_anchor;
@@ -2664,8 +2802,9 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
                         cv::Size(iw, ih),
                         MODEL_ROI_WARP_INTERP, cv::BORDER_CONSTANT, cv::Scalar(0, 0, 0));
 
-    float bottom_guard_ratio = std::clamp(0.040f + 0.025f * far_ratio, 0.035f, 0.085f);
-    int symbol_bottom = ih - static_cast<int>(std::lround(ih * bottom_guard_ratio));
+    int symbol_bottom = find_symbol_bottom_hybrid(
+        roi_img, perspective_mat, upper_left, upper_right,
+        crop_x, crop_y, ih, far_ratio);
     if (symbol_bottom < 4)
     {
         update_roi_time();
