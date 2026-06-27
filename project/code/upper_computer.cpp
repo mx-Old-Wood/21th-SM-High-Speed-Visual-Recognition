@@ -563,7 +563,7 @@ void send_feedback_data(upper_computer_t *upper)
         cur_speed,           max_speed,            min_speed,
         (float)angle_line.BLDC, (float)angle_line.far, (float)angle_line.near, // 前瞻控制行
         angle_line.differ_BLDC, angle_line.differ_far, angle_line.differ_near, // 前瞻偏差
-        (float)judge_straight.long_straight_flag, (float)judge_straight.short_straight_flag, // 直道
+        0, 0, // 直道
         (float)judge_crossroad.cross_left_flag, (float)judge_crossroad.cross_right_flag, (float)judge_crossroad.cross_flag, // 十字路口
         (float)judge_island.left_island_type, (float)judge_island.right_island_type, // 环岛
         (float)judge_ramp.flag, // 坡道

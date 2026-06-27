@@ -94,8 +94,6 @@ void thread_speed_control()
                 judge_roadblock.left_roadblock_flag = false;
                 judge_roadblock.right_roadblock_flag = false;
                 judge_ramp.flag = false;
-                judge_straight.long_straight_flag = false;
-                judge_straight.short_straight_flag = false;
                 stop.stop_flag = 0;
                 system_self_lock = false; // 切回菜单
                 #if 1 == USE_BLDC
@@ -208,9 +206,6 @@ void thread_image_control()
     // 获取 UDP 图传句柄（图传和遥控共用）
     #if (1 == USE_IMAGE_SEND) || (1 == USE_REMOTE_CONTROL)
     upper_computer_t *upper = upper_computer_get_handle();
-    #endif
-    #if 1 == USE_IMAGE_SEND
-    // uint32_t send_cnt = 0;
     #endif
     while (system_running.load())
     {
