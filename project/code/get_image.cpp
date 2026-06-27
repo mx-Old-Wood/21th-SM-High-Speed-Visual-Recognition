@@ -9,9 +9,16 @@ boundary verge;
 white_column longest_white_column;
 middle_line center;
 // 远端/近端/BLDC 前瞻行查表（非线性的 row = f(SET_DIFFER_TYPE)）
-uint8_t far_prospect[]  = {62, 61, 60, 59, 57, 55, 53, 51};
+uint8_t far_prospect[]  = {62, 61, 60, 59, 57, 55, 53, 51}; // 不使用决策时
 uint8_t near_prospect[] = {81, 81, 81, 81, 81, 81, 81, 81};
 uint8_t BLDC_prospect[] = {51, 51, 51, 51, 51, 51, 51, 51};
+// 透视表：距离(cm)→图像行号 (每5cm一个采样点)
+// 距离  20  25  30  35  40  45  50  55  60  65  70  75  80  85  90  95 100 105 110 115 120 125 130 135 140 145 150
+// 行号  70  66  63  60  57  56  55  54  53  52  50  49  48  47  46  46  45  45  44  44  43  43  42  42  41  41  40
+uint8_t distance_perspective[DISTANCE_PERSPECTIVE_COUNT] = {
+    70, 66, 63, 60, 57, 56, 55, 54, 53, 52, 50, 49, 48, 47, 46, 46,
+    45, 45, 44, 44, 43, 43, 42, 42, 41, 41, 40
+};
 // 处理图像偏差
 image_differ angle_line =
 {
@@ -516,6 +523,29 @@ void middle_line::smooth_middle_line(void)
 
 //=================================================== 偏差处理 =================================================
 /**
+ * @brief 距离查表得到图像行号
+ * @param distance_cm 目标距离(cm)
+ * @return uint8_t 对应的图像行号
+ * @note 线性插值, 超出范围钳位
+ */
+static inline uint8_t distance_to_row(uint8_t distance_cm)
+{
+    if (distance_cm <= DISTANCE_PERSPECTIVE_START)
+        return distance_perspective[0];
+    if (distance_cm >= DISTANCE_PERSPECTIVE_START + (DISTANCE_PERSPECTIVE_COUNT - 1) * DISTANCE_PERSPECTIVE_STEP)
+        return distance_perspective[DISTANCE_PERSPECTIVE_COUNT - 1];
+    uint8_t offset = distance_cm - DISTANCE_PERSPECTIVE_START;
+    uint8_t idx = offset / DISTANCE_PERSPECTIVE_STEP;
+    uint8_t rem = offset % DISTANCE_PERSPECTIVE_STEP;
+    if (rem == 0 || idx >= DISTANCE_PERSPECTIVE_COUNT - 1)
+        return distance_perspective[idx];
+    // 线性插值: row = row_a + (row_b - row_a) * rem / step
+    int16_t row_a = distance_perspective[idx];
+    int16_t row_b = distance_perspective[idx + 1];
+    return (uint8_t)(row_a + (row_b - row_a) * (int16_t)rem / DISTANCE_PERSPECTIVE_STEP);
+}
+
+/**
  * @brief 计算图像误差
  * @param void
  * @return void
@@ -549,10 +579,14 @@ void deal_image_differ(void)
  */
 void calculate_far_differ(void)
 {
-    uint8_t far_line = far_prospect[SET_DIFFER_TYPE];
-    #if 1 == USE_SPEED_DECISION
-    far_line = far_line - (uint8_t)((set_speed - 80)/5);
-    far_line = limit_value(far_line, (far_line + 4), (far_line - 12));
+    uint8_t far_line;
+    #if 1 == FZ_CONTROL_SPPEED
+    // 恒定预览时间：速度越快看得越远
+    // 预览距离(cm) = 物理速度(cm/s) × 预览时间(s) = set_speed × SPEED_CONVERSION × PREVIEW_TIME
+    uint8_t preview_dist = (uint8_t)((float)set_speed * SPEED_CONVERSION * PREVIEW_TIME);
+    far_line = distance_to_row(preview_dist);
+    #else
+    far_line = far_prospect[SET_DIFFER_TYPE];
     #endif
     if (judge_ramp.flag) // 坡道
     {

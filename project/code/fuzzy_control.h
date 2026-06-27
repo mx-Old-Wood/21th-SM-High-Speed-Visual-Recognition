@@ -5,10 +5,15 @@
 
 //=================================================== 模糊系统 =================================================
 #define FUZZY_SET_COUNT         (7) // 模糊集个数
-#define FZ_ERROR_MAX            (60.0f) // 误差 E 的最大值
-#define FZ_ERROR_MIN            (-60.0f) // 误差 E 的最小值
-#define FZ_DELTA_ERROR_MAX      (30.0f) // 误差变化率 EC 的最大值
-#define FZ_DELTA_ERROR_MIN      (-30.0f) // 误差变化率 EC 的最小值
+#define FZ_ERROR_MAX            (40.0f) // 误差 E 的最大值（abs后）
+#define FZ_ERROR_MIN            (0.0f) // 误差 E 的最小值（abs 后）
+#define FZ_DELTA_ERROR_MAX      (20.0f) // 误差变化率 EC 的最大值
+#define FZ_DELTA_ERROR_MIN      (-20.0f) // 误差变化率 EC 的最小值
+#define FZ_CONTROL_SPPEED       (0) // 模糊速度决策
+#define FZ_SPEED_MIN_RATIO      (0.75f)  // 最小速度比例
+#define FZ_SPEED_MAX_RATIO      (1.15f)   // 最大速度比例
+#define FZ_DEC_MAX_STEP         (0.5f)   // 减速步进限幅
+#define FZ_ACC_MAX_STEP         (0.4f)   // 加速步进限幅
 
 // 模糊语言值索引 (0~6)
 enum {
@@ -25,7 +30,7 @@ class FuzzyController
 public:
     FuzzyController();
     float fuzzy_inference(float error, float error_change) const;
-    int16_t fuzzy_speed_control(float err, float delta_err, int16_t base_speed) const;
+    int16_t fuzzy_speed_control(float err, int16_t base_speed) const;
 private:
     // 模糊规则表 rule[E_idx][EC_idx] → 输出模糊集索引 (0~6)
     uint8_t fuzzy_rules[FUZZY_SET_COUNT][FUZZY_SET_COUNT];
@@ -35,6 +40,8 @@ private:
     float delta_error_vertex[FUZZY_SET_COUNT]; // EC 三角顶点
     float delta_error_half_width; // EC 三角形底边半宽
     float out_center[FUZZY_SET_COUNT]; // 输出各模糊集的中心值
+    mutable float prev_err; // 上一周期的误差（用于内部计算 delta_err）
+    mutable float filtered_ratio; // 非对称 EMA 滤波状态
     // 三角隶属度函数：x∈[a,c]，顶点在 b
     float triangle_function(float x, float a, float b, float c) const;
     // 计算输入 x 在 7 个模糊集上的隶属度

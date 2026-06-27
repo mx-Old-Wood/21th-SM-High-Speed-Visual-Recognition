@@ -163,26 +163,6 @@ void search_left_island(void); // 搜索左环岛
 void search_right_island(void); // 搜索右环岛
 //=================================================== 环岛 =================================================
 
-//=================================================== 直道 =================================================
-#define LONG_STRAIGHT_ROW           (44)        // 长直道 2m
-#define SHORT_STRAIGHT_ROW          (56)        // 短直道 1.5m
-#define STRAIGHT_WIDTH              (12)        // 多点宽度检测最小宽度阈值
-#define STRAIGHT_RATE_DELTA         (0.2f)      // 收缩率最大波动阈值
-#define STRAIGHT_ROW                (80)        // 直道判断行
-#define STRAIGHT_COLUMN_OFFSET      (12)        // 中线偏移列
-
-struct straight // 直道
-{
-    bool long_straight_flag;
-    bool short_straight_flag;
-
-    straight() : long_straight_flag(false), short_straight_flag(false) {}
-};
-extern straight judge_straight;
-
-void search_straight_way(void); // 搜索直道
-//=================================================== 直道 =================================================
-
 //=================================================== 调试 =================================================
 #define BEEP_PATH                  ZF_GPIO_BEEP     // 蜂鸣器引脚
 

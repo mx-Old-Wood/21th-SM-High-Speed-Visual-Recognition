@@ -108,7 +108,7 @@ void pid_inc_init(void); // PID初始化
 //=================================================== BLDC 电机控制=================================================
 #define  USE_BLDC                   (0)     // 是否使用BLDC控制
 #define  BLDC_MIN_PWM               (500)   // BLDC最小PWM
-#define  BLDC_MAX_PWM               (1000)  // BLDC最大PWM
+#define  BLDC_MAX_PWM               (900)   // BLDC最大PWM
 #define  BLDC_START_WAIT_TIME       (1000)  // BLDC起动等待时间(ms)
 
 struct BLDC_control_struct // BLDC控制结构体
@@ -118,33 +118,5 @@ struct BLDC_control_struct // BLDC控制结构体
 };
 extern BLDC_control_struct BLDC_control;
 //=================================================== BLDC 电机控制 =================================================
-
-//=================================================== 速度决策 =================================================
-#define USE_SPEED_DECISION                  (0)
-#define SPEED_DEAD_ZONE                     (6.0)   // 直道误差死区
-#define STRAIGHT_SPEED                      (1.5)   // 直道最大速度
-#define RAMP_DECREASE_SPEED                 (0.8)   // 坡道最大速度 0.8 * set_speed
-#define MAX_SPEED_COEFFICIENT               (1.2)   // 最大速度系数
-#define MIN_SPEED_COEFFICIENT               (0.9)   // 最小速度系数
-#define INCREASE_MAX_SPEED                  (3)     // 最大增加速度 3
-#define DECREASE_MAX_SPEED                  (6)     // 最大减少速度 6
-#define STRAIGHT_ACC_SPEED                  (0.1)   // 直道路加速系数
-
-struct speed_decision_struct // 速度决策结构体
-{
-    int16_t target_speed;
-    int16_t last_speed;
-    int16_t max_speed;
-    int16_t min_speed;
-    float turn_angle;
-    float turn_angle_max;
-
-    speed_decision_struct() : target_speed(0), last_speed(0), max_speed(0),
-                              min_speed(0), turn_angle(0), turn_angle_max(0) {}
-};
-extern speed_decision_struct decision;
-
-int16_t speed_decision(void); // 速度决策
-//=================================================== 速度决策 =================================================
 
 #endif
