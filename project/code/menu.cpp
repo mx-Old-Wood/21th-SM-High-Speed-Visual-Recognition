@@ -22,8 +22,13 @@ UI_menu *last_arrow; // 上一次选中的菜单项
 static bool arrow_lock = false; // 箭头是否处于“编辑”状态 = arrow->select
 static uint8 step_index = STEP_DEFAULT_NUMBER; // 当前步进值索引
 static float step_unit[STEP_LENGTH] = {0.02, 0.05, 0.1, 1.0, 2.0, 5.0, 10.0}; // 可调节的步进值
+static int red_block_debug_stage_index = 0; // 红色色块调试步骤预览索引
 const char* menu_action_name = nullptr; // 菜单动作名称
 static bool departure_dialog_show = false; // 发车确认对话框显示标志
+static int color_image_capture_feedback_frames = 0; // Color Image 抓图反馈显示剩余帧数
+static bool color_image_capture_last_ok = false; // Color Image 上次抓图结果
+static int model_roi_capture_feedback_frames = 0; // Model Detect ROI 抓图反馈显示剩余帧数
+static bool model_roi_capture_last_ok = false; // Model Detect ROI 上次抓图结果
 // Flash initial
 static UI_menu menu_array[MENU_MAX_SIZE]; // 存储菜单节点
 uint8_t Flash_Page; // 当前使用FLASH的页号
@@ -38,7 +43,54 @@ zf_driver_gpio *keys[5] = {&key_1, &key_2, &key_3, &key_4, &key_5}; // 按键指
 
 static int16_t calculate_string_width(const char *string);
 static void fill_rect(uint16 x, uint16 y, uint16 w, uint16 h, uint16 color);
+//红色色块调试相关
+RedDebugContext g_red_debug;
+const char* red_debug_stage_names[RED_DEBUG_STAGE_COUNT] =
+{
+    "ROI",
+    "RedMask",
+    "Boundary",
+    "Masked",
+    "Morph",
+    "Refined",
+    "CoarseRR",
+    "EdgeSnapQuad",
+    "FallbackQuad",
+    "CoarseQuad",
+    "ChosenQuad",
+    "FinalQuad"
+};
 
+bool should_capture_red_debug_images(void)
+{
+    if (menu_action_name == NULL) return false;
+    return (std::strcmp(menu_action_name, "Red Block Debug") == 0) ||
+           (std::strcmp(menu_action_name, "Model ROI Debug") == 0);
+}
+
+const char* red_roi_strategy_to_name(uint8_t strategy)
+{
+    switch (strategy)
+    {
+    case RedRoiStrategyMain: return "Main";
+    case RedRoiStrategyFallback: return "Fallback";
+    case RedRoiStrategySafeguard: return "Safeguard";
+    case RedRoiStrategyCoarse: return "Coarse";
+    default: return "None";
+    }
+}
+
+const char* red_quad_source_to_name(uint8_t source_kind)
+{
+    switch (source_kind)
+    {
+    case 1: return "edge_quad";
+    case 2: return "approx_quad";
+    case 3: return "corner_quad";
+    case 4: return "raw_rr_quad";
+    default: return "None";
+    }
+}
 
 //=================================================== 菜单 =================================================
 /**
@@ -167,9 +219,10 @@ void UI_menu_init(void)
             }
         }
     }
-    if (repository_fifth != nullptr) // Model Parameter 目录
+    if(repository_fifth != NULL) // Model Parameter 目录
     {
         repository_fifth->creat_UI_menu_folder("Model Detect");
+        repository_fifth->creat_UI_menu_folder("Red Block Debug");
     }
     if (repository_sixth != nullptr) // Restore Original 目录
     {
@@ -272,6 +325,13 @@ void UI_menu_display(void)
                 if (strcmp(menu_action_name, "Color Image") == 0 && rgb_image_ptr != nullptr)
                 {
                     ips200.displayimage_rgb565(rgb_image_ptr, UVC_WIDTH, UVC_HEIGHT);
+                    if (color_image_capture_feedback_frames > 0)
+                    {
+                        fill_rect(0, SCREEN_HEIGHT - 18, SCREEN_WIDTH, 18, RGB565_BLACK);
+                        ips200.show_string(0, SCREEN_HEIGHT - 18,
+                                           color_image_capture_last_ok ? "JPG saved: /home/root/" : "JPG save failed");
+                        color_image_capture_feedback_frames--;
+                    }
                 }
                 else if (strcmp(menu_action_name, "Gray Image") == 0 && gray_image_ptr != nullptr)
                 {
@@ -297,72 +357,440 @@ void UI_menu_display(void)
                 }
                 else if (strcmp(menu_action_name, "Model Detect") == 0 && rgb_image_ptr != nullptr && gray_image_ptr != nullptr)
                 {
-                    bool roi_valid = false; // ROI 是否有效的标志位，避免在模型检测失败时显示残影
-                    bool saved_detect = stop.detect_RGB_red; // 临时保存是否检测到红块的标志，避免模型检测时的变量修改影响菜单显示
+                    bool roi_valid = false;
+                    bool roi_debug_valid = false;
+                    bool saved_detect = stop.detect_RGB_red;
                     int16_t saved_blx = bottom_left_x, saved_bly = bottom_left_y;
                     int16_t saved_brw = red_block_w, saved_brh = red_block_h;
-                    float saved_area = model_area;
+                    float saved_area = red_block_area;
                     uint8_t saved_coord_flag = model_coord_flag;
                     uint8_t saved_block_x = model_control.block_x;
                     uint8_t saved_block_y = model_control.block_y;
                     bool saved_return_flag = model_control.return_flag;
-                    // 模型检测逻辑：在菜单显示模型检测界面时，如果检测到红块且模型面积在合理范围内，则进行模型检测并显示结果
-                    cv::Mat gray_wrapper(ROW, COL, CV_8UC1, gray_image_ptr);
-                    float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
-                    cv::threshold(gray_wrapper, img_buf, OTSU_threshold, 255, cv::THRESH_BINARY);
-                    search_image_edge(); // 边缘检测
-                    center.obtain_middle_line(verge); // 获取赛道中线
+                    static cv::Mat debug_roi_img;
+                    static cv::Rect debug_roi_rect;
+                    cv::Mat rgb565_menu(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, (void*)rgb_image_ptr);
+                    static cv::Mat bgr_menu;
+                    static cv::Mat frame_rgb565;
+                    static cv::Mat roi_preview;
+                    static cv::Mat roi_preview_rgb565;
+                    cv::cvtColor(rgb565_menu, bgr_menu, cv::COLOR_BGR5652BGR);
+
+                    memcpy(image_buffer[0], gray_image_ptr, COL * ROW * sizeof(uint8_t));
+                    cv::Mat menu_binary(ROW, COL, CV_8UC1, image_buffer[0]);
+                    float OTSU_threshold = cv::threshold(menu_binary, menu_binary, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
+                    cv::threshold(menu_binary, menu_binary, OTSU_threshold, 255, cv::THRESH_BINARY);
+                    search_image_edge();
+                    center.obtain_middle_line(verge);
+
                     model_control.return_flag = false;
-                    if (detect_red_block())
+                    bool detected = detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+                    if(detected)
                     {
-                        if (model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA && Active_classifier.captureFrame())
-                        {
-                            Active_classifier.runInference();
-                            roi_valid = true;
-                        }
+                        roi_debug_valid = get_model_roi(bgr_menu, debug_roi_img, debug_roi_rect, true);
                     }
+                    if(detected && red_block_area > DEAL_MODEL_AREA && Active_classifier.captureFrame())
+                    {
+                        Active_classifier.runInference();
+                        roi_valid = true;
+                    }
+
+                    cv::cvtColor(bgr_menu, frame_rgb565, cv::COLOR_BGR2BGR565);
+                    ips200.show_rgb565_image(0, 0, (const uint16 *)frame_rgb565.data,
+                                             UVC_WIDTH, UVC_HEIGHT,
+                                             SCREEN_WIDTH, 176, 0);
+
+                    fill_rect(0, 176, SCREEN_WIDTH, SCREEN_HEIGHT - 176, RGB565_BLACK);
+                    ips200.show_string(0, 178, "Model ROI Debug");
+
+                    if(roi_debug_valid && !debug_roi_img.empty())
+                    {
+                        const int preview_size = 64;
+                        const int preview_x = SCREEN_WIDTH - preview_size - 8;
+                        const int preview_y = 232;
+                        cv::resize(debug_roi_img, roi_preview, cv::Size(preview_size, preview_size), 0, 0, cv::INTER_NEAREST);
+                        cv::cvtColor(roi_preview, roi_preview_rgb565, cv::COLOR_BGR2BGR565);
+                        ips200.show_rgb565_image(preview_x, preview_y, (const uint16 *)roi_preview_rgb565.data,
+                                                 preview_size, preview_size,
+                                                 preview_size, preview_size, 0);
+                        ips200.draw_line(preview_x - 1, preview_y - 1, preview_x + preview_size, preview_y - 1, RGB565_GREEN);
+                        ips200.draw_line(preview_x - 1, preview_y + preview_size, preview_x + preview_size, preview_y + preview_size, RGB565_GREEN);
+                        ips200.draw_line(preview_x - 1, preview_y - 1, preview_x - 1, preview_y + preview_size, RGB565_GREEN);
+                        ips200.draw_line(preview_x + preview_size, preview_y - 1, preview_x + preview_size, preview_y + preview_size, RGB565_GREEN);
+                        // ips200.show_string(preview_x, 196, "ROI 40x40");
+                    }
+                    else
+                    {
+                        ips200.show_string(156, 178, "ROI invalid");
+                    }
+
+                    ips200.show_string(0, 196, detected ? "red: yes" : "red: no");
+                    ips200.show_string(76, 196, roi_debug_valid ? "warp: ok" : "warp: fail");
+                    ips200.show_string(0, 214, "area:");
+                    ips200.show_float(46, 214, Red.area, 5, 1);
+                    ips200.show_string(90, 214, "ang:");
+                    ips200.show_float(126, 214, Red.angle, 4, 1);
+                    ips200.show_string(0, 232, "ctr:");
+                    ips200.show_int(36, 232, (int)Red.rotated_box.center.x, 3);
+                    ips200.show_string(68, 232, ",");
+                    ips200.show_int(78, 232, (int)Red.rotated_box.center.y, 3);
+                    ips200.show_string(0, 250, "size:");
+                    ips200.show_int(46, 250, (int)Red.rotated_box.size.width, 3);
+                    ips200.show_string(78, 250, ",");
+                    ips200.show_int(88, 250, (int)Red.rotated_box.size.height, 3);
+                    ips200.show_string(0, 268, "rect:");
+                    ips200.show_int(46, 268, debug_roi_rect.x, 3);
+                    ips200.show_string(78, 268, ",");
+                    ips200.show_int(88, 268, debug_roi_rect.y, 3);
+                    ips200.show_string(0, 286, "wh:");
+                    ips200.show_int(28, 286, debug_roi_rect.width, 3);
+                    ips200.show_string(60, 286, ",");
+                    ips200.show_int(70, 286, debug_roi_rect.height, 3);
+
+                    if(roi_valid && Active_classifier.hasRoiRect())
+                    {
+                        ips200.show_string(0, 304, "cls:");
+                        ips200.show_string(40, 304, Active_classifier.getPredictionLabel());
+                        ips200.show_string(122, 304, "cf:");
+                        ips200.show_float(152, 304, Active_classifier.getPredictionConfidence(), 1, 2);
+                        Active_classifier.resetMajorityFilter();
+                    }
+                    else
+                    {
+                        ips200.show_string(0, 304, "cls: ---");
+                    }
+
+                    if (model_roi_capture_feedback_frames > 0)
+                    {
+                        fill_rect(0, SCREEN_HEIGHT - 18, SCREEN_WIDTH, 18, RGB565_BLACK);
+                        ips200.show_string(0, SCREEN_HEIGHT - 18,
+#if ENABLE_MODEL_OUTPUT_JPG == 0
+                                           "Model JPG save disabled");
+#elif ENABLE_MODEL_PACK_JPG == 1
+                                           model_roi_capture_last_ok ? "Train JPGs saved: /home/root/" : "Train JPGs save failed");
+#elif ENABLE_MODEL_ROI_JPG == 1
+                                           model_roi_capture_last_ok ? "ROI JPG saved: /home/root/" : "ROI JPG save failed");
+#else
+                                           "Train JPG save disabled");
+#endif
+                        model_roi_capture_feedback_frames--;
+                    }
+
                     stop.detect_RGB_red = saved_detect;
-                    bottom_left_x = saved_blx; bottom_left_y = saved_bly;
-                    red_block_w = saved_brw; red_block_h = saved_brh;
-                    model_area = saved_area;
+                    bottom_left_x = saved_blx;
+                    bottom_left_y = saved_bly;
+                    red_block_w = saved_brw;
+                    red_block_h = saved_brh;
+                    red_block_area = saved_area;
                     model_coord_flag = saved_coord_flag;
                     model_control.block_x = saved_block_x;
                     model_control.block_y = saved_block_y;
                     model_control.return_flag = saved_return_flag;
-                    ips200.displayimage_rgb565(rgb_image_ptr, UVC_WIDTH, UVC_HEIGHT);
-                    if (roi_valid && Active_classifier.hasRoiRect())
+                }
+                else if(strcmp(menu_action_name, "Red Block Debug") == 0 && rgb_image_ptr != NULL && gray_image_ptr != NULL)
+                {
+                    bool saved_detect = stop.detect_RGB_red;
+                    int16_t saved_blx = bottom_left_x, saved_bly = bottom_left_y;
+                    int16_t saved_brw = red_block_w, saved_brh = red_block_h;
+                    float saved_area = red_block_area;
+                    uint8_t saved_coord_flag = model_coord_flag;
+                    uint8_t saved_block_x = model_control.block_x;
+                    uint8_t saved_block_y = model_control.block_y;
+                    bool saved_return_flag = model_control.return_flag;
+                    cv::Mat rgb565_menu(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, (void*)rgb_image_ptr);
+                    static cv::Mat bgr_menu;
+                    static cv::Mat bgr_menu_clean;
+                    static cv::Mat frame_rgb565;
+                    static cv::Mat red_preview;
+                    static cv::Mat red_preview_mask;
+                    static cv::Mat red_mask_preview;
+                    static cv::Mat red_mask_preview_bgr;
+                    static cv::Mat red_preview_rgb565;
+                    cv::cvtColor(rgb565_menu, bgr_menu, cv::COLOR_BGR5652BGR);
+                    bgr_menu.copyTo(bgr_menu_clean);
+
+                    memcpy(image_buffer[0], gray_image_ptr, COL * ROW * sizeof(uint8_t));
+                    cv::Mat menu_binary(ROW, COL, CV_8UC1, image_buffer[0]);
+                    float OTSU_threshold = cv::threshold(menu_binary, menu_binary, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
+                    cv::threshold(menu_binary, menu_binary, OTSU_threshold, 255, cv::THRESH_BINARY);
+                    search_image_edge();
+                    center.obtain_middle_line(verge);
+
+                    model_control.return_flag = false;
+                    bool detected = detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+                    const cv::Scalar debug_purple(255, 0, 255);
+                    const cv::Scalar debug_purple_text(255, 160, 255);
+                    const uint16_t debug_purple_565 = 0xF81F;
+                    auto draw_quad_overlay =
+                        [&](cv::Mat& canvas, const cv::Rect& display_rect, const cv::Point2f quad[4], bool draw_labels)
                     {
-                        cv::Rect r = Active_classifier.getRoiRect();
-                        int x0 = r.x, y0 = r.y, x1 = r.x + r.width - 1, y1 = r.y + r.height - 1;
-                        ips200.draw_line(x0, y0, x1, y0, RGB565_RED);
-                        ips200.draw_line(x0, y1, x1, y1, RGB565_RED);
-                        ips200.draw_line(x0, y0, x0, y1, RGB565_RED);
-                        ips200.draw_line(x1, y0, x1, y1, RGB565_RED);
-                        char label_text[32];
-                        snprintf(label_text, sizeof(label_text), "%s %.2f", Active_classifier.getPredictionLabel(), Active_classifier.getPredictionConfidence());
-                        int16_t label_w = calculate_string_width(label_text);
-                        int16_t label_x = x0;
-                        int16_t label_y = y0 - SCREEN_FONT_SIZE;
-                        if (label_y < 0) label_y = y0;
-                        if ((label_x + label_w + 4) > SCREEN_WIDTH) label_x = (x1 - label_w - 4);
-                        if (label_x < 0) label_x = 0;
-                        fill_rect(label_x, label_y, label_w + 4, SCREEN_FONT_SIZE, RGB565_RED);
-                        ips200.set_pen_color(RGB565_WHITE);
-                        ips200.set_background_color(RGB565_RED);
-                        ips200.show_string(label_x + 2, label_y, label_text);
-                        ips200.set_pen_color(DEFAULT_PENCOLOR);
-                        ips200.set_background_color(DEFAULT_BGCOLOR);
-                        Active_classifier.resetMajorityFilter();
+                        if(display_rect.width <= 0 || display_rect.height <= 0) return;
+                        float sx = static_cast<float>(canvas.cols) / static_cast<float>(display_rect.width);
+                        float sy = static_cast<float>(canvas.rows) / static_cast<float>(display_rect.height);
+                        cv::Point pts[4];
+                        for (int i = 0; i < 4; i++)
+                        {
+                            float local_x = (quad[i].x - display_rect.x) * sx;
+                            float local_y = (quad[i].y - display_rect.y) * sy;
+                            pts[i] = cv::Point((int)std::lround(local_x), (int)std::lround(local_y));
+                        }
+                        cv::polylines(canvas,
+                                      std::vector<std::vector<cv::Point>>{{pts[0], pts[1], pts[2], pts[3]}},
+                                      true, debug_purple, 1);
+                        for (int i = 0; i < 4; i++)
+                        {
+                            cv::circle(canvas, pts[i], (canvas.cols > 80 ? 3 : 1), debug_purple, cv::FILLED);
+                            if(draw_labels)
+                            {
+                                char label[4];
+                                snprintf(label, sizeof(label), "%d", i);
+                                cv::putText(canvas, label, pts[i] + cv::Point(4, -4),
+                                            cv::FONT_HERSHEY_SIMPLEX, 0.35, debug_purple_text, 1);
+                            }
+                        }
+                    };
+                    auto draw_rr_overlay =
+                        [&](cv::Mat& canvas, const cv::Rect& display_rect, const cv::RotatedRect& rr)
+                    {
+                        if(display_rect.width <= 0 || display_rect.height <= 0) return;
+                        cv::Point2f rr_pts_f[4];
+                        rr.points(rr_pts_f);
+                        float sx = static_cast<float>(canvas.cols) / static_cast<float>(display_rect.width);
+                        float sy = static_cast<float>(canvas.rows) / static_cast<float>(display_rect.height);
+                        cv::Point pts[4];
+                        for (int i = 0; i < 4; i++)
+                        {
+                            float local_x = (rr_pts_f[i].x - display_rect.x) * sx;
+                            float local_y = (rr_pts_f[i].y - display_rect.y) * sy;
+                            pts[i] = cv::Point((int)std::lround(local_x), (int)std::lround(local_y));
+                        }
+                        cv::polylines(canvas,
+                                      std::vector<std::vector<cv::Point>>{{pts[0], pts[1], pts[2], pts[3]}},
+                                      true, debug_purple, 1);
+                    };
+                    auto draw_stage_geometry =
+                        [&](cv::Mat& canvas, const cv::Rect& display_rect, bool draw_labels)
+                    {
+                        if(!detected) return;
+                        if(red_block_debug_stage_index == 6 && g_red_debug.coarse_valid)
+                        {
+                            draw_rr_overlay(canvas, display_rect, g_red_debug.coarse_rr);
+                        }
+                        else if(red_block_debug_stage_index == 7 && g_red_debug.local_bbox_valid)
+                        {
+                            draw_quad_overlay(canvas, display_rect, g_red_debug.local_bbox_quad, draw_labels);
+                        }
+                        else if(red_block_debug_stage_index == 8 && g_red_debug.fallback_valid)
+                        {
+                            draw_quad_overlay(canvas, display_rect, g_red_debug.fallback_quad, draw_labels);
+                        }
+                        else if(red_block_debug_stage_index == 9 && g_red_debug.coarse_valid)
+                        {
+                            draw_quad_overlay(canvas, display_rect, g_red_debug.coarse_quad, draw_labels);
+                        }
+                        else if(red_block_debug_stage_index == 10 && g_red_debug.chosen_valid)
+                        {
+                            draw_quad_overlay(canvas, display_rect, g_red_debug.chosen_quad, draw_labels);
+                        }
+                        else if(red_block_debug_stage_index == 11 && Red.quad_valid)
+                        {
+                            draw_quad_overlay(canvas, display_rect, Red.quad, draw_labels);
+                        }
+                        else if(Red.quad_valid)
+                        {
+                            draw_quad_overlay(canvas, display_rect, Red.quad, draw_labels);
+                        }
+                    };
+                    if(detected)
+                    {
+                        draw_stage_geometry(bgr_menu, cv::Rect(0, 0, bgr_menu.cols, bgr_menu.rows), true);
                     }
+
+                    if(red_block_debug_stage_index < 0 || red_block_debug_stage_index >= RED_DEBUG_STAGE_COUNT)
+                    {
+                        red_block_debug_stage_index = 0;
+                    }
+                    if(!g_red_debug.stage_images[red_block_debug_stage_index].empty() &&
+                       g_red_debug.stage_rois[red_block_debug_stage_index].width > 0 &&
+                       g_red_debug.stage_rois[red_block_debug_stage_index].height > 0)
+                    {
+                        const int mask_preview_size = MODEL_INOUT_SIZE;
+                        const int mask_preview_x = 6;
+                        const int mask_preview_y = 128;
+                        cv::Mat stage_crop = g_red_debug.stage_images[red_block_debug_stage_index];
+                        cv::Rect stage_display_rect = g_red_debug.stage_rois[red_block_debug_stage_index];
+                        cv::Rect red_rect = Red.rotated_box.boundingRect() & cv::Rect(0, 0, bgr_menu.cols, bgr_menu.rows);
+                        if(detected && red_rect.width > 0 && red_rect.height > 0 &&
+                           stage_display_rect.width > 0 && stage_display_rect.height > 0)
+                        {
+                            cv::Rect stage_crop_rect = red_rect & stage_display_rect;
+                            if(stage_crop_rect.width > 0 && stage_crop_rect.height > 0)
+                            {
+                                cv::Rect local_rect(stage_crop_rect.x - stage_display_rect.x,
+                                                    stage_crop_rect.y - stage_display_rect.y,
+                                                    stage_crop_rect.width, stage_crop_rect.height);
+                                stage_crop = g_red_debug.stage_images[red_block_debug_stage_index](local_rect);
+                                stage_display_rect = stage_crop_rect;
+                            }
+                        }
+                        cv::resize(stage_crop, red_mask_preview, cv::Size(mask_preview_size, mask_preview_size), 0, 0, cv::INTER_NEAREST);
+                        if(red_mask_preview.channels() == 1)
+                        {
+                            cv::cvtColor(red_mask_preview, red_mask_preview_bgr, cv::COLOR_GRAY2BGR);
+                        }
+                        else
+                        {
+                            red_mask_preview.copyTo(red_mask_preview_bgr);
+                        }
+                        draw_stage_geometry(red_mask_preview_bgr, stage_display_rect, false);
+                        red_mask_preview_bgr.copyTo(bgr_menu(cv::Rect(mask_preview_x, mask_preview_y, mask_preview_size, mask_preview_size)));
+                        cv::rectangle(bgr_menu,
+                                      cv::Rect(mask_preview_x - 1, mask_preview_y - 1, mask_preview_size + 2, mask_preview_size + 2),
+                                      debug_purple, 1);
+                        cv::putText(bgr_menu, red_debug_stage_names[red_block_debug_stage_index], cv::Point(mask_preview_x, mask_preview_y - 4),
+                                    cv::FONT_HERSHEY_SIMPLEX, 0.35, debug_purple_text, 1);
+                    }
+
+                    cv::cvtColor(bgr_menu, frame_rgb565, cv::COLOR_BGR2BGR565);
+                    ips200.show_rgb565_image(0, 0, (const uint16 *)frame_rgb565.data,
+                                             UVC_WIDTH, UVC_HEIGHT,
+                                             SCREEN_WIDTH, 176, 0);
+
+                    fill_rect(0, 176, SCREEN_WIDTH, SCREEN_HEIGHT - 176, RGB565_BLACK);
+                    ips200.show_string(0, 178, "Red Block Debug");
+                    ips200.show_string(0, 196, detected ? "red: yes" : "red: no");
+                    ips200.show_string(76, 196, Red.quad_valid ? "quad: ok" : "quad: fail");
+                    ips200.show_string(0, 286, "step:");
+                    ips200.show_string(44, 286, red_debug_stage_names[red_block_debug_stage_index]);
+                    ips200.show_string(118, 286, "U/D");
+                    ips200.show_string(150, 286, g_red_debug.strategy_name);
+                    ips200.show_string(0, 214, "area:");
+                    ips200.show_float(46, 214, Red.area, 5, 1);
+                    ips200.show_string(90, 214, "ang:");
+                    ips200.show_float(126, 214, Red.angle, 4, 1);
+                    ips200.show_string(0, 232, "ctr:");
+                    ips200.show_int(36, 232, (int)Red.rotated_box.center.x, 3);
+                    ips200.show_string(68, 232, ",");
+                    ips200.show_int(78, 232, (int)Red.rotated_box.center.y, 3);
+                    ips200.show_string(0, 250, "p0:");
+                    ips200.show_int(28, 250, Red.quad_valid ? (int)Red.quad[0].x : 0, 3);
+                    ips200.show_string(60, 250, ",");
+                    ips200.show_int(70, 250, Red.quad_valid ? (int)Red.quad[0].y : 0, 3);
+                    ips200.show_string(118, 250, "p1:");
+                    ips200.show_int(146, 250, Red.quad_valid ? (int)Red.quad[1].x : 0, 3);
+                    ips200.show_string(178, 250, ",");
+                    ips200.show_int(188, 250, Red.quad_valid ? (int)Red.quad[1].y : 0, 3);
+                    ips200.show_string(0, 268, "p2:");
+                    ips200.show_int(28, 268, Red.quad_valid ? (int)Red.quad[2].x : 0, 3);
+                    ips200.show_string(60, 268, ",");
+                    ips200.show_int(70, 268, Red.quad_valid ? (int)Red.quad[2].y : 0, 3);
+                    ips200.show_string(118, 268, "p3:");
+                    ips200.show_int(146, 268, Red.quad_valid ? (int)Red.quad[3].x : 0, 3);
+                    ips200.show_string(178, 268, ",");
+                    ips200.show_int(188, 268, Red.quad_valid ? (int)Red.quad[3].y : 0, 3);
+
+                    cv::Rect red_rect = Red.rotated_box.boundingRect();
+                    red_rect &= cv::Rect(0, 0, bgr_menu.cols, bgr_menu.rows);
+                    if(detected && red_rect.width > 0 && red_rect.height > 0)
+                    {
+                        const int preview_size = MODEL_INOUT_SIZE;
+                        const int preview_x = SCREEN_WIDTH - preview_size - 8;
+                        const int preview_y = 206;
+                        red_preview = bgr_menu_clean(red_rect).clone();
+                        red_preview_mask = cv::Mat::zeros(red_rect.height, red_rect.width, CV_8UC1);
+                        cv::Point preview_pts[4];
+                        if (Red.quad_valid)
+                        {
+                            for (int i = 0; i < 4; i++)
+                            {
+                                preview_pts[i].x = (int)std::lround(Red.quad[i].x) - red_rect.x;
+                                preview_pts[i].y = (int)std::lround(Red.quad[i].y) - red_rect.y;
+                            }
+                        }
+                        else
+                        {
+                            cv::Point2f box_pts_f[4];
+                            Red.rotated_box.points(box_pts_f);
+                            for (int i = 0; i < 4; i++)
+                            {
+                                preview_pts[i].x = (int)std::lround(box_pts_f[i].x) - red_rect.x;
+                                preview_pts[i].y = (int)std::lround(box_pts_f[i].y) - red_rect.y;
+                            }
+                        }
+                        cv::fillConvexPoly(red_preview_mask, preview_pts, 4, cv::Scalar(255));
+                        cv::Mat masked_preview = cv::Mat::zeros(red_preview.size(), red_preview.type());
+                        red_preview.copyTo(masked_preview, red_preview_mask);
+                        red_preview = masked_preview;
+                        cv::resize(red_preview, red_preview, cv::Size(preview_size, preview_size), 0, 0, cv::INTER_NEAREST);
+                        cv::cvtColor(red_preview, red_preview_rgb565, cv::COLOR_BGR2BGR565);
+                        ips200.show_rgb565_image(preview_x, preview_y, (const uint16 *)red_preview_rgb565.data,
+                                                 preview_size, preview_size,
+                                                 preview_size, preview_size, 0);
+                        ips200.draw_line(preview_x - 1, preview_y - 1, preview_x + preview_size, preview_y - 1, debug_purple_565);
+                        ips200.draw_line(preview_x - 1, preview_y + preview_size, preview_x + preview_size, preview_y + preview_size, debug_purple_565);
+                        ips200.draw_line(preview_x - 1, preview_y - 1, preview_x - 1, preview_y + preview_size, debug_purple_565);
+                        ips200.draw_line(preview_x + preview_size, preview_y - 1, preview_x + preview_size, preview_y + preview_size, debug_purple_565);
+                        ips200.show_string(preview_x - 2, 188, "Red Block");
+                    }
+                    else
+                    {
+                        ips200.show_string(146, 206, "No Block");
+                    }
+
+                    stop.detect_RGB_red = saved_detect;
+                    bottom_left_x = saved_blx;
+                    bottom_left_y = saved_bly;
+                    red_block_w = saved_brw;
+                    red_block_h = saved_brh;
+                    red_block_area = saved_area;
+                    model_coord_flag = saved_coord_flag;
+                    model_control.block_x = saved_block_x;
+                    model_control.block_y = saved_block_y;
+                    model_control.return_flag = saved_return_flag;
                 }
             }
             uint8_t key = key_scan();
             if (key == 5)
             {
                 menu_action_name = nullptr;
+                color_image_capture_feedback_frames = 0;
+                model_roi_capture_feedback_frames = 0;
                 ips200.full(RGB565_BLACK);
                 display_title();
                 display_menu();
+            }
+            else if (strcmp(menu_action_name, "Color Image") == 0 && key == 4)
+            {
+                color_image_capture_last_ok = (camera.save_current_frame_jpg() == 0);
+                color_image_capture_feedback_frames = 25;
+            }
+            else if (strcmp(menu_action_name, "Model Detect") == 0 && key == 4)
+            {
+#if ENABLE_MODEL_OUTPUT_JPG == 0
+                model_roi_capture_last_ok = false;
+#elif ENABLE_MODEL_PACK_JPG == 1
+                model_roi_capture_last_ok = Active_classifier.save_current_training_pack_jpgs();
+#elif ENABLE_MODEL_ROI_JPG == 1
+                model_roi_capture_last_ok = Active_classifier.save_current_roi_jpg();
+#else
+                model_roi_capture_last_ok = false;
+#endif
+                model_roi_capture_feedback_frames = 25;
+            }
+            else if (strcmp(menu_action_name, "Red Block Debug") == 0 && key != 0)
+            {
+                if (key == 1) // 上键 - 切换到上一个调试阶段
+                {
+                    red_block_debug_stage_index--;
+                    if (red_block_debug_stage_index < 0)
+                        red_block_debug_stage_index = RED_DEBUG_STAGE_COUNT - 1;
+                }
+                else if (key == 2) // 下键 - 切换到下一个调试阶段
+                {
+                    red_block_debug_stage_index++;
+                    if (red_block_debug_stage_index >= RED_DEBUG_STAGE_COUNT)
+                        red_block_debug_stage_index = 0;
+                }
             }
             system_delay_ms(20);
             continue;
@@ -765,10 +1193,15 @@ void arrow_scan(void)
                 || strcmp(arrow->name, "Gray Image") == 0
                 || strcmp(arrow->name, "Binary Image") == 0
                 || strcmp(arrow->name, "Customized Image") == 0
-                || strcmp(arrow->name, "Model Detect") == 0)
+                || strcmp(arrow->name, "Model Detect") == 0
+                || strcmp(arrow->name, "Red Block Debug") == 0)
+            {
                 menu_action_name = arrow->name;
+            }
             else
+            {
                 arrow_enter();
+            }
         }
         else if (arrow->type != bool_data)
         {

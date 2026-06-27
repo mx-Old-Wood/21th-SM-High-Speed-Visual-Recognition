@@ -173,7 +173,7 @@ int8_t upper_computer_initial(void)
         return -1;
     }
     // UDP 发送 socket
-    if (global_upper_computer->udp.init("192.168.43.7", 8080) != 0)
+    if (global_upper_computer->udp.init("172.21.166.249", 8080) != 0)
     {
         printf("[upper] udp send socket init failed\n");
         upper_computer_destroy(global_upper_computer);
@@ -181,7 +181,7 @@ int8_t upper_computer_initial(void)
         return -1;
     }
     global_upper_computer->udp_ok = 1;
-    printf("[upper] udp send socket ok, target: 192.168.43.7:8080\n");
+    printf("[upper] udp send socket ok, target: 172.21.166.249:8080\n");
     // 指令接收 socket
     global_upper_computer->cmd_sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (global_upper_computer->cmd_sock < 0)

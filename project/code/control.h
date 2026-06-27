@@ -47,6 +47,8 @@ struct model_control_speed // 模型控制速度结构体
 {
     uint8_t block_x;            // 红色色块中心x坐标
     uint8_t block_y;            // 红色色块中心y坐标
+    uint8_t middle_end_row;     // 中间结束行坐标
+    uint8_t middle_end_column;  // 中间结束列坐标
     bool turn_flag;             // 转向
     bool return_flag;           // 回到赛道
 
@@ -116,6 +118,7 @@ struct BLDC_control_struct // BLDC控制结构体
     bool start_lock;
     uint16_t bldc_constant_pwm;
 };
+void bldc_control_start(void);
 extern BLDC_control_struct BLDC_control;
 //=================================================== BLDC 电机控制 =================================================
 

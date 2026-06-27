@@ -331,31 +331,31 @@ void thread_model()
     {
         if (system_self_lock && green_detect && BLDC_control.start_lock)
         {
-            // // 红色色块检测：未检测到时每2帧检测一次，检测到后或转向阶段每帧都检测
-            // if (stop.detect_RGB_red == true || model_control.turn_flag == true)
-            // {
-                // detect_red_block();
-                // // 检测到合格色块 → 进行模型推理
-                // if (stop.detect_RGB_red == true && model_type == 0 && model_area > DEAL_MODEL_AREA && model_area < MAX_MODEL_AREA)
-                // {
-                //     if (Active_classifier.captureFrame())
-                //     {
-                //         Active_classifier.runInference();
-                //         detect_model();
-                //     }
-                // }
-                // // 转向阶段色块消失 → 进入回赛道阶段
-                // if (model_control.turn_flag == true && stop.detect_RGB_red == false)
-                // {
-                //     model_control.turn_flag = false;
-                //     model_control.return_flag = true;
-                // }
-            // }
-            // else if (++red_detect_count >= 2)
-            // {
-            //     red_detect_count = 0;
-            //     detect_red_block();
-            // }
+            // 红色色块检测：未检测到时每2帧检测一次，检测到后或转向阶段每帧都检测
+            if (stop.detect_RGB_red == true || model_control.turn_flag == true)
+            {
+                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+                // 检测到合格色块 → 进行模型推理
+                if (stop.detect_RGB_red == true && model_type == 0 && red_block_area > DEAL_MODEL_AREA && red_block_area < MAX_MODEL_AREA)
+                {
+                    if (Active_classifier.captureFrame())
+                    {
+                        Active_classifier.runInference();
+                        detect_model();
+                    }
+                }
+                // 转向阶段色块消失 → 进入回赛道阶段
+                if (model_control.turn_flag == true && stop.detect_RGB_red == false)
+                {
+                    model_control.turn_flag = false;
+                    model_control.return_flag = true;
+                }
+            }
+            else if (++red_detect_count >= 2)
+            {
+                red_detect_count = 0;
+                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+            }
         }
         else
         {

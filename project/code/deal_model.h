@@ -6,27 +6,87 @@
 //=================================================== 色块识别 =================================================
 #define  USE_GREEN_DETECT           (1)         // 是否使用绿色检测进行发车
 #define  MIN_START_AERA             (2000.0)    // 最小发车面积阈值 2000.0 ( < 4000 )
-#define  MIN_AREA                   (90.0)      // 最小色块面积 55cm 90.0
-#define  MAX_AREA                   (840.0)     // 最大色块面积 15cm 840.0
-#define  DEAL_MODEL_AREA            (170.0)     // 模型识别最小面积阈值 40cm 170.0
+#define  MIN_AREA                   (0.0)       // 最小色块面积 55cm 90.0
+#define  MAX_AREA                   (1840.0)    // 最大色块面积 15cm 840.0
+#define  DEAL_MODEL_AREA            (100.0)     // 模型识别最小面积阈值 彩钻风100 35cm,灵眼100 30cm
 #define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 20cm 600.0
 #define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
 
+struct FindBlockResult // 寻找红色色块结果结构体
+{
+    bool found;                     // 是否找到红色色块
+    float area;                     // 色块面积
+    float angle;                    // 色块旋转角度
+    cv::Rect bounding_box;          // 色块边界框（左上角坐标和宽高）
+    cv::RotatedRect rotated_box;    // 旋转矩形边界框（中心坐标、尺寸和旋转角度）
+    cv::Point2f quad[4];            // 有序四边形（左上、右上、右下、左下）
+    bool quad_valid;                // 四边形是否有效
+    cv::Point2f panel_quad[4];      // 红条上方的牌面候选四边形（左上、右上、右下、左下）
+    bool panel_valid;               // 上方面板候选是否可靠
+    float panel_score;              // 上方面板候选得分，供ROI融合时决定信任度
+};
+
+enum RedRoiStrategyId
+{
+    RedRoiStrategyNone = 0,
+    RedRoiStrategyMain = 1,
+    RedRoiStrategyFallback = 2,
+    RedRoiStrategySafeguard = 3,
+    RedRoiStrategyCoarse = 4,
+};
+
+struct RedTimingStats
+{
+    long long detect_time_us = 0;
+    long long roi_time_us = 0;
+    long long chain_time_us = 0;
+};
+
+struct RedRuntimeState
+{
+    uint8_t active_strategy = RedRoiStrategyNone;
+    cv::RotatedRect locked_rr;
+    cv::Point2f locked_quad[4] = {};
+    float locked_confidence = 0.0f;
+    uint8_t locked_source_kind = 0;
+    bool locked_valid = false;
+};
+
 extern uint8_t model_coord_flag; // 色块坐标标志位
 extern float red_block_area; // 红色色块面积
-extern float model_area; // 模型面积
 extern int16_t bottom_left_x, bottom_left_y, red_block_w, red_block_h;
+extern FindBlockResult Red;
+extern RedTimingStats g_red_timing;
+extern RedRuntimeState g_red_runtime;
 
-bool detect_red_block(void); // 搜索红色色块
-float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 搜索绿色色块
+#define red_detect_time_us          (g_red_timing.detect_time_us)
+#define red_roi_time_us             (g_red_timing.roi_time_us)
+#define red_chain_time_us           (g_red_timing.chain_time_us)
+
+#define g_red_roi_active_strategy   (g_red_runtime.active_strategy)
+#define g_red_roi_locked_rr         (g_red_runtime.locked_rr)
+#define g_red_roi_locked_quad       (g_red_runtime.locked_quad)
+#define g_red_roi_locked_confidence (g_red_runtime.locked_confidence)
+#define g_red_roi_locked_source_kind (g_red_runtime.locked_source_kind)
+#define g_red_roi_locked_valid      (g_red_runtime.locked_valid)
+
+bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col);      // 搜索红色色块
+float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col);   // 搜索绿色色块
 //=================================================== 色块识别 =================================================
 
 //=================================================== 模型识别 =================================================
-#define ROI_MIN_AREA               (32 * 32)    // ROI最小面积（像素），过小可能是噪声
-#define DEVIATION_THRESHOLD_LOW    (10.0f)      // 偏差阈值(低等级)
-#define DEVIATION_THRESHOLD_HIGH   (25.0f)      // 偏差阈值(高等级)
-#define CONFIDENCE_THRESHOLD       (0.5f)       // 置信度阈值，低于此值的预测直接丢弃（0~1）
-#define MAJORITY_FILTER_SIZE       (3)          // 多数投票滤波窗口大小
+#define  ROI_MIN_AREA               (32 * 32)    // ROI最小面积（像素），过小可能是噪声
+#define  MODEL_INOUT_SIZE           (48)         // 模型输入图像尺寸（假设输入为正方形）
+#define  USE_ROTATION_ROI_NORMALIZE (0)         // 1: 保留红块并做旋转归一化 0: 关闭该路径
+#define  USE_PERSPECTIVE_CORRECT    (1)          // 1: 透视矫正ROI  0: 轴对齐裁剪（保持原始透视）
+#define  CAMERA_MODEL_USE_BGR_DIRECT (1)         // 1: 模型图像走纯BGR(8bit/通道) 0: 走BGR565来回(5-6-5bit/通道,有损)
+#define  USE_MODEL_ROI_WEAK_CORRECT (0)          // 1: 旋转后追加轻量弱矫正 0: 仅旋转归一化
+#define  MODEL_ROI_WEAK_CORRECT_MAX (0.55f)      // 弱矫正最大强度，避免回到强透视带来的细节损伤
+#define  MODEL_ROI_WARP_INTERP      (cv::INTER_LINEAR) // 几何归一化插值方式，兼顾自然边缘与细节保留
+#define  MODEL_ROI_RESIZE_INTERP    (cv::INTER_LANCZOS4) // ROI缩放插值方式，提升小目标细节保留
+#define  MODEL_ROI_EXTRA_PAD        (4)          // 几何归一化前额外安全边，降低边缘被截概率
+#define  CONFIDENCE_THRESHOLD       (0.3f)       // 置信度阈值，低于此值的预测直接丢弃（0~1）
+#define  MAJORITY_FILTER_SIZE       (5)          // 多数投票滤波窗口大小
 
 enum image_categories
 {
@@ -57,12 +117,15 @@ struct MajorityVoteFilter // 多数投票滤波器结构体
 };
 
 void detect_model(void); // 搜索模型
+bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
+                   bool draw_result = false,
+                   cv::Mat* warped_symbol_roi = nullptr);  // 红块区域 → 几何归一化 → 分类输入
 void majority_vote_free(MajorityVoteFilter *filter); // 释放多数投票滤波器内存
 //=================================================== 模型识别 =================================================
 
 //=================================================== tensorflow =================================================
-#define  TFLITE_INPUT_WIDTH             (32)            // tensorflow模型输入图像宽度（根据实际模型调整）
-#define  TFLITE_INPUT_HEIGHT            (32)            // tensorflow模型输入图像高度（根据实际模型调整）
+#define  TFLITE_INPUT_WIDTH             (48)            // tensorflow模型输入图像宽度（根据实际模型调整）
+#define  TFLITE_INPUT_HEIGHT            (48)            // tensorflow模型输入图像高度（根据实际模型调整）
 #define  TFLITE_INPUT_CHANNEL           (3)             // tensorflow模型输入图像通道数（RGB=3）
 #define  TFLITE_OUTPUT_CLASS_NUM        (3)             // tensorflow模型输出类别数（根据实际任务调整）
 #define  TFLITE_INPUT_SIZE              (TFLITE_INPUT_WIDTH * TFLITE_INPUT_HEIGHT * TFLITE_INPUT_CHANNEL) // 输入总元素数
@@ -78,6 +141,8 @@ public:
     bool init(zf_device_uvc* uvc); // 初始化模型处理器，传入摄像头对象指针
     bool captureFrame(); // 捕获当前摄像头帧并进行预处理，准备输入模型
     bool runInference(); // 运行模型推理，返回是否成功
+    bool save_current_roi_jpg(const char *path = nullptr, int quality = 95) const; // 保存当前ROI图像到JPG
+    bool save_current_training_pack_jpgs(const char *path_prefix = nullptr, int quality = 95) const; // 保存原图/几何归一化中间图/最终ROI三份JPG
     int16_t getPredictionIndex() const { return max_index_; } // 获取预测类别索引
     float getPredictionConfidence() const { return max_confidence_; } // 获取预测类别置信度
     const char* getPredictionLabel() const { return class_labels[max_index_]; } // 获取预测类别标签
@@ -95,6 +160,7 @@ private:
     cv::Mat resized_img_; // 模型输入尺寸的图像（BGR格式）
     cv::Mat float_img_; // 模型输入格式的图像（浮点数格式，归一化）
     cv::Mat roi_img_; // 模型输入的ROI图像（根据需要裁剪）
+    cv::Mat warped_symbol_img_; // 几何归一化后、缩放前的中间图像
     cv::Rect roi_rect_; // ROI矩形定义（相对于原始图像坐标系）
     int16_t frame_count_; // 已处理帧数（用于日志控制）
     bool first_frame_logged_; // 是否已打印第一帧的预处理日志（调试用）
@@ -113,8 +179,8 @@ private:
 //=================================================== tensorflow =================================================
 
 //=================================================== NCNN =================================================
-#define  NCNN_INPUT_WIDTH               (32)            // NCNN模型输入图像宽度（根据实际模型调整）
-#define  NCNN_INPUT_HEIGHT              (32)            // NCNN模型输入图像高度（根据实际模型调整）
+#define  NCNN_INPUT_WIDTH               (48)            // NCNN模型输入图像宽度（根据实际模型调整）
+#define  NCNN_INPUT_HEIGHT              (48)            // NCNN模型输入图像高度（根据实际模型调整）
 #define  NCNN_OUTPUT_CLASS_NUM          (6)             // NCNN模型输出类别数（根据实际任务调整）
 #define  NCNN_NUM_THREADS               (1)             // NCNN推理线程数
 #define  NCNN_DEFAULT_PARAM_PATH        "tiny_classifier_fp32.ncnn.param" // 默认模型参数文件路径
@@ -129,6 +195,8 @@ public:
     bool init(); // 初始化NCNN模型处理器
     bool captureFrame(); // 捕获当前摄像头帧，调用extract_model_roi提取ROI
     bool runInference(); // 运行模型推理，返回是否成功
+    bool save_current_roi_jpg(const char *path = nullptr, int quality = 95) const; // 保存当前ROI图像到JPG
+    bool save_current_training_pack_jpgs(const char *path_prefix = nullptr, int quality = 95) const; // 保存原图/几何归一化中间图/最终ROI三份JPG
     int16_t getPredictionIndex() const { return max_index_; } // 获取预测类别索引
     float getPredictionConfidence() const { return max_confidence_; } // 获取预测类别置信度
     const char* getPredictionLabel() const; // 获取预测类别标签
@@ -159,6 +227,7 @@ private:
     cv::Mat resized_img_; // 模型输入尺寸的图像
     cv::Mat rgb_img_; // BGR转RGB后的图像
     cv::Mat roi_img_; // 模型输入的ROI图像（从src_img_裁剪）
+    cv::Mat warped_symbol_img_; // 几何归一化后、缩放前的中间图像
     cv::Rect roi_rect_; // ROI矩形定义（相对于原始图像坐标系）
     int16_t frame_count_; // 已处理帧数
     bool first_frame_logged_; // 是否已打印第一帧的预处理日志（调试用）
@@ -173,6 +242,9 @@ private:
 #define  LOG_PRINT_FREQUENCY        (1)                 // 每N帧打印一次推理结果（降低刷屏频率）
 #define  ENABLE_FIRST_FRAME_DEBUG   (true)              // 打印第一帧的完整预处理日志（调试用）
 #define  MODEL_TESTING              (0)                 // 模型测试标志位，0-禁用模型测试代码块 1-启用模型测试代码块
+#define  ENABLE_MODEL_OUTPUT_JPG    (1)                 // 模型输出照片保存总开关：0-禁用 1-启用
+#define  ENABLE_MODEL_ROI_JPG       (1)                 // 最终ROI照片保存开关：0-禁用 1-启用
+#define  ENABLE_MODEL_PACK_JPG      (1)                 // 三图训练包保存开关：0-禁用 1-启用
 
 void debug_log_printf_callback(const char* s); // 调试日志打印回调函数声明
 //=================================================== 模型调试 =================================================
