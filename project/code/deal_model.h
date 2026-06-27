@@ -6,9 +6,9 @@
 //=================================================== 色块识别 =================================================
 #define  USE_GREEN_DETECT           (1)         // 是否使用绿色检测进行发车
 #define  MIN_START_AERA             (2000.0)    // 最小发车面积阈值 2000.0 ( < 4000 )
-#define  MIN_AREA                   (0.0)      // 最小色块面积 55cm 90.0
-#define  MAX_AREA                   (1840.0)     // 最大色块面积 15cm 840.0
-#define  DEAL_MODEL_AREA            (100.0)     // 模型识别最小面积阈值 40cm 170.0
+#define  MIN_AREA                   (0.0)       // 最小色块面积 55cm 90.0
+#define  MAX_AREA                   (1840.0)    // 最大色块面积 15cm 840.0
+#define  DEAL_MODEL_AREA            (100.0)     // 模型识别最小面积阈值 彩钻风100 35cm,灵眼100 30cm
 #define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 20cm 600.0
 #define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
 
@@ -79,6 +79,7 @@ float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int1
 #define  MODEL_INOUT_SIZE           (48)         // 模型输入图像尺寸（假设输入为正方形）
 #define  USE_ROTATION_ROI_NORMALIZE (0)         // 1: 保留红块并做旋转归一化 0: 关闭该路径
 #define  USE_PERSPECTIVE_CORRECT    (1)          // 1: 透视矫正ROI  0: 轴对齐裁剪（保持原始透视）
+#define  CAMERA_MODEL_USE_BGR_DIRECT (1)         // 1: 模型图像走纯BGR(8bit/通道) 0: 走BGR565来回(5-6-5bit/通道,有损)
 #define  USE_MODEL_ROI_WEAK_CORRECT (0)          // 1: 旋转后追加轻量弱矫正 0: 仅旋转归一化
 #define  MODEL_ROI_WEAK_CORRECT_MAX (0.55f)      // 弱矫正最大强度，避免回到强透视带来的细节损伤
 #define  MODEL_ROI_WARP_INTERP      (cv::INTER_LINEAR) // 几何归一化插值方式，兼顾自然边缘与细节保留

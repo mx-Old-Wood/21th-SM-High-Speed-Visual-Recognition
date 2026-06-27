@@ -2508,21 +2508,25 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     }
 
     // 符号区高度自适应：直道时符号紧贴红条上方，弯道时透视拉伸需要更多高度
-    const float MODEL_ROI_HEIGHT_STRAIGHT = 0.90f;  // 直道高度倍率
+    const float MODEL_ROI_HEIGHT_STRAIGHT = 0.10f;  // 直道高度倍率
     const float MODEL_ROI_HEIGHT_CURVE   = 2.10f;   // 弯道高度倍率
     float height_mult = MODEL_ROI_HEIGHT_STRAIGHT
                       + (MODEL_ROI_HEIGHT_CURVE - MODEL_ROI_HEIGHT_STRAIGHT) * curve_ratio;
 
-    float top_margin_px = 2.0f + 3.0f * far_ratio;
-    float roi_height_meas = red_height * (height_mult + 0.18f * far_ratio) + top_margin_px;
+    // far_ratio 对高度的影响也随 curve_ratio 缩放：直道几乎不加，弯道保持充分补偿
+    float far_height_factor = 0.02f + 0.18f * curve_ratio;
+    float top_margin_px     = 0.5f + 0.5f * far_ratio * (0.2f + 0.8f * curve_ratio);
+    float roi_height_meas = red_height * (height_mult + far_height_factor * far_ratio) + top_margin_px;
     if (panel_height > 2.0f)
     {
         float panel_target_height = panel_height + 1.2f + top_margin_px * 0.25f;
         roi_height_meas = std::max(roi_height_meas, panel_target_height);
     }
+    // clamp 上限也随 curve_ratio 缩放：直道紧上限，弯道宽上限
+    float clamp_upper_margin = 0.20f + 0.50f * curve_ratio;
     roi_height_meas = std::clamp(roi_height_meas,
                                  red_height * (height_mult - 0.20f) + top_margin_px * 0.40f,
-                                 red_height * (height_mult + 0.50f + 0.12f * far_ratio) + top_margin_px);
+                                 red_height * (height_mult + clamp_upper_margin + 0.12f * far_ratio) + top_margin_px);
 
     float top_expand = bottom_width * (0.015f + 0.020f * far_ratio + 0.030f * curve_ratio);
     float top_width_meas = std::clamp(bottom_width + top_expand * 2.0f,
@@ -3057,6 +3061,15 @@ bool TFLiteCameraClassifier::captureFrame()
         return false;
     }
 
+#if CAMERA_MODEL_USE_BGR_DIRECT
+    // 纯 BGR 路径: 绕过 BGR565 精度损失 (8bit/通道 → 8bit/通道, 无损)
+    if (camera.get_frame_bgr(src_img_) != 0)
+    {
+        printf("TFLITE第%d帧:图像为空 (BGR直通)\n", frame_count_ + 1);
+        return false;
+    }
+#else
+    // BGR565 路径: BGR565(5-6-5bit) → BGR(8bit) 精度损失 (兼容旧逻辑)
     if (rgb_image_ptr == nullptr)
     {
         return false;
@@ -3069,6 +3082,7 @@ bool TFLiteCameraClassifier::captureFrame()
         printf("TFLITE第%d帧:图像为空\n", frame_count_ + 1);
         return false;
     }
+#endif
     // 提取ROI区域
     if (!get_model_roi(src_img_, roi_img_, roi_rect_, false, &warped_symbol_img_))
     {
@@ -3374,6 +3388,15 @@ bool NCNNCameraClassifier::captureFrame()
         return false;
     }
 
+#if CAMERA_MODEL_USE_BGR_DIRECT
+    // 纯 BGR 路径: 绕过 BGR565 精度损失 (8bit/通道 → 8bit/通道, 无损)
+    if (camera.get_frame_bgr(src_img_) != 0)
+    {
+        printf("NCNN: 第%d帧:图像为空 (BGR直通)\n", frame_count_ + 1);
+        return false;
+    }
+#else
+    // BGR565 路径: BGR565(5-6-5bit) → BGR(8bit) 精度损失 (兼容旧逻辑)
     if (rgb_image_ptr == nullptr)
     {
         return false;
@@ -3386,6 +3409,7 @@ bool NCNNCameraClassifier::captureFrame()
         printf("NCNN: 第%d帧:图像为空\n", frame_count_ + 1);
         return false;
     }
+#endif
 
     // 提取ROI区域
     if (!get_model_roi(src_img_, roi_img_, roi_rect_, false, &warped_symbol_img_))
