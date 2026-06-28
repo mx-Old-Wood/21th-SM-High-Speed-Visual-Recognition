@@ -154,6 +154,12 @@ void speed_calculate_dir(void)
         #endif
         // 红色色块减速 + 模型转向 + 回赛道
         bool red_block_phase = (stop.detect_RGB_red || model_control.turn_flag || model_control.return_flag);
+        if (model_type != last_model_type && model_type == 3)
+        {
+            model_type = 0;
+            last_model_type = 0;
+            model_control.return_flag = true;
+        }
         if(red_block_phase)
         {
             // 识别红色色块阶段及转向/回赛道阶段使用不同的速度系数

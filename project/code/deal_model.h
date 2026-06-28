@@ -84,7 +84,7 @@ float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int1
 #define  MODEL_ROI_RESIZE_INTERP    (cv::INTER_LANCZOS4) // ROI缩放插值方式，提升小目标细节保留
 #define  MODEL_ROI_EXTRA_PAD        (4)          // 几何归一化前额外安全边，降低边缘被截概率
 #define  CONFIDENCE_THRESHOLD       (0.5f)       // 置信度阈值，低于此值的预测直接丢弃（0~1）
-#define  MAJORITY_FILTER_SIZE       (5)          // 多数投票滤波窗口大小
+#define  MAJORITY_FILTER_SIZE       (4)          // 多数投票滤波窗口大小
 
 enum image_categories
 {

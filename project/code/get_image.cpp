@@ -647,12 +647,16 @@ void calculate_far_differ(void)
         float far_sum_differ = 0.0;
         // 绕行阶段：实时跟踪跳变线，轻量滤波抑制噪声
         static float detour_target = 0;
-        if (model_control.turn_flag) {
+        if (model_control.turn_flag)
+        {
             float found = (float)verge.detour_trail((last_model_type == 1) ? 1 : 2);
-            if (found != 0) {
+            if (found != 0)
+            {
                 detour_target = (detour_target == 0) ? found : (0.25f * detour_target + 0.75f * found);
             }
-        } else {
+        } 
+        else
+        {
             detour_target = 0;
         }
         // 从 far_line 开始查找远端误差
