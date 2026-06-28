@@ -7,8 +7,8 @@
 #define USE_TCP_SERVER      (0)              // 0：不开启TCP 1：TCP传输RGB彩色图像 2：TCP传输灰度图像 3：TCP传输赛道图像 4：示波器示数
 #define USE_GRAY_DETECT     (1)              // 0：不开启灰度显示色块 1：开启灰度显示色块
 #define SHOW_MODEL_ROI      (0)              // 0：不显示模型识别ROI 1：显示模型识别ROI 仅在彩色图像传输模式下有效
-// #define SERVER_IP           "192.168.43.7"   // TCP服务端的IP地址
-#define SERVER_IP           "192.168.43.26"   // TCP服务端的IP地址
+#define SERVER_IP           "192.168.43.7"   // TCP服务端的IP地址
+// #define SERVER_IP           "192.168.43.26"   // TCP服务端的IP地址
 // #define SERVER_IP           "192.168.172.144"   // TCP服务端的IP地址
 #define PORT                8080             // TCP通信端口号
 
@@ -54,10 +54,13 @@ void esc_set_duty(uint16_t duty); // 电调设置占空比
 #endif
 
 extern bool green_detect;
+#if 1 == MODEL_SELECTION
 class TFLiteCameraClassifier;
 extern TFLiteCameraClassifier TFLiteclassifier;
+#elif 2 == MODEL_SELECTION
 class NCNNCameraClassifier;
 extern NCNNCameraClassifier NCNNclassifier;
+#endif
 
 void update_model_roi_display_state(void); // 更新模型ROI显示状态
 void draw_rect_rgb565(uint16_t* buf, int16_t width, int16_t height, int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color);

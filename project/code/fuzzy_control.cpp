@@ -137,7 +137,7 @@ int16_t FuzzyController::fuzzy_speed_control(float err, int16_t base_speed) cons
     // 硬限幅兜底
     raw_ratio = (raw_ratio > FZ_SPEED_MAX_RATIO) ? FZ_SPEED_MAX_RATIO : raw_ratio;
     raw_ratio = (raw_ratio < FZ_SPEED_MIN_RATIO) ? FZ_SPEED_MIN_RATIO : raw_ratio;
-    // 对称步进限幅：减速每3次-1，加速每5次+1
+    // 非对称步进限幅：减速每2次-1，加速每6次+1（减速更激进，加速更保守）
     float current_speed = filtered_ratio * (float)base_speed;
     float target_speed = raw_ratio * (float)base_speed;
     float diff = target_speed - current_speed;

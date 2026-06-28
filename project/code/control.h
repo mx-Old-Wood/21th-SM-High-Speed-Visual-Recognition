@@ -9,7 +9,7 @@
 #define OVERLOAD_SPEED_THRESHOLD            (50)    // 过载速度阈值
 #define FILTER_SIZE                         (4)     // 滤波窗口大小
 #define DETECT_DECREASE_SPEED               (0.2f)  // 红色色块减速速度系数
-#define TURN_SPEED                          (0.8f)  // 转弯速度系数
+#define TURN_SPEED                          (0.9f)  // 转弯速度系数
 #define ERROR_INTEGRAL                      (40)    // 积分分离
 
 extern int16_t set_speed;
@@ -33,24 +33,24 @@ struct departure_struct // 发车结构体
     int16_t limit_pwm_max;      // 最大PWM限幅
 };
 extern departure_struct departure;
-struct motor_stop // 电机停止结构体
+struct motor_stop // 电机停止结构体（跨核共享：模型线程写入/速度线程读取）
 {
-    uint8_t stop_flag;
-    uint8_t finish_stop_flag;
-    bool detect_RGB_red;
-    bool misjudge_flag;
+    volatile uint8_t stop_flag;
+    volatile uint8_t finish_stop_flag;
+    volatile bool    detect_RGB_red;
+    volatile bool    misjudge_flag;
 
     motor_stop() : stop_flag(0), finish_stop_flag(0), detect_RGB_red(false), misjudge_flag(false) {}
 };
 extern motor_stop stop;
-struct model_control_speed // 模型控制速度结构体
+struct model_control_speed // 模型控制速度结构体（跨核共享：速度线程写入/模型线程读取）
 {
     uint8_t block_x;            // 红色色块中心x坐标
     uint8_t block_y;            // 红色色块中心y坐标
     uint8_t middle_end_row;     // 中间结束行坐标
     uint8_t middle_end_column;  // 中间结束列坐标
-    bool turn_flag;             // 转向
-    bool return_flag;           // 回到赛道
+    volatile bool turn_flag;    // 转向（跨核共享）
+    volatile bool return_flag;  // 回到赛道（跨核共享）
 
     model_control_speed() : block_x(0), block_y(0), turn_flag(false), return_flag(false) {}
 };

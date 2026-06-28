@@ -105,8 +105,6 @@ public:
     int8 set_contrast(int32_t value);
     int8 set_brightness(int32_t value);
 
-    // ---- 调试 ----
-    int8 compare_bgr565_loss(const char *save_dir = "/tmp") const;
 };
 
 extern Camera camera;              // 摄像头全局对象

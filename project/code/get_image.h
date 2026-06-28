@@ -20,8 +20,8 @@ void display_image(void); // 显示图像
 //=================================================== 识别色块区域 =================================================
 #define DETECT_MIN_ROW              (100)               // 色块检测最小行
 #define DETECT_MAX_ROW              (180)               // 色块检测最大行   
-#define DETECT_MIN_COLUMN           (60)                // 色块检测最小列
-#define DETECT_MAX_COLUMN           (260)               // 色块检测最大列
+#define DETECT_MIN_COLUMN           (70)                // 色块检测最小列
+#define DETECT_MAX_COLUMN           (250)               // 色块检测最大列
 //=================================================== 识别色块区域 =================================================
 
 //=================================================== 图像处理 =================================================
@@ -62,6 +62,7 @@ struct boundary // 边界
     void search_left_inflection(uint8_t start_row, uint8_t end_row);
     void search_right_inflection(uint8_t start_row, uint8_t end_row);
     void linear_function_draw_line(uint8_t start_row, uint8_t end_row, float k, float b, uint8_t type);
+    uint8_t detour_trail(uint8_t type); // 绕行循迹：找图像中心的黑白跳变边线当作中线跟随，type:1=左转 2=右转，返回找到的列坐标(0=未找到)
 };
 extern boundary verge;
 struct white_column // 最长白列
@@ -93,17 +94,11 @@ extern middle_line center;
 //=================================================== 图像处理 =================================================
 
 //=================================================== 偏差处理 =================================================
-#define DISTANCE_PERSPECTIVE_START  (20)                // 起始距离(cm)
-#define DISTANCE_PERSPECTIVE_STEP   (5)                 // 步长(cm)
-#define DISTANCE_PERSPECTIVE_COUNT  (27)                // 表项数 
-#define SPEED_CONVERSION            (1.5f)              // 速度100 = 150cm/s (物理速度 cm/s = set_speed * SPEED_TO_CM_S)
-#define PREVIEW_TIME                (0.25f)             // 预览时间(秒), 越小反应越快, 建议0.20~0.30
 #define FAR_DIFFER_MAX              (40.0)              // 60.0 远端偏差最大
 #define MODEL_FAR_DIFFER_MAX        (100.0)             // 60.0 模型远端偏差最大
 #define NEAR_DIFFER_MAX             (20.0)              // 20.0 近端偏差最大
 #define BLDC_DIFFER_MAX             (40.0)              // 20.0 BLDC偏差最大
 #define AMPLIFICATION_DIFFER        (30.0)              // 30.0 放大偏差标准值,二次项增大基准值
-#define DIFFER_BIAS                 (60.0)              // 60.0 基础转向偏差阈值（绕行时中线偏移量，控制转弯强度）
 #define IMAGE_DIFFER_MAX            (240.0)             // 180.0 图像偏差最大
 #define MODEL_IMAGE_DIFFER_MAX      (300.0)             // 260.0 模型图像偏差最大
 #define PID_DIFFER_MAX              (600.0)             // 500.0 PID图像偏差最大
