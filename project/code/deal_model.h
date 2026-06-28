@@ -53,8 +53,6 @@ struct RedRuntimeState
 };
 
 extern uint8_t model_coord_flag; // 色块坐标标志位
-extern float red_block_area; // 红色色块面积
-extern int16_t bottom_left_x, bottom_left_y, red_block_w, red_block_h;
 extern FindBlockResult Red;
 extern RedTimingStats g_red_timing;
 extern RedRuntimeState g_red_runtime;
@@ -85,7 +83,7 @@ float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int1
 #define  MODEL_ROI_WARP_INTERP      (cv::INTER_LINEAR) // 几何归一化插值方式，兼顾自然边缘与细节保留
 #define  MODEL_ROI_RESIZE_INTERP    (cv::INTER_LANCZOS4) // ROI缩放插值方式，提升小目标细节保留
 #define  MODEL_ROI_EXTRA_PAD        (4)          // 几何归一化前额外安全边，降低边缘被截概率
-#define  CONFIDENCE_THRESHOLD       (0.3f)       // 置信度阈值，低于此值的预测直接丢弃（0~1）
+#define  CONFIDENCE_THRESHOLD       (0.5f)       // 置信度阈值，低于此值的预测直接丢弃（0~1）
 #define  MAJORITY_FILTER_SIZE       (5)          // 多数投票滤波窗口大小
 
 enum image_categories

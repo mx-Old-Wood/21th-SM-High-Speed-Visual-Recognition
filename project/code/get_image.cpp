@@ -128,10 +128,11 @@ void display_image(void)
     // 绘制红色色块矩形框 (灰度坐标)
     if (stop.detect_RGB_red || model_control.turn_flag || model_control.return_flag)
     {
-        int16_t bx = bottom_left_x/2;
-        int16_t by = bottom_left_y/2;
-        int16_t bw = red_block_w/2;
-        int16_t bh = red_block_h/2;
+        const auto& bb = Red.bounding_box;
+        int16_t bx = bb.x / 2;
+        int16_t by = (bb.y + bb.height) / 2;
+        int16_t bw = bb.width / 2;
+        int16_t bh = bb.height / 2;
         int16_t block_top = by - bh;
         int16_t block_bottom = by;
         int16_t block_left = bx;

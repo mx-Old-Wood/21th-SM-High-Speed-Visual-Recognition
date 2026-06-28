@@ -2,15 +2,12 @@
 
 // 色块检查
 uint8_t model_coord_flag = 0; // 0:未获取坐标 1:已获取坐标
-float red_block_area = 0.0f; // 红色色块面积
-int16_t bottom_left_x = 0, bottom_left_y = 0, red_block_w = 0, red_block_h = 0;
 FindBlockResult Red;
 RedTimingStats g_red_timing;
 RedRuntimeState g_red_runtime;
 // 模型识别
 uint8_t model_type = 0; // Weapon(left):1;Supplies(right):2;Vehicle:3
 uint8_t last_model_type = 0;
-int8_t model_output[5] = {-1, -1, -1, -1, -1}; // 模型输出缓冲区（根据实际模型输出调整）
 const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与train.py提示顺序一致
 
 //=================================================== 色块识别 =================================================
@@ -1868,8 +1865,7 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                 copy_quad(red_debug_refined_quad, raw_quad);
                 best_rect = Red.rotated_box.boundingRect();
                 best_rect &= cv::Rect(0, 0, roi_w, roi_h);
-                red_block_area = pre_candidate.contour_area;
-                Red.area = red_block_area;
+                Red.area = pre_candidate.contour_area;
                 Red.bounding_box = best_rect;
                 best_panel_valid = false;
                 best_panel_score = 0.0f;
@@ -1993,10 +1989,6 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         }
         if(find_block)
         {
-            bottom_left_x = best_rect.x + col_min;
-            bottom_left_y = best_rect.y + row_min + best_rect.height;
-            red_block_w = best_rect.width;
-            red_block_h = best_rect.height;
             stop.detect_RGB_red = true;
             Red.bounding_box = cv::Rect(best_rect.x + col_min, best_rect.y + row_min,
                                         best_rect.width, best_rect.height);
@@ -2177,57 +2169,64 @@ void detect_model(void)
         i = 0;
     }
     #else
-    static uint8_t i = 0;
+    static float accum_score[NCNN_OUTPUT_CLASS_NUM] = {0.0f};
+    static int   frame_count = 0;
+
+    constexpr float SingleShotConf  = 0.90f;    // 单帧高置信直出
+    constexpr float AccumThreshold  = 1.20f;    // 累积阈值：2×0.6 / 3×0.4
+    constexpr int   MaxFrames       = 4;        // 兜底帧数
+
     float confidence = Active_classifier.getPredictionConfidence();
     if(confidence >= CONFIDENCE_THRESHOLD)
     {
-        model_output[i] = Active_classifier.getPredictionIndex();
+        accum_score[Active_classifier.getPredictionIndex()] += confidence;
     }
-    else
-    {
-        model_output[i] = -1; // 低于阈值，丢弃本次预测
-    }
-    i = (i + 1) % 5;
-    // 5帧窗口多数投票：统计各类别出现次数
-    int count[NCNN_OUTPUT_CLASS_NUM] = {0};
-    int valid_frames = 0;
-    for(int j = 0; j < 5; j++)
-    {
-        if(model_output[j] >= 0)
-        {
-            count[model_output[j]]++;
-            valid_frames++;
-        }
-    }
-    int best_class = -1, best_cnt = 0;
+    frame_count++;                               // 每帧都计数，保证低置信度场景也能在4帧内兜底退出
+
+    int best_class = -1;
+    float best_score = 0.0f;
     for(int j = 0; j < NCNN_OUTPUT_CLASS_NUM; j++)
     {
-        if(count[j] > best_cnt)
+        if(accum_score[j] > best_score)
         {
-            best_cnt = count[j];
+            best_score = accum_score[j];
             best_class = j;
         }
     }
-    // 强力共识(≥3票) 或 窗口满5帧且有≥2票 → 输出结果
-    if(!model_finish_flag && (best_cnt >= 3 || (valid_frames >= 5 && best_cnt >= 2)))
+
+    bool single_shot = (confidence >= SingleShotConf);          // 单帧高分
+    bool accum_hit = (best_score >= AccumThreshold);            // 累积达标
+    bool timed_out = (frame_count >= MaxFrames);                // 超时兜底
+    if (!model_finish_flag && (single_shot || accum_hit))
     {
         model_type = model_index_categorize();
         model_finish_flag = true;
-        printf("model output: %s (%.2f) | votes: %d/%d | model type: %d\n",
-               Active_classifier.getPredictionLabel(), confidence, best_cnt, valid_frames, model_type);
+        printf("model output(early): %s (%.2f) | score: %.2f/%df | model type: %d\n",
+               Active_classifier.getPredictionLabel(), confidence,
+               best_score, frame_count, model_type);
     }
-    else if(!model_finish_flag && valid_frames >= 5 && best_cnt < 2) // 5帧满但无2票一致
+    else if (!model_finish_flag && timed_out)
     {
-        model_type = 3; // 识别失败默认载具
+        if (best_class >= 0)
+        {
+            model_type = model_index_categorize();
+            printf("model output(timeout): best=%d score=%.2f/%df | model type: %d\n",
+                   best_class, best_score, frame_count, model_type);
+        }
+        else
+        {
+            model_type = 3;  // 无有效预测，默认载具直行
+            printf("model output failed (no valid pred in %df); model type: %d (default Vehicle)\n",
+                   frame_count, model_type);
+        }
         model_finish_flag = true;
-        printf("model output failed (best=%d cnt=%d/%d); model type: %d (default Vehicle)\n",
-               best_class, best_cnt, valid_frames, model_type);
     }
+
     if(model_finish_flag == true)
     {
-        i = 0;
-        Active_classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
-        memset(model_output, -1, sizeof(model_output));
+        frame_count = 0;
+        memset(accum_score, 0, sizeof(accum_score));
+        Active_classifier.resetMajorityFilter();
         model_finish_flag = false;
     }
     #endif
@@ -3218,7 +3217,7 @@ bool TFLiteCameraClassifier::runInference()
     {
         printf("\033[1;32m[TFLITE第%d帧] %s (%.4f) | 耗时 %lld us\033[0m\n",frame_count_, class_labels[max_index_], max_confidence_, last_inference_time_us_);
         printf("ROI 矩形:x=%d, y=%d, w=%d, h=%d\n", roi_rect_.x, roi_rect_.y, roi_rect_.width, roi_rect_.height);
-        printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
+        printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", Red.bounding_box.x, Red.bounding_box.y + Red.bounding_box.height, Red.bounding_box.width, Red.bounding_box.height);
     }
     return true;
 }
@@ -3552,7 +3551,7 @@ bool NCNNCameraClassifier::runInference()
         printf("\033[1;32m[NCNN第%d帧] %s (%.4f) | 耗时 %lld us\033[0m\n",
                frame_count_, getPredictionLabel(), max_confidence_, last_inference_time_us_);
         printf("ROI 矩形:x=%d, y=%d, w=%d, h=%d\n", roi_rect_.x, roi_rect_.y, roi_rect_.width, roi_rect_.height);
-        printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
+        printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", Red.bounding_box.x, Red.bounding_box.y + Red.bounding_box.height, Red.bounding_box.width, Red.bounding_box.height);
     }
     return true;
 }

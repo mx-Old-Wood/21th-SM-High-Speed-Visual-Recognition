@@ -230,7 +230,7 @@ void thread_image_control()
                 #endif
             }
             // 图像控制逻辑，一次加锁完成采集+灰度+彩色转换
-            if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) == 0)
+            if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) == 3)
             {
                 if (rgb_image_ptr != nullptr || gray_image_ptr != nullptr)
                 {
@@ -336,7 +336,7 @@ void thread_model()
             {
                 detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
                 // 检测到合格色块 → 进行模型推理
-                if (stop.detect_RGB_red == true && model_type == 0 && red_block_area > DEAL_MODEL_AREA && red_block_area < MAX_MODEL_AREA)
+                if (stop.detect_RGB_red == true && model_type == 0 && Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
                 {
                     if (Active_classifier.captureFrame())
                     {
@@ -388,7 +388,7 @@ void thread_menu()
             #if 1 == USE_GREEN_DETECT
             if (system_self_lock && !green_detect)
             {
-                if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) == 0)
+                if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) == 3)
                 {
                     if (rgb_image_ptr != nullptr || gray_image_ptr != nullptr)
                     {

@@ -319,7 +319,7 @@ void UI_menu_display(void)
         }
         if (menu_action_name != nullptr) // 图像显示模式
         {
-            if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) == 0 && (rgb_image_ptr != nullptr || gray_image_ptr != nullptr))
+            if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) >= 1 && (rgb_image_ptr != nullptr || gray_image_ptr != nullptr))
             {
                 uint8_t binary_img[ROW * COL];
                 if (strcmp(menu_action_name, "Color Image") == 0 && rgb_image_ptr != nullptr)
@@ -360,9 +360,8 @@ void UI_menu_display(void)
                     bool roi_valid = false;
                     bool roi_debug_valid = false;
                     bool saved_detect = stop.detect_RGB_red;
-                    int16_t saved_blx = bottom_left_x, saved_bly = bottom_left_y;
-                    int16_t saved_brw = red_block_w, saved_brh = red_block_h;
-                    float saved_area = red_block_area;
+                    cv::Rect saved_bounding_box = Red.bounding_box;
+                    float saved_area = Red.area;
                     uint8_t saved_coord_flag = model_coord_flag;
                     uint8_t saved_block_x = model_control.block_x;
                     uint8_t saved_block_y = model_control.block_y;
@@ -389,7 +388,7 @@ void UI_menu_display(void)
                     {
                         roi_debug_valid = get_model_roi(bgr_menu, debug_roi_img, debug_roi_rect, true);
                     }
-                    if(detected && red_block_area > DEAL_MODEL_AREA && Active_classifier.captureFrame())
+                    if(detected && Red.area > DEAL_MODEL_AREA && Active_classifier.captureFrame())
                     {
                         Active_classifier.runInference();
                         roi_valid = true;
@@ -477,11 +476,8 @@ void UI_menu_display(void)
                     }
 
                     stop.detect_RGB_red = saved_detect;
-                    bottom_left_x = saved_blx;
-                    bottom_left_y = saved_bly;
-                    red_block_w = saved_brw;
-                    red_block_h = saved_brh;
-                    red_block_area = saved_area;
+                    Red.bounding_box = saved_bounding_box;
+                    Red.area = saved_area;
                     model_coord_flag = saved_coord_flag;
                     model_control.block_x = saved_block_x;
                     model_control.block_y = saved_block_y;
@@ -490,9 +486,8 @@ void UI_menu_display(void)
                 else if(strcmp(menu_action_name, "Red Block Debug") == 0 && rgb_image_ptr != NULL && gray_image_ptr != NULL)
                 {
                     bool saved_detect = stop.detect_RGB_red;
-                    int16_t saved_blx = bottom_left_x, saved_bly = bottom_left_y;
-                    int16_t saved_brw = red_block_w, saved_brh = red_block_h;
-                    float saved_area = red_block_area;
+                    cv::Rect saved_bounding_box = Red.bounding_box;
+                    float saved_area = Red.area;
                     uint8_t saved_coord_flag = model_coord_flag;
                     uint8_t saved_block_x = model_control.block_x;
                     uint8_t saved_block_y = model_control.block_y;
@@ -738,11 +733,8 @@ void UI_menu_display(void)
                     }
 
                     stop.detect_RGB_red = saved_detect;
-                    bottom_left_x = saved_blx;
-                    bottom_left_y = saved_bly;
-                    red_block_w = saved_brw;
-                    red_block_h = saved_brh;
-                    red_block_area = saved_area;
+                    Red.bounding_box = saved_bounding_box;
+                    Red.area = saved_area;
                     model_coord_flag = saved_coord_flag;
                     model_control.block_x = saved_block_x;
                     model_control.block_y = saved_block_y;

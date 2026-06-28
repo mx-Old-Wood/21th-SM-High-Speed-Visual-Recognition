@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdio>
 #include <ctime>
+#include <chrono>
 #include <vector>
 #include <cstring>
 #include <sys/mman.h>
@@ -14,24 +15,29 @@ uint8_t* gray_image_ptr = nullptr;  // 灰度图像数据指针，指向摄像�
 
 static std::string build_default_jpg_path()
 {
-    std::time_t now = std::time(nullptr);
+    auto now = std::chrono::system_clock::now();
+    std::time_t time = std::chrono::system_clock::to_time_t(now);
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                  now.time_since_epoch()) % 1000;
+
     std::tm time_info = {};
 #if defined(_WIN32)
-    localtime_s(&time_info, &now);
+    localtime_s(&time_info, &time);
 #else
-    localtime_r(&now, &time_info);
+    localtime_r(&time, &time_info);
 #endif
 
-    char path_buffer[128] = {0};
+    char path_buffer[160] = {0};
     std::snprintf(path_buffer,
                   sizeof(path_buffer),
-                  CAMERA_JPG_SAVE_DIR "/camera_%04d%02d%02d_%02d%02d%02d.jpg",
+                  CAMERA_JPG_SAVE_DIR "/camera_%04d%02d%02d_%02d%02d%02d_%03lld.jpg",
                   time_info.tm_year + 1900,
                   time_info.tm_mon + 1,
                   time_info.tm_mday,
                   time_info.tm_hour,
                   time_info.tm_min,
-                  time_info.tm_sec);
+                  time_info.tm_sec,
+                  static_cast<long long>(ms.count()));
     return std::string(path_buffer);
 }
 
@@ -108,6 +114,17 @@ int Camera::request_buffers(int count)
         if (ioctl(fd_, VIDIOC_QUERYBUF, &buf) == -1)
         {
             std::cerr << "\033[31m[Camera] 查询 V4L2 缓冲区失败 (index=" << i << ")\033[0m" << std::endl;
+            // 回滚已映射的缓冲区
+            for (uint32_t j = 0; j < i; j++)
+            {
+                if (buffers_[j].data != nullptr && buffers_[j].data != MAP_FAILED)
+                {
+                    munmap(buffers_[j].data, buffers_[j].size);
+                    buffers_[j].data = nullptr;
+                }
+            }
+            buffers_.clear();
+            buf_exist_ = false;
             return -1;
         }
 
@@ -120,6 +137,17 @@ int Camera::request_buffers(int count)
         if (buffers_[i].data == MAP_FAILED)
         {
             std::cerr << "\033[31m[Camera] mmap 映射 V4L2 缓冲区失败 (index=" << i << ")\033[0m" << std::endl;
+            // 回滚已映射的缓冲区
+            for (uint32_t j = 0; j < i; j++)
+            {
+                if (buffers_[j].data != nullptr && buffers_[j].data != MAP_FAILED)
+                {
+                    munmap(buffers_[j].data, buffers_[j].size);
+                    buffers_[j].data = nullptr;
+                }
+            }
+            buffers_.clear();
+            buf_exist_ = false;
             return -1;
         }
 
@@ -127,6 +155,23 @@ int Camera::request_buffers(int count)
         if (ioctl(fd_, VIDIOC_QBUF, &buf) == -1)
         {
             std::cerr << "\033[31m[Camera] 初始入队 V4L2 缓冲区失败 (index=" << i << ")\033[0m" << std::endl;
+            // QBUF 失败时当前 buffer 也要 munmap
+            if (buffers_[i].data != nullptr && buffers_[i].data != MAP_FAILED)
+            {
+                munmap(buffers_[i].data, buffers_[i].size);
+                buffers_[i].data = nullptr;
+            }
+            // 回滚前面已映射的
+            for (uint32_t j = 0; j < i; j++)
+            {
+                if (buffers_[j].data != nullptr && buffers_[j].data != MAP_FAILED)
+                {
+                    munmap(buffers_[j].data, buffers_[j].size);
+                    buffers_[j].data = nullptr;
+                }
+            }
+            buffers_.clear();
+            buf_exist_ = false;
             return -1;
         }
     }
@@ -231,13 +276,68 @@ int Camera::get_v4l2_ctrl(uint32_t cid)
 //====================================================================================================================
 
 //-------------------------------------------------------------------------------------------------------------------
-// 阻塞式等待刷新图像帧（V4L2 DQBUF 阻塞模式）
+// 采图解码公共逻辑
+// DQBUF → 解码为BGR → QBUF，结果写入 frame_bgr
+// 调用前需持有 mtx 锁；成功返回 0，失败返回 -1
+//-------------------------------------------------------------------------------------------------------------------
+int Camera::fetch_frame_locked()
+{
+    struct v4l2_buffer buf = {};
+    buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    buf.memory = V4L2_MEMORY_MMAP;
+
+    if (ioctl(fd_, VIDIOC_DQBUF, &buf) == -1)
+    {
+        if (errno == EAGAIN) return -1;
+        std::cerr << "\033[31m[Camera] V4L2 DQBUF 出队失败: " << strerror(errno) << "\033[0m" << std::endl;
+        return -1;
+    }
+
+    try
+    {
+#if (0 == CAMERA_USE_MJPG)
+        cv::Mat yuy2_img(CAMERA_HEIGHT, CAMERA_WIDTH, CV_8UC2, buffers_[buf.index].data);
+        cv::cvtColor(yuy2_img, frame_bgr, cv::COLOR_YUV2BGR_YUY2);
+#else
+        std::vector<uchar> jpeg_data(
+            static_cast<uchar*>(buffers_[buf.index].data),
+            static_cast<uchar*>(buffers_[buf.index].data) + buf.bytesused
+        );
+        frame_bgr = cv::imdecode(jpeg_data, cv::IMREAD_COLOR);
+#endif
+    }
+    catch (const cv::Exception& e)
+    {
+        std::cerr << "\033[31m[Camera] 图像解码异常: " << e.what() << "\033[0m" << std::endl;
+        gray_image = nullptr;
+        rgb_image  = nullptr;
+        ioctl(fd_, VIDIOC_QBUF, &buf);
+        return -1;
+    }
+
+    if (ioctl(fd_, VIDIOC_QBUF, &buf) == -1)
+    {
+        std::cerr << "\033[31m[Camera] V4L2 QBUF 入队失败: " << strerror(errno) << "\033[0m" << std::endl;
+    }
+
+    if (frame_bgr.empty())
+    {
+        std::cerr << "\033[31m[Camera] 图像解码后为空\033[0m" << std::endl;
+        gray_image = nullptr;
+        rgb_image  = nullptr;
+        return -1;
+    }
+
+    return 0;
+}
+
+//-------------------------------------------------------------------------------------------------------------------
+// 阻塞式等待刷新图像帧
 // 线程安全，仅采集并解码原始图像帧不做额外格式转换
 // 返回: 0-获取图像成功  -1-获取图像失败/帧为空/未初始化
 //-------------------------------------------------------------------------------------------------------------------
 int8 Camera::wait_image_refresh()
 {
-    // 确保在获取图像帧时线程安全
     std::lock_guard<std::recursive_mutex> lock(mtx);
 
     if (!buf_exist_)
@@ -246,145 +346,58 @@ int8 Camera::wait_image_refresh()
         return -1;
     }
 
-    // 1. DQBUF — 从驱动获取已填充的缓冲区（阻塞等待）
-    struct v4l2_buffer buf = {};
-    buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-    buf.memory = V4L2_MEMORY_MMAP;
-
-    if (ioctl(fd_, VIDIOC_DQBUF, &buf) == -1)
-    {
-        if (errno == EAGAIN)
-        {
-            return -1;
-        }
-        std::cerr << "\033[31m[Camera] V4L2 DQBUF 出队失败: " << strerror(errno) << "\033[0m" << std::endl;
-        return -1;
-    }
-
-    // 2. 解码图像数据 → BGR
-    try
-    {
-#if (0 == CAMERA_USE_MJPG)
-        // YUY2 无损格式: wrap raw data → cvtColor(YUV2BGR)
-        cv::Mat yuy2_img(CAMERA_HEIGHT, CAMERA_WIDTH, CV_8UC2, buffers_[buf.index].data);
-        cv::cvtColor(yuy2_img, frame_mjpg, cv::COLOR_YUV2BGR_YUY2);
-#else
-        // MJPG 格式: 原始 JPEG 数据 → imdecode → BGR
-        std::vector<uchar> jpeg_data(
-            static_cast<uchar*>(buffers_[buf.index].data),
-            static_cast<uchar*>(buffers_[buf.index].data) + buf.bytesused
-        );
-        frame_mjpg = cv::imdecode(jpeg_data, cv::IMREAD_COLOR);
-#endif
-        if (frame_mjpg.empty())
-        {
-            std::cerr << "\033[31m[Camera] 图像解码后为空\033[0m" << std::endl;
-            // 重置指针
-            gray_image = nullptr;
-            rgb_image  = nullptr;
-            ioctl(fd_, VIDIOC_QBUF, &buf);
-            return -1;
-        }
-    }
-    catch (const cv::Exception& e)
-    {
-        std::cerr << "\033[31m[Camera] 图像解码异常: " << e.what() << "\033[0m" << std::endl;
-        // 重置指针
-        gray_image = nullptr;
-        rgb_image  = nullptr;
-        ioctl(fd_, VIDIOC_QBUF, &buf);
-        return -1;
-    }
-
-    // 3. QBUF — 归还缓冲区给驱动
-    if (ioctl(fd_, VIDIOC_QBUF, &buf) == -1)
-    {
-        std::cerr << "\033[31m[Camera] V4L2 QBUF 入队失败: " << strerror(errno) << "\033[0m" << std::endl;
-    }
-
-    return 0;
+    return fetch_frame_locked();
 }
 
 //====================================================================================================================
-// 一次采集完成灰度+彩色转换
-// 单次加锁完成: V4L2 DQBUF → 解码 → 灰度(resize至160×120) + BGR565转换
-// 避免 wait_image_refresh / get_gray / get_rgb 三次独立加锁的开销
+// 一次采集完成灰度+彩色转换（锁仅覆盖 DQBUF→QBUF，转换在锁外完成）
+// fetch_frame_locked (DQBUF→解码→QBUF) → clone frame_bgr → 锁外 resize + 灰度 + BGR565
+// 返回值（位掩码）:
+//   -1 = 摄像头未初始化或取帧失败
+//    1 = 仅灰度转换成功 (gray_out 有效)
+//    2 = 仅 BGR565 转换成功 (rgb_out 有效)
+//    3 = 全部成功 (gray_out + rgb_out 均有效)
+// 调用方应检查返回值而非仅检查指针，以区分"部分失败"与"全部成功"
 //====================================================================================================================
 int8 Camera::capture_and_convert(uint8_t **gray_out, uint16_t **rgb_out)
 {
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-
-    if (!buf_exist_)
+    cv::Mat bgr_copy;
     {
-        std::cerr << "\033[31m[Camera] 摄像头未初始化！\033[0m" << std::endl;
-        *gray_out = nullptr;
-        *rgb_out  = nullptr;
-        return -1;
-    }
+        std::lock_guard<std::recursive_mutex> lock(mtx);
 
-    // 1. DQBUF — 从驱动获取已填充的缓冲区
-    struct v4l2_buffer buf = {};
-    buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-    buf.memory = V4L2_MEMORY_MMAP;
-
-    if (ioctl(fd_, VIDIOC_DQBUF, &buf) == -1)
-    {
-        std::cerr << "\033[31m[Camera] V4L2 DQBUF 出队失败\033[0m" << std::endl;
-        gray_image = nullptr;
-        rgb_image  = nullptr;
-        *gray_out  = nullptr;
-        *rgb_out   = nullptr;
-        return -1;
-    }
-
-    // 2. 解码 → BGR
-    try
-    {
-#if (0 == CAMERA_USE_MJPG)
-        cv::Mat yuy2_img(CAMERA_HEIGHT, CAMERA_WIDTH, CV_8UC2, buffers_[buf.index].data);
-        cv::cvtColor(yuy2_img, frame_mjpg, cv::COLOR_YUV2BGR_YUY2);
-#else
-        std::vector<uchar> jpeg_data(
-            static_cast<uchar*>(buffers_[buf.index].data),
-            static_cast<uchar*>(buffers_[buf.index].data) + buf.bytesused
-        );
-        frame_mjpg = cv::imdecode(jpeg_data, cv::IMREAD_COLOR);
-#endif
-        if (frame_mjpg.empty())
+        if (!buf_exist_)
         {
-            std::cerr << "\033[31m[Camera] 图像解码后为空\033[0m" << std::endl;
+            std::cerr << "\033[31m[Camera] 摄像头未初始化！\033[0m" << std::endl;
+            *gray_out = nullptr;
+            *rgb_out  = nullptr;
+            return -1;
+        }
+
+        if (fetch_frame_locked() != 0)
+        {
             gray_image = nullptr;
             rgb_image  = nullptr;
             *gray_out  = nullptr;
             *rgb_out   = nullptr;
-            ioctl(fd_, VIDIOC_QBUF, &buf);
             return -1;
         }
-    }
-    catch (const cv::Exception& e)
-    {
-        std::cerr << "\033[31m[Camera] 图像解码异常: " << e.what() << "\033[0m" << std::endl;
-        gray_image = nullptr;
-        rgb_image  = nullptr;
-        *gray_out  = nullptr;
-        *rgb_out   = nullptr;
-        ioctl(fd_, VIDIOC_QBUF, &buf);
-        return -1;
+
+        // clone 后即可释放锁，后续转换不阻塞其他线程访问 frame_bgr
+        bgr_copy = frame_bgr.clone();
     }
 
-    // 3. QBUF — 归还缓冲区给驱动（尽早还，后续处理不阻塞驱动）
-    if (ioctl(fd_, VIDIOC_QBUF, &buf) == -1)
-    {
-        std::cerr << "\033[31m[Camera] V4L2 QBUF 入队失败\033[0m" << std::endl;
-    }
+    // ---- 以下在锁外执行，不阻塞 get_frame_bgr / save_current_frame_jpg / get_frame_bgr_copy ----
 
-    // 4. 先 Resize BGR，再转灰度 —— cvtColor 只处理 160x120=19200 像素（原 320x240=76800 的 25%）
+    int8 result = 0;
+
+    // 灰度：先 Resize 再 cvtColor（只处理 160×120=19200 像素，原 320×240 的 25%）
     try
     {
-        cv::resize(frame_mjpg, frame_resized, cv::Size(CAMERA_WIDTH / 2, CAMERA_HEIGHT / 2));
+        cv::resize(bgr_copy, frame_resized, cv::Size(CAMERA_WIDTH / 2, CAMERA_HEIGHT / 2));
         cv::cvtColor(frame_resized, frame_gray, cv::COLOR_BGR2GRAY);
         gray_image = reinterpret_cast<uint8_t*>(frame_gray.ptr(0));
         *gray_out  = gray_image;
+        result |= 1;
     }
     catch (const cv::Exception& e)
     {
@@ -393,12 +406,13 @@ int8 Camera::capture_and_convert(uint8_t **gray_out, uint16_t **rgb_out)
         *gray_out  = nullptr;
     }
 
-    // 5. BGR565 彩色转换
+    // BGR565 彩色转换
     try
     {
-        cv::cvtColor(frame_mjpg, frame_rgb, cv::COLOR_BGR2BGR565);
+        cv::cvtColor(bgr_copy, frame_rgb, cv::COLOR_BGR2BGR565);
         rgb_image = reinterpret_cast<uint16_t*>(frame_rgb.ptr(0));
         *rgb_out  = rgb_image;
+        result |= 2;
     }
     catch (const cv::Exception& e)
     {
@@ -407,68 +421,7 @@ int8 Camera::capture_and_convert(uint8_t **gray_out, uint16_t **rgb_out)
         *rgb_out  = nullptr;
     }
 
-    return 0;
-}
-
-//====================================================================================================================
-// 获取灰度图像数据指针
-// 线程安全，先校验帧是否为空再转换；返回指针指向内部缓存，下次调用后可能失效
-// 返回: uint8_t* 灰度图像首地址指针，nullptr-未获取到有效图像
-//====================================================================================================================
-uint8_t* Camera::get_gray_image_ptr()
-{
-    // 确保在获取灰度图像时线程安全
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-    // 检查 frame_mjpg 是否为空，避免对空 Mat 做 cvtColor 导致崩溃
-    if (frame_mjpg.empty())
-    {
-        std::cerr << "\033[31m[Camera] 无有效图像帧，无法获取灰度图\033[0m" << std::endl;
-        gray_image = nullptr;
-        return nullptr;
-    }
-    // 转换为灰度图像
-    try
-    {
-        cv::cvtColor(frame_mjpg, frame_gray, cv::COLOR_BGR2GRAY);
-        cv::resize(frame_gray, frame_gray, cv::Size(CAMERA_WIDTH/2, CAMERA_HEIGHT/2)); // 压缩到160*120
-        gray_image = reinterpret_cast<uint8_t*>(frame_gray.ptr(0));
-    }
-    catch (const cv::Exception& e)
-    {
-        std::cerr << "\033[31m[Camera] 灰度转换异常: " << e.what() << "\033[0m" << std::endl;
-        gray_image = nullptr;
-    }
-    return gray_image;
-}
-
-//====================================================================================================================
-// 获取BGR565彩色图像数据指针
-// 线程安全，先校验帧是否为空再转换；返回指针指向内部缓存，下次调用后可能失效
-// 返回: uint16_t* BGR565彩色图像首地址指针，nullptr-未获取到有效图像
-//====================================================================================================================
-uint16_t* Camera::get_rgb_image_ptr()
-{
-    // 确保在获取彩色图像时线程安全
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-    // 检查 frame_mjpg 是否为空，避免对空 Mat 做 cvtColor 导致崩溃
-    if (frame_mjpg.empty())
-    {
-        std::cerr << "\033[31m[Camera] 无有效图像帧，无法获取彩色图\033[0m" << std::endl;
-        rgb_image = nullptr;
-        return nullptr;
-    }
-    // 转换为BGR565彩色图像
-    try
-    {
-        cv::cvtColor(frame_mjpg, frame_rgb, cv::COLOR_BGR2BGR565);
-        rgb_image = reinterpret_cast<uint16_t*>(frame_rgb.ptr(0));
-    }
-    catch (const cv::Exception& e)
-    {
-        std::cerr << "\033[31m[Camera] BGR565转换异常: " << e.what() << "\033[0m" << std::endl;
-        rgb_image = nullptr;
-    }
-    return rgb_image;
+    return result;
 }
 
 //====================================================================================================================
@@ -625,17 +578,17 @@ double Camera::get_current_exposure()
 // 返回 clone() 深拷贝，外部修改不会影响类内原始缓存
 // 返回: cv::Mat 当前BGR原始图像帧的深拷贝副本（空Mat=无有效帧）
 //====================================================================================================================
-cv::Mat Camera::get_frame_mjpg() const
+cv::Mat Camera::get_frame_bgr_copy() const
 {
     // 确保在获取BGR格式原始图像帧时线程安全
     std::lock_guard<std::recursive_mutex> lock(mtx);
     // 检查是否有有效帧
-    if (frame_mjpg.empty())
+    if (frame_bgr.empty())
     {
         return cv::Mat();  // 返回空 Mat
     }
     // 使用 clone() 返回真正的深拷贝，避免外部修改污染内部数据
-    return frame_mjpg.clone();
+    return frame_bgr.clone();
 }
 
 //====================================================================================================================
@@ -649,12 +602,12 @@ int8 Camera::save_current_frame_jpg(const char *path, int quality)
     cv::Mat frame_to_save;
     {
         std::lock_guard<std::recursive_mutex> lock(mtx);
-        if (frame_mjpg.empty())
+        if (frame_bgr.empty())
         {
             std::cerr << "\033[31m[Camera] 无有效图像帧，无法保存 JPG\033[0m" << std::endl;
             return -1;
         }
-        frame_to_save = frame_mjpg.clone();
+        frame_to_save = frame_bgr.clone();
     }
 
     const std::string save_path = (path != nullptr && path[0] != '\0') ? std::string(path) : build_default_jpg_path();
@@ -803,7 +756,18 @@ int8 Camera::init(const char *path)
         return -1;
     }
 
-    // 7. 初始化时默认开启自动曝光
+    // 7. 预热丢帧：UVC 启动后前几帧曝光不稳，丢弃避免影响识别
+    std::cout << "\033[32m[Camera] 预热中，丢弃前 " << CAMERA_WARMUP_FRAMES << " 帧...\033[0m" << std::endl;
+    for (int i = 0; i < CAMERA_WARMUP_FRAMES; i++)
+    {
+        if (wait_image_refresh() != 0)
+        {
+            std::cerr << "\033[31m[Camera] 警告: 预热第 " << (i + 1) << " 帧失败\033[0m" << std::endl;
+        }
+    }
+    std::cout << "\033[32m[Camera] 预热完成\033[0m" << std::endl;
+
+    // 8. 初始化时默认开启自动曝光
     // 使用 std::recursive_mutex 支持同一线程重入加锁，可以安全调用 set_auto_exposure()
     int8 ret = set_auto_exposure(CAMERA_DEFAULT_AUTO_EXPOSURE);
     if (ret != 0)
@@ -811,7 +775,13 @@ int8 Camera::init(const char *path)
         std::cerr << "\033[31m[Camera] 警告: 设置默认自动曝光模式失败\033[0m\n" << std::endl;
     }
 
-    // 8. 读取当前自动曝光模式
+    // 9. 画质默认参数：不强制检查返回值，部分摄像头可能不支持某些控制项
+    // set_sharpness(CAMERA_DEFAULT_SHARPNESS);
+    // set_gamma(CAMERA_DEFAULT_GAMMA);
+    // set_contrast(CAMERA_DEFAULT_CONTRAST);
+    // set_brightness(CAMERA_DEFAULT_BRIGHTNESS);
+
+    // 10. 读取当前自动曝光模式
     double auto_exp_mode = get_auto_exposure_mode();
     std::cout << "\033[32m[Camera] 当前自动曝光模式: " << auto_exp_mode << std::endl;
     return 0;
@@ -922,7 +892,7 @@ int8 Camera::set_brightness(int32_t value)
 
 //-------------------------------------------------------------------------------------------------------------------
 // 获取 BGR 格式图像（绕过 BGR565 精度损失）
-// 返回 frame_mjpg 的深拷贝，数据类型 CV_8UC3，每个通道 8bit，可直接用于模型推理
+// 返回 frame_bgr 的深拷贝，数据类型 CV_8UC3，每个通道 8bit，可直接用于模型推理
 // 返回: 0=成功  -1=无有效帧
 // 使用示例:
 //   cv::Mat bgr;
@@ -933,12 +903,12 @@ int8 Camera::set_brightness(int32_t value)
 int8 Camera::get_frame_bgr(cv::Mat& bgr)
 {
     std::lock_guard<std::recursive_mutex> lock(mtx);
-    if (frame_mjpg.empty())
+    if (frame_bgr.empty())
     {
         std::cerr << "\033[31m[Camera] 无有效图像帧，无法获取 BGR 图像\033[0m" << std::endl;
         return -1;
     }
-    bgr = frame_mjpg.clone();
+    bgr = frame_bgr.clone();
     return 0;
 }
 
@@ -948,29 +918,31 @@ int8 Camera::get_frame_bgr(cv::Mat& bgr)
 //====================================================================================================================
 int8 Camera::compare_bgr565_loss(const char *save_dir) const
 {
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-
-    if (frame_mjpg.empty())
+    cv::Mat bgr_full;
     {
-        std::cerr << "\033[31m[Camera] 无有效图像帧，无法对比 BGR565 精度损失\033[0m" << std::endl;
-        return -1;
+        std::lock_guard<std::recursive_mutex> lock(mtx);
+        if (frame_bgr.empty())
+        {
+            std::cerr << "\033[31m[Camera] 无有效图像帧，无法对比 BGR565 精度损失\033[0m" << std::endl;
+            return -1;
+        }
+        bgr_full = frame_bgr.clone();
     }
 
-    // 1. 原始 BGR（全精度 8-bit/通道）
-    cv::Mat bgr_full = frame_mjpg.clone();
+    // ---- 以下在锁外执行：计算 + 落盘不阻塞采图线程 ----
 
-    // 2. 模拟当前模型路径: BGR → BGR565 → BGR
+    // 1. 模拟当前模型路径: BGR → BGR565 → BGR
     cv::Mat bgr565, bgr_roundtrip;
     cv::cvtColor(bgr_full, bgr565, cv::COLOR_BGR2BGR565);
     cv::cvtColor(bgr565, bgr_roundtrip, cv::COLOR_BGR5652BGR);
 
-    // 3. 计算差值热力图 (放大 10 倍，肉眼可见)
+    // 2. 计算差值热力图 (放大 10 倍，肉眼可见)
     cv::Mat diff;
     cv::absdiff(bgr_full, bgr_roundtrip, diff);
     cv::Mat diff_heat;
-    diff.convertTo(diff_heat, CV_8UC3, 10.0);  // ×10 放大差异
+    diff.convertTo(diff_heat, CV_8UC3, 10.0);
 
-    // 4. 保存
+    // 3. 保存
     std::string dir(save_dir);
     std::string p1 = dir + "/camera_bgr.png";
     std::string p2 = dir + "/camera_bgr565.png";
@@ -980,11 +952,10 @@ int8 Camera::compare_bgr565_loss(const char *save_dir) const
     cv::imwrite(p2, bgr_roundtrip);
     cv::imwrite(p3, diff_heat);
 
-    // 5. 量化统计
-    cv::Scalar mean_err = cv::mean(diff);  // 每通道平均误差
+    // 4. 量化统计
+    cv::Scalar mean_err = cv::mean(diff);
     double total_err = (mean_err[0] + mean_err[1] + mean_err[2]) / 3.0;
 
-    // PSNR
     cv::Mat sqr_diff;
     cv::absdiff(bgr_full, bgr_roundtrip, sqr_diff);
     sqr_diff = sqr_diff.mul(sqr_diff);
