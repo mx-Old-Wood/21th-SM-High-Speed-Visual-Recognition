@@ -2175,8 +2175,9 @@ void detect_model(void)
         Active_classifier.resetMajorityFilter();
         model_finish_flag = false;
     }
+    #endif
 }
-  
+
 /**
  * @brief 初始化多数投票滤波器
  * @param window_size 滑动窗口大小
