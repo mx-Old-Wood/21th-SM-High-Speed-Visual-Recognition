@@ -1,6 +1,6 @@
 #include "control.h"
 
-int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 160; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -167,10 +167,11 @@ void speed_calculate_dir(void)
             left_speed.set  = (speed_differ_out > 0) ? left_pulse - speed_differ_out : left_pulse;
             right_speed.set = (speed_differ_out < 0) ? right_pulse + speed_differ_out : right_pulse;
             // 模型识别刷新后进入转向状态，同时屏蔽出赛道误判停车
-            if(model_type != last_model_type)
+            if(model_type != last_model_type && model_type != 0)
             {
                 last_model_type = model_type;
                 model_control.turn_flag = true;
+                model_control.return_flag = false;
                 stop.misjudge_flag = true;
             }
         }
@@ -179,19 +180,18 @@ void speed_calculate_dir(void)
             left_speed.set  = (gyro_dir_inner.actual_out > 0) ? set_speed - gyro_dir_inner.actual_out : set_speed;
             right_speed.set = (gyro_dir_inner.actual_out < 0) ? set_speed + gyro_dir_inner.actual_out : set_speed;
         }
-        // 回赛道阶段：中线偏差稳定后复位
+        // 回赛道阶段：两侧边界可见 + 中线接近中心 → 回到赛道，退出
         if (model_control.return_flag)
         {
             static uint8_t stable_count = 0;
-            // 检查远端中线是否接近中心
             float deviation = (float)fabs(START_MIDDLE_COLUMN - center.middle[angle_line.far].column);
-            if (deviation < 10.0f)
+            bool both_edge_valid = (verge.left[angle_line.far].flag == 1 && verge.right[angle_line.far].flag == 1);
+            if (both_edge_valid && deviation < 10.0f)
             {
                 stable_count++;
                 if (stable_count >= 8)
                 {
                     model_control.return_flag = false;
-                    model_control.turn_flag = false;
                     model_type = 0;
                     last_model_type = 0;
                     stable_count = 0;

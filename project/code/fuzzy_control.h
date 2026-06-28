@@ -9,11 +9,11 @@
 #define FZ_ERROR_MIN            (0.0f) // 误差 E 的最小值（abs 后）
 #define FZ_DELTA_ERROR_MAX      (20.0f) // 误差变化率 EC 的最大值
 #define FZ_DELTA_ERROR_MIN      (-20.0f) // 误差变化率 EC 的最小值
-#define FZ_CONTROL_SPPEED       (0) // 模糊速度决策
-#define FZ_SPEED_MIN_RATIO      (0.75f)  // 最小速度比例
-#define FZ_SPEED_MAX_RATIO      (1.15f)   // 最大速度比例
-#define FZ_DEC_MAX_STEP         (0.5f)   // 减速步进限幅
-#define FZ_ACC_MAX_STEP         (0.4f)   // 加速步进限幅
+#define FZ_CONTROL_SPPEED       (1) // 模糊速度决策
+#define FZ_SPEED_MIN_RATIO      (0.9f) // 最小速度比例
+#define FZ_SPEED_MAX_RATIO      (1.1f) // 最大速度比例
+#define FZ_DEC_MAX_STEP         (0.5f) // 减速步进限幅（每2次-1）
+#define FZ_ACC_MAX_STEP         (0.125f) // 加速步进限幅（每8次+1）
 
 // 模糊语言值索引 (0~6)
 enum {

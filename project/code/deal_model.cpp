@@ -8,7 +8,7 @@ FindBlockResult Red;
 RedTimingStats g_red_timing;
 RedRuntimeState g_red_runtime;
 // 模型识别
-uint8_t model_type = 0; // Weapon(left):1;Supplies(right):2;Vehicle:3
+volatile uint8_t model_type = 0; // Weapon(left):1;Supplies(right):2;Vehicle:3  volatile: 跨核共享
 uint8_t last_model_type = 0;
 int8_t model_output[5] = {-1, -1, -1, -1, -1}; // 模型输出缓冲区（根据实际模型输出调整）
 const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与train.py提示顺序一致
@@ -223,58 +223,6 @@ int find_symbol_bottom_hybrid(const cv::Mat& warped_bgr,
     int conservative = roi_height - static_cast<int>(std::lround(roi_height * conservative_ratio));
     return std::max(6, conservative);
 }
-
-cv::Rect find_max_valid_inner_rect(const cv::Mat& valid_mask)
-{
-    if (valid_mask.empty() || valid_mask.type() != CV_8UC1)
-        return cv::Rect();
-
-    const int rows = valid_mask.rows;
-    const int cols = valid_mask.cols;
-    std::vector<int> left(cols > 0 ? rows : 0, cols);
-    std::vector<int> right(cols > 0 ? rows : 0, -1);
-
-    for (int y = 0; y < rows; y++)
-    {
-        const uint8_t* row_ptr = valid_mask.ptr<uint8_t>(y);
-        for (int x = 0; x < cols; x++)
-        {
-            if (row_ptr[x] != 0)
-            {
-                if (left[y] == cols) left[y] = x;
-                right[y] = x;
-            }
-        }
-    }
-
-    cv::Rect best_rect;
-    int best_area = 0;
-    for (int top = 0; top < rows; top++)
-    {
-        if (right[top] < left[top]) continue;
-        int cur_left = left[top];
-        int cur_right = right[top];
-        for (int bottom = top; bottom < rows; bottom++)
-        {
-            if (right[bottom] < left[bottom]) break;
-            cur_left = std::max(cur_left, left[bottom]);
-            cur_right = std::min(cur_right, right[bottom]);
-            if (cur_right < cur_left) break;
-
-            const int width = cur_right - cur_left + 1;
-            const int height = bottom - top + 1;
-            const int area = width * height;
-            if (area > best_area)
-            {
-                best_area = area;
-                best_rect = cv::Rect(cur_left, top, width, height);
-            }
-        }
-    }
-
-    return best_rect;
-}
-
 
 // ==================================================
 // 基础工具：旋转矩形 & 四边形顶点处理
@@ -896,7 +844,7 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         red_detect_time_us =
             std::chrono::duration_cast<std::chrono::microseconds>(detect_end - detect_start).count();
         timing_log_counter++;
-        if (timing_log_counter >= kRedTimingLogInterval)
+        if (false && timing_log_counter >= kRedTimingLogInterval)
         {
             timing_log_counter = 0;
             printf("[RED DETECT] found=%d strategy=%s candidate=%s scope=%s det=%lld us picks(edge/approx/corner/raw)=%u/%u/%u/%u total=%u\n",
@@ -2106,7 +2054,7 @@ float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int1
 uint8_t model_index_categorize(void)
 {
     uint8_t type = 0;
-    #if (MODEL_SELECTION == 2 &&NCNN_OUTPUT_CLASS_NUM == 3) || (MODEL_SELECTION == 1 && TFLITE_OUTPUT_CLASS_NUM == 3)
+    #if (MODEL_SELECTION == 2 &&NCNN_OUTPUT_CLASS_NUM == 3)
     switch (Active_classifier.getPredictionIndex())
     {
         case Weapon:        //武器
@@ -2121,7 +2069,7 @@ uint8_t model_index_categorize(void)
         default:
             break;
     }
-    #elif (MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 6) || (MODEL_SELECTION == 1 && TFLITE_OUTPUT_CLASS_NUM == 6)
+    #elif (MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 6)
     switch (Active_classifier.getPredictionIndex())
     {
         case Firearms:      //武器-枪械
@@ -2156,27 +2104,11 @@ uint8_t model_index_categorize(void)
  * @note 搜索模型，返回其类型
  * @author YuYu、毛线
  */
-#if MODEL_TESTING == 0
 static bool model_finish_flag = false;
-#endif
 
 void detect_model(void)
 {
     // 模型识别
-    #if MODEL_TESTING == 1
-    static int16_t i = 0;
-    i++;
-    if(i >= 2)
-    {
-        model_type = 2;
-        printf("model type: %d\n", model_type);
-    }
-    if(i >= 4) // 假设0.03s识别完模型
-    {
-        // classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
-        i = 0;
-    }
-    #else
     static uint8_t i = 0;
     float confidence = Active_classifier.getPredictionConfidence();
     if(confidence >= CONFIDENCE_THRESHOLD)
@@ -2230,7 +2162,6 @@ void detect_model(void)
         memset(model_output, -1, sizeof(model_output));
         model_finish_flag = false;
     }
-    #endif
 }
   
 /**
@@ -2579,184 +2510,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
         src_bottom_left
     };
 
-#if USE_ROTATION_ROI_NORMALIZE
-    // ---- 保留红块 + 旋转归一化路径 ----
-    float side_pad = std::clamp(red_top_width * (0.08f + 0.02f * far_ratio), 1.0f, 4.5f);
-    float roi_width = std::max(smooth_top_width, red_top_width + side_pad * 2.0f) + side_pad * 2.0f;
-    float top_extent = smooth_roi_height;
-    float bottom_extent = red_height * (1.05f + 0.12f * far_ratio) + 1.0f;
-    float roi_height_total = top_extent + bottom_extent;
-    if (roi_width < 10.0f || roi_height_total < 10.0f)
-    {
-        update_roi_time();
-        return false;
-    }
-
-    cv::Point2f roi_center = upper_mid + up_dir * ((top_extent - bottom_extent) * 0.5f);
-    cv::Point2f half_side = side_dir * (roi_width * 0.5f);
-    cv::Point2f half_up = up_dir * (roi_height_total * 0.5f);
-    cv::Point2f roi_src_pts[4] = {
-        roi_center + half_up - half_side,
-        roi_center + half_up + half_side,
-        roi_center - half_up + half_side,
-        roi_center - half_up - half_side
-    };
-
-    float min_x = std::min({roi_src_pts[0].x, roi_src_pts[1].x, roi_src_pts[2].x, roi_src_pts[3].x});
-    float max_x = std::max({roi_src_pts[0].x, roi_src_pts[1].x, roi_src_pts[2].x, roi_src_pts[3].x});
-    float min_y = std::min({roi_src_pts[0].y, roi_src_pts[1].y, roi_src_pts[2].y, roi_src_pts[3].y});
-    float max_y = std::max({roi_src_pts[0].y, roi_src_pts[1].y, roi_src_pts[2].y, roi_src_pts[3].y});
-
-    int pad = 6 + static_cast<int>(std::lround(4.0f * angle_ratio + 4.0f * far_ratio)) + MODEL_ROI_EXTRA_PAD;
-    int crop_x = std::max(0, static_cast<int>(std::floor(min_x)) - pad);
-    int crop_y = std::max(0, static_cast<int>(std::floor(min_y)) - pad);
-    int crop_w = std::min(src_bgr.cols - crop_x, static_cast<int>(std::ceil(max_x - min_x)) + pad * 2);
-    int crop_h = std::min(src_bgr.rows - crop_y, static_cast<int>(std::ceil(max_y - min_y)) + pad * 2);
-    if (crop_w <= 0 || crop_h <= 0)
-    {
-        update_roi_time();
-        return false;
-    }
-
-    cv::Mat crop_img = src_bgr(cv::Rect(crop_x, crop_y, crop_w, crop_h));
-    cv::Point2f local_center(roi_center.x - crop_x, roi_center.y - crop_y);
-    float rotate_deg = std::atan2(side_dir.y, side_dir.x) * 180.0f / static_cast<float>(CV_PI);
-
-    cv::Mat rotation_mat = cv::getRotationMatrix2D(local_center, -rotate_deg, 1.0);
-    double abs_cos = std::abs(rotation_mat.at<double>(0, 0));
-    double abs_sin = std::abs(rotation_mat.at<double>(0, 1));
-    int bound_w = static_cast<int>(std::ceil(crop_h * abs_sin + crop_w * abs_cos));
-    int bound_h = static_cast<int>(std::ceil(crop_h * abs_cos + crop_w * abs_sin));
-    rotation_mat.at<double>(0, 2) += bound_w * 0.5 - local_center.x;
-    rotation_mat.at<double>(1, 2) += bound_h * 0.5 - local_center.y;
-
-    cv::Mat rotated_crop;
-    cv::warpAffine(crop_img, rotated_crop, rotation_mat, cv::Size(bound_w, bound_h),
-                   MODEL_ROI_WARP_INTERP, cv::BORDER_CONSTANT, cv::Scalar(0, 0, 0));
-    if (rotated_crop.empty())
-    {
-        update_roi_time();
-        return false;
-    }
-
-    auto transform_affine_point =
-        [&](const cv::Point2f& pt) -> cv::Point2f
-    {
-        const double x = pt.x - crop_x;
-        const double y = pt.y - crop_y;
-        return cv::Point2f(
-            static_cast<float>(rotation_mat.at<double>(0, 0) * x +
-                               rotation_mat.at<double>(0, 1) * y +
-                               rotation_mat.at<double>(0, 2)),
-            static_cast<float>(rotation_mat.at<double>(1, 0) * x +
-                               rotation_mat.at<double>(1, 1) * y +
-                               rotation_mat.at<double>(1, 2)));
-    };
-
-    std::vector<cv::Point2f> rotated_roi_pts;
-    rotated_roi_pts.reserve(4);
-    std::vector<cv::Point2f> src_roi_pts(roi_src_pts, roi_src_pts + 4);
-    for (const auto& pt : src_roi_pts)
-    {
-        rotated_roi_pts.emplace_back(transform_affine_point(pt));
-    }
-
-    cv::Rect rotated_roi_rect = cv::boundingRect(rotated_roi_pts);
-    rotated_roi_rect &= cv::Rect(0, 0, rotated_crop.cols, rotated_crop.rows);
-    if (rotated_roi_rect.area() <= 0)
-    {
-        update_roi_time();
-        return false;
-    }
-
-    cv::Mat normalized_roi = rotated_crop(rotated_roi_rect).clone();
-    cv::Point2f local_quad[4];
-    for (int i = 0; i < 4; i++)
-    {
-        local_quad[i] = rotated_roi_pts[i] - cv::Point2f((float)rotated_roi_rect.x, (float)rotated_roi_rect.y);
-    }
-
-    cv::Point2f output_quad[4] = {
-        cv::Point2f(0.0f, 0.0f),
-        cv::Point2f((float)(rotated_roi_rect.width - 1), 0.0f),
-        cv::Point2f((float)(rotated_roi_rect.width - 1), (float)(rotated_roi_rect.height - 1)),
-        cv::Point2f(0.0f, (float)(rotated_roi_rect.height - 1))
-    };
-    cv::Mat weak_correct_mat = cv::Mat::eye(3, 3, CV_64F);
-
-#if USE_MODEL_ROI_WEAK_CORRECT
-    const float top_w = cv::norm(local_quad[1] - local_quad[0]);
-    const float bottom_w = cv::norm(local_quad[2] - local_quad[3]);
-    const float left_h = cv::norm(local_quad[3] - local_quad[0]);
-    const float right_h = cv::norm(local_quad[2] - local_quad[1]);
-    const float width_ratio_residual =
-        std::fabs(top_w - bottom_w) / std::max(1.0f, std::max(top_w, bottom_w));
-    const float height_ratio_residual =
-        std::fabs(left_h - right_h) / std::max(1.0f, std::max(left_h, right_h));
-    const float top_tilt = std::fabs(local_quad[1].y - local_quad[0].y) / std::max(1.0f, top_w);
-    const float bottom_tilt = std::fabs(local_quad[2].y - local_quad[3].y) / std::max(1.0f, bottom_w);
-    const float left_tilt = std::fabs(local_quad[3].x - local_quad[0].x) / std::max(1.0f, left_h);
-    const float right_tilt = std::fabs(local_quad[2].x - local_quad[1].x) / std::max(1.0f, right_h);
-    const float residual_ratio =
-        std::max(std::max(width_ratio_residual, height_ratio_residual),
-                 std::max(std::max(top_tilt, bottom_tilt), std::max(left_tilt, right_tilt)));
-    const float weak_alpha =
-        std::clamp((residual_ratio - 0.015f) / 0.22f, 0.0f, 1.0f) * MODEL_ROI_WEAK_CORRECT_MAX;
-
-    if (weak_alpha > 0.001f)
-    {
-        cv::Point2f weak_dst[4];
-        for (int i = 0; i < 4; i++)
-        {
-            weak_dst[i] = local_quad[i] * (1.0f - weak_alpha) + output_quad[i] * weak_alpha;
-        }
-        weak_correct_mat = cv::getPerspectiveTransform(local_quad, weak_dst);
-        cv::Mat weak_corrected_roi;
-        cv::warpPerspective(normalized_roi, weak_corrected_roi, weak_correct_mat,
-                            rotated_roi_rect.size(),
-                            MODEL_ROI_WARP_INTERP, cv::BORDER_CONSTANT, cv::Scalar(0, 0, 0));
-        cv::Mat weak_mask_src(normalized_roi.rows, normalized_roi.cols, CV_8UC1, cv::Scalar(255));
-        cv::Mat weak_valid_mask;
-        cv::warpPerspective(weak_mask_src, weak_valid_mask, weak_correct_mat,
-                            rotated_roi_rect.size(),
-                            cv::INTER_NEAREST, cv::BORDER_CONSTANT, cv::Scalar(0));
-        cv::Rect weak_valid_rect = find_max_valid_inner_rect(weak_valid_mask);
-        if (weak_valid_rect.area() > 0)
-            normalized_roi = weak_corrected_roi(weak_valid_rect).clone();
-        else
-            normalized_roi = weak_corrected_roi;
-    }
-#endif
-
-    finalize_model_symbol_roi(normalized_roi, roi_img, warped_symbol_roi);
-
-    roi_rect = cv::boundingRect(src_roi_pts);
-    roi_rect &= cv::Rect(0, 0, src_bgr.cols, src_bgr.rows);
-    if (roi_rect.area() <= 0)
-    {
-        roi_img.release();
-        roi_rect = cv::Rect();
-        update_roi_time();
-        return false;
-    }
-
-    if (draw_result)
-    {
-        cv::Point roi_src_int[4];
-        for (int i = 0; i < 4; i++)
-            roi_src_int[i] = cv::Point((int)roi_src_pts[i].x, (int)roi_src_pts[i].y);
-        cv::polylines(src_bgr,
-            std::vector<std::vector<cv::Point>>{{roi_src_int[0], roi_src_int[1], roi_src_int[2], roi_src_int[3]}},
-            true, cv::Scalar(0, 255, 255), 1);
-        cv::putText(src_bgr, "ROT ROI",
-            cv::Point(roi_src_int[0].x, std::max(10, roi_src_int[0].y - 6)),
-            cv::FONT_HERSHEY_SIMPLEX, 0.4, cv::Scalar(0, 255, 255), 1);
-        cv::rectangle(src_bgr, roi_rect, cv::Scalar(0, 255, 0), 2);
-        cv::putText(src_bgr, "ROI 48x48",
-            cv::Point(roi_rect.x, std::max(10, roi_rect.y - 5)),
-            cv::FONT_HERSHEY_SIMPLEX, 0.4, cv::Scalar(0, 255, 0), 1);
-    }
-#elif USE_PERSPECTIVE_CORRECT
+// 透视矫正路径（USE_PERSPECTIVE_CORRECT=1 始终启用）
     // ---- 透视矫正路径 ----
     float dst_width  = std::max(cv::norm(src_pts[1] - src_pts[0]), cv::norm(src_pts[2] - src_pts[3]));
     float dst_height = cv::max(cv::norm(src_pts[0] - src_pts[3]), cv::norm(src_pts[1] - src_pts[2]));
@@ -2871,41 +2625,6 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
             cv::Point(pts_int[0].x, std::max(10, pts_int[0].y - 5)),
             cv::FONT_HERSHEY_SIMPLEX, 0.4, cv::Scalar(0, 255, 0), 1);
     }
-#else
-    // ---- 轴对齐裁剪路径 ----
-    cv::Rect red_bb = Red.rotated_box.boundingRect();
-    int ext_px = (int)(red_bb.height * 1.65f);
-    int cy = std::max(0, red_bb.y - ext_px);
-    int ch = std::min(src_bgr.rows - cy, red_bb.height + ext_px + red_bb.y - cy);
-    int cx = std::max(0, red_bb.x - 10);
-    int cw = std::min(src_bgr.cols - cx, red_bb.width + 20);
-    if (cw <= 0 || ch <= 0)
-    {
-        update_roi_time();
-        return false;
-    }
-    roi_img = src_bgr(cv::Rect(cx, cy, cw, ch)).clone();
-
-    // ---- 截取顶部图案区 → 48×48 分类输入 ----
-    int symbol_h = (int)(ch * 0.55f);
-    if (symbol_h < 4)
-    {
-        update_roi_time();
-        return false;
-    }
-    cv::Mat symbol_roi = roi_img(cv::Range(0, symbol_h), cv::Range::all()).clone();
-    finalize_model_symbol_roi(symbol_roi, roi_img, warped_symbol_roi);
-    roi_rect = cv::Rect(cx, cy, cw, symbol_h);
-
-    // ---- 分类区在原图对应矩形 → 画绿框 ----
-    if (draw_result)
-    {
-        cv::rectangle(src_bgr, roi_rect, cv::Scalar(0, 255, 0), 2);
-        cv::putText(src_bgr, "ROI 48x48",
-            cv::Point(cx, std::max(10, cy - 5)),
-            cv::FONT_HERSHEY_SIMPLEX, 0.4, cv::Scalar(0, 255, 0), 1);
-    }
-#endif
 
     if (roi_img.empty())
     {
@@ -2923,364 +2642,6 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
 }
 //=================================================== 模型识别 =================================================
 
-//=================================================== tensorflow =================================================
-/**
- * @brief 初始化TFLite相机分类器
- * @param void
- * @return void
- * @note 初始化TFLite相机分类器，加载模型并配置解释器
- * @author 毛线
- */
-TFLiteCameraClassifier::TFLiteCameraClassifier()
-    : model_(nullptr),
-      resolver_(),
-      interpreter_(nullptr),          // 初始化为空指针
-      frame_count_(0),
-      first_frame_logged_(false),
-      last_inference_time_us_(0),
-      max_index_(-1),
-      max_confidence_(0.0f),
-      is_quantized_(false),
-      input_scale_(1.0f),
-      input_zero_point_(0),
-      output_scale_(1.0f),
-      output_zero_point_(0),
-      majority_filter_(nullptr)
-{
-
-}
-
-/**
- * @brief 释放TFLite相机分类器资源
- * @param void
- * @return void
- * @note 释放TFLite相机分类器占用的内存资源
- * @author 毛线
- */
-TFLiteCameraClassifier::~TFLiteCameraClassifier()
-{
-    delete interpreter_;  // 释放内存
-    if (majority_filter_)
-    {
-        majority_vote_free(majority_filter_);
-        majority_filter_ = nullptr;
-    }
-}
-
-/**
- * @brief 初始化TFLite相机分类器
- * @param uvc 摄像头对象指针
- * @return bool 是否初始化成功
- * @note 初始化TFLite相机分类器，加载模型并配置解释器
- * @author 毛线
- */
-bool TFLiteCameraClassifier::init(zf_device_uvc* uvc)
-{
-    uvc_ptr_ = uvc;   // 保存指针
-    if (uvc_ptr_ == nullptr)
-    {
-        return false;
-    }
-    RegisterDebugLogCallback(debug_log_printf_callback);
-    tflite::InitializeTarget();
-    model_ = tflite::GetModel(loong_cnn_model_simple_tflite);
-    if (model_->version() != TFLITE_SCHEMA_VERSION)
-    {
-        printf("TFLITE: 模型版本不匹配！\n");
-        return false;
-    }
-    majority_filter_ = majority_vote_init(MAJORITY_FILTER_SIZE, TFLITE_OUTPUT_CLASS_NUM);
-    if (!majority_filter_)
-    {
-        printf("TFLITE: 多数投票滤波器初始化失败\n");
-        return false;
-    }
-    // 添加算子
-    resolver_.AddConv2D();
-    resolver_.AddDepthwiseConv2D();
-    resolver_.AddMaxPool2D();
-    resolver_.AddFullyConnected();
-    resolver_.AddRelu6();
-    resolver_.AddSoftmax();
-    resolver_.AddReshape();
-    resolver_.AddShape();
-    resolver_.AddSlice();
-    resolver_.AddQuantize();
-    resolver_.AddDequantize();
-    resolver_.AddCast();
-    resolver_.AddSqueeze();
-    resolver_.AddExpandDims();
-    resolver_.AddConcatenation();
-    resolver_.AddTranspose();
-    resolver_.AddStridedSlice();
-    resolver_.AddPack();
-    resolver_.AddMean();
-    // 创建解释器
-    interpreter_ = new tflite::MicroInterpreter(model_, resolver_, tensor_arena_, TENSOR_ARENA_SIZE);
-    if (interpreter_ == nullptr)
-    {
-        printf("TFLITE: 解释器创建失败！\n");
-        return false;
-    }
-    if (interpreter_->AllocateTensors() != kTfLiteOk)
-    {
-        printf("TFLITE: 分配张量失败, 张量空间太小!\n");
-        return false;
-    }
-    // 检测输入张量类型，保存量化参数
-    TfLiteTensor* input_tensor = interpreter_->input(0);
-    TfLiteTensor* output_tensor = interpreter_->output(0);
-    if (input_tensor->type == kTfLiteInt8) 
-    {
-        is_quantized_ = true;
-        input_scale_ = input_tensor->params.scale;
-        input_zero_point_ = input_tensor->params.zero_point;
-        output_scale_ = output_tensor->params.scale;
-        output_zero_point_ = output_tensor->params.zero_point;
-        printf("TFLITE: 模型量化: int8, input scale=%.6f zp=%d, output scale=%.6f zp=%d\n",
-               input_scale_, input_zero_point_, output_scale_, output_zero_point_);
-    } else {
-        is_quantized_ = false;
-        printf("TFLITE: 模型量化: float32\n");
-    }
-    printf("===== TFLITE模型初始化成功 =====\n");
-    return true;
-}
-
-/**
- * @brief 捕获一帧图像
- * @param void
- * @return bool 是否捕获成功
- * @note 从摄像头捕获一帧图像，返回是否成功
- * @author 毛线
- */
-bool TFLiteCameraClassifier::captureFrame()
-{
-    if (uvc_ptr_ == nullptr)
-    {
-        return false;
-    }
-
-#if CAMERA_MODEL_USE_BGR_DIRECT
-    // 纯 BGR 路径: 绕过 BGR565 精度损失 (8bit/通道 → 8bit/通道, 无损)
-    if (camera.get_frame_bgr(src_img_) != 0)
-    {
-        printf("TFLITE第%d帧:图像为空 (BGR直通)\n", frame_count_ + 1);
-        return false;
-    }
-#else
-    // BGR565 路径: BGR565(5-6-5bit) → BGR(8bit) 精度损失 (兼容旧逻辑)
-    if (rgb_image_ptr == nullptr)
-    {
-        return false;
-    }
-
-    cv::Mat rgb565_img(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, rgb_image_ptr);
-    cv::cvtColor(rgb565_img, src_img_, cv::COLOR_BGR5652BGR);
-    if (src_img_.empty())
-    {
-        printf("TFLITE第%d帧:图像为空\n", frame_count_ + 1);
-        return false;
-    }
-#endif
-    // 提取ROI区域
-    if (!get_model_roi(src_img_, roi_img_, roi_rect_, false, &warped_symbol_img_))
-    {
-        return false;
-    }
-    frame_count_++;
-    return true;
-}
-
-bool TFLiteCameraClassifier::save_current_roi_jpg(const char *path, int quality) const
-{
-#if ENABLE_MODEL_OUTPUT_JPG == 0 || ENABLE_MODEL_ROI_JPG == 0
-    (void)path;
-    (void)quality;
-    printf("[MODEL ROI] 保存已禁用: ENABLE_MODEL_OUTPUT_JPG=%d ENABLE_MODEL_ROI_JPG=%d\n",
-           ENABLE_MODEL_OUTPUT_JPG, ENABLE_MODEL_ROI_JPG);
-    return false;
-#else
-    if (roi_img_.empty())
-    {
-        printf("[MODEL ROI] 保存失败: 当前 ROI 图像为空\n");
-        return false;
-    }
-
-    const std::string save_path =
-        (path != nullptr && path[0] != '\0') ? std::string(path) : build_default_model_roi_path("model_roi", frame_count_);
-    return save_model_jpg(roi_img_, save_path, quality, "MODEL ROI");
-#endif
-}
-
-bool TFLiteCameraClassifier::save_current_training_pack_jpgs(const char *path_prefix, int quality) const
-{
-#if ENABLE_MODEL_OUTPUT_JPG == 0 || ENABLE_MODEL_PACK_JPG == 0
-    (void)path_prefix;
-    (void)quality;
-    printf("[MODEL PACK] 保存已禁用: ENABLE_MODEL_OUTPUT_JPG=%d ENABLE_MODEL_PACK_JPG=%d\n",
-           ENABLE_MODEL_OUTPUT_JPG, ENABLE_MODEL_PACK_JPG);
-    return false;
-#else
-    if (src_img_.empty())
-    {
-        printf("[MODEL PACK] 保存失败: 当前原图为空\n");
-        return false;
-    }
-    if (warped_symbol_img_.empty())
-    {
-        printf("[MODEL PACK] 保存失败: 当前透视中间图为空\n");
-        return false;
-    }
-    if (roi_img_.empty())
-    {
-        printf("[MODEL PACK] 保存失败: 当前 ROI 图像为空\n");
-        return false;
-    }
-
-    const std::string base_path =
-        (path_prefix != nullptr && path_prefix[0] != '\0') ? std::string(path_prefix)
-                                                           : build_default_model_pack_base_path(frame_count_);
-    const bool src_ok = save_model_jpg(src_img_, base_path + "_src.jpg", quality, "MODEL PACK SRC");
-    const bool warp_ok = save_model_jpg(warped_symbol_img_, base_path + "_warp.jpg", quality, "MODEL PACK WARP");
-    const bool roi_ok = save_model_jpg(roi_img_, base_path + "_roi.jpg", quality, "MODEL PACK ROI");
-    return src_ok && warp_ok && roi_ok;
-#endif
-}
-
-/**
- * @brief 预处理图像
- * @param void
- * @return bool 是否预处理成功
- * @note 对图像进行缩放、归一化和颜色转换，准备输入模型
- * @author 毛线
- */
-bool TFLiteCameraClassifier::preprocessImage()
-{
-    resize(roi_img_, resized_img_, cv::Size(TFLITE_INPUT_WIDTH, TFLITE_INPUT_HEIGHT), cv::INTER_LINEAR);
-    resized_img_.convertTo(float_img_, CV_32FC3, 1.0);  // 若需归一化改为 1.0/255.0
-    cvtColor(float_img_, float_img_, cv::COLOR_BGR2RGB);
-    if (!float_img_.isContinuous())
-    {
-        float_img_ = float_img_.clone();
-    }
-    if (ENABLE_FIRST_FRAME_DEBUG && !first_frame_logged_ && frame_count_ == 1)
-    {
-        printf("\n===== TFLITE第1帧预处理日志 =====\n");
-        printf("原始尺寸：%d x %d\n", src_img_.cols, src_img_.rows);
-        printf("原始图像数据类型：%s\n", src_img_.type() == CV_8UC3 ? "CV_8UC3 (8位BGR)" : "未知类型");
-        printf("ROI 矩形:x=%d, y=%d, w=%d, h=%d\n", roi_rect_.x, roi_rect_.y, roi_rect_.width, roi_rect_.height);
-        printf("ROI 图像尺寸：%d x %d\n", roi_img_.cols, roi_img_.rows);
-        printf("ROI 图像数据类型：%s\n", roi_img_.type() == CV_8UC3 ? "CV_8UC3 (8位BGR)" : "未知类型");
-        printf("缩放后尺寸：%d x %d\n", resized_img_.cols, resized_img_.rows);
-        printf("缩放后图像数据类型：%s\n", resized_img_.type() == CV_8UC3 ? "CV_8UC3 (8位BGR)" : "未知类型");
-        printf("输入数据大小：%zu 字节\n", float_img_.total() * float_img_.elemSize());
-        first_frame_logged_ = true;
-    }
-    return true;
-}
-
-/**
- * @brief 运行推理
- * @param void
- * @return bool 是否推理成功
- * @note 运行模型推理，返回是否成功
- * @author 毛线
- */
-bool TFLiteCameraClassifier::runInference()
-{
-    if (!interpreter_ || src_img_.empty() || roi_img_.empty())
-    {
-        return false;
-    }
-    if (!preprocessImage())
-    {
-        return false;
-    }
-    if (is_quantized_) {
-        int8_t* input_data = interpreter_->input(0)->data.int8;
-        float* float_data = float_img_.ptr<float>(0);
-        for (int i = 0; i < TFLITE_INPUT_SIZE; ++i) {
-            float val = roundf(float_data[i] / input_scale_ + input_zero_point_);
-            val = std::max(-128.0f, std::min(127.0f, val));
-            input_data[i] = static_cast<int8_t>(val);
-        }
-    } else {
-        float* input_data = interpreter_->input(0)->data.f;
-        memcpy(input_data, float_img_.ptr<float>(0), TFLITE_INPUT_SIZE * sizeof(float));
-    }
-    auto start = std::chrono::high_resolution_clock::now();
-    interpreter_->Invoke();
-    auto end = std::chrono::high_resolution_clock::now();
-    last_inference_time_us_ = std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
-    parseOutput();
-    if (frame_count_ % LOG_PRINT_FREQUENCY == 0 )
-    {
-        printf("\033[1;32m[TFLITE第%d帧] %s (%.4f) | 耗时 %lld us\033[0m\n",frame_count_, class_labels[max_index_], max_confidence_, last_inference_time_us_);
-        printf("ROI 矩形:x=%d, y=%d, w=%d, h=%d\n", roi_rect_.x, roi_rect_.y, roi_rect_.width, roi_rect_.height);
-        printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
-    }
-    return true;
-}
-
-/**
- * @brief 解析推理输出
- * @param void
- * @return void
- * @note 解析模型推理输出，提取类别ID和置信度
- * @author 毛线
- */
-void TFLiteCameraClassifier::parseOutput()
-{
-    float dequant_output[TFLITE_OUTPUT_CLASS_NUM];
-    float* output;
-    if (is_quantized_) {
-        int8_t* int8_output = interpreter_->output(0)->data.int8;
-        for (int i = 0; i < TFLITE_OUTPUT_CLASS_NUM; ++i) {
-            dequant_output[i] = (int8_output[i] - output_zero_point_) * output_scale_;
-        }
-        output = dequant_output;
-    } else {
-        output = interpreter_->output(0)->data.f;
-    }
-    int current_class = 0;
-    float current_confidence = output[0];
-    max_index_ = 0;
-    max_confidence_ = output[0];
-    for (int16_t i = 1; i < TFLITE_OUTPUT_CLASS_NUM; ++i)
-    {
-        if (output[i] > current_confidence)
-        {
-            current_confidence = output[i];
-            current_class = i;
-        }
-    }
-    int16_t filtered_class = majority_vote_update(majority_filter_, current_class);
-    max_index_ = filtered_class;
-    max_confidence_ = output[filtered_class];
-}
-
-/**
- * @brief 重置多数投票滤波器
- * @param void
- * @return void
- * @note 重置多数投票滤波器，清除窗口内的统计信息
- * @author 毛线
- */
-void TFLiteCameraClassifier::resetMajorityFilter()
-{
-    if (majority_filter_)
-    {
-        // 清空计数数组
-        memset(majority_filter_->counts, 0, majority_filter_->max_classes * sizeof(int16_t));
-        // 清空历史数组
-        memset(majority_filter_->history, 0, majority_filter_->window_size * sizeof(int16_t));
-        // 重置指针
-        majority_filter_->head = 0;
-        majority_filter_->filled = 0;
-    }
-}
-//=================================================== tensorflow =================================================
 
 //=================================================== NCNN =================================================
 /**
@@ -3422,13 +2783,6 @@ bool NCNNCameraClassifier::captureFrame()
 
 bool NCNNCameraClassifier::save_current_roi_jpg(const char *path, int quality) const
 {
-#if ENABLE_MODEL_OUTPUT_JPG == 0 || ENABLE_MODEL_ROI_JPG == 0
-    (void)path;
-    (void)quality;
-    printf("[MODEL ROI] 保存已禁用: ENABLE_MODEL_OUTPUT_JPG=%d ENABLE_MODEL_ROI_JPG=%d\n",
-           ENABLE_MODEL_OUTPUT_JPG, ENABLE_MODEL_ROI_JPG);
-    return false;
-#else
     if (roi_img_.empty())
     {
         printf("[MODEL ROI] 保存失败: 当前 ROI 图像为空\n");
@@ -3438,18 +2792,10 @@ bool NCNNCameraClassifier::save_current_roi_jpg(const char *path, int quality) c
     const std::string save_path =
         (path != nullptr && path[0] != '\0') ? std::string(path) : build_default_model_roi_path("model_roi", frame_count_);
     return save_model_jpg(roi_img_, save_path, quality, "MODEL ROI");
-#endif
 }
 
 bool NCNNCameraClassifier::save_current_training_pack_jpgs(const char *path_prefix, int quality) const
 {
-#if ENABLE_MODEL_OUTPUT_JPG == 0 || ENABLE_MODEL_PACK_JPG == 0
-    (void)path_prefix;
-    (void)quality;
-    printf("[MODEL PACK] 保存已禁用: ENABLE_MODEL_OUTPUT_JPG=%d ENABLE_MODEL_PACK_JPG=%d\n",
-           ENABLE_MODEL_OUTPUT_JPG, ENABLE_MODEL_PACK_JPG);
-    return false;
-#else
     if (src_img_.empty())
     {
         printf("[MODEL PACK] 保存失败: 当前原图为空\n");
@@ -3473,7 +2819,6 @@ bool NCNNCameraClassifier::save_current_training_pack_jpgs(const char *path_pref
     const bool warp_ok = save_model_jpg(warped_symbol_img_, base_path + "_warp.jpg", quality, "MODEL PACK WARP");
     const bool roi_ok = save_model_jpg(roi_img_, base_path + "_roi.jpg", quality, "MODEL PACK ROI");
     return src_ok && warp_ok && roi_ok;
-#endif
 }
 
 /**

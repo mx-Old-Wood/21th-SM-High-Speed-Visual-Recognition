@@ -103,7 +103,7 @@ enum image_subcategory
     Armoured = 4,                  // 装甲车
     Ambulance = 5,                 // 救护车
 };
-extern uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3
+extern volatile uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3  volatile: 跨核共享，模型线程写入/速度线程读取
 extern uint8_t last_model_type; // 上一次模型类型
 extern const char* class_labels[]; // 模型类别标签数组（根据实际模型调整）
 struct MajorityVoteFilter // 多数投票滤波器结构体
@@ -122,61 +122,6 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
                    cv::Mat* warped_symbol_roi = nullptr);  // 红块区域 → 几何归一化 → 分类输入
 void majority_vote_free(MajorityVoteFilter *filter); // 释放多数投票滤波器内存
 //=================================================== 模型识别 =================================================
-
-//=================================================== tensorflow =================================================
-#define  TFLITE_INPUT_WIDTH             (48)            // tensorflow模型输入图像宽度（根据实际模型调整）
-#define  TFLITE_INPUT_HEIGHT            (48)            // tensorflow模型输入图像高度（根据实际模型调整）
-#define  TFLITE_INPUT_CHANNEL           (3)             // tensorflow模型输入图像通道数（RGB=3）
-#define  TFLITE_OUTPUT_CLASS_NUM        (3)             // tensorflow模型输出类别数（根据实际任务调整）
-#define  TFLITE_INPUT_SIZE              (TFLITE_INPUT_WIDTH * TFLITE_INPUT_HEIGHT * TFLITE_INPUT_CHANNEL) // 输入总元素数
-#define  TFLITE_OP_RESOLVER_MAX_NUM     (20)            // 算子解析器最大支持算子数
-#define  TENSOR_ARENA_SIZE              (128 * 1024)    // 张量空间大小（单位：字节，根据模型大小调整）
-
-class TFLiteCameraClassifier // 模型处理类
-{
-public:
-    TFLiteCameraClassifier(); // 构造函数
-    ~TFLiteCameraClassifier(); // 析构函数
-    void resetMajorityFilter(); //重置多数投票滤波器
-    bool init(zf_device_uvc* uvc); // 初始化模型处理器，传入摄像头对象指针
-    bool captureFrame(); // 捕获当前摄像头帧并进行预处理，准备输入模型
-    bool runInference(); // 运行模型推理，返回是否成功
-    bool save_current_roi_jpg(const char *path = nullptr, int quality = 95) const; // 保存当前ROI图像到JPG
-    bool save_current_training_pack_jpgs(const char *path_prefix = nullptr, int quality = 95) const; // 保存原图/几何归一化中间图/最终ROI三份JPG
-    int16_t getPredictionIndex() const { return max_index_; } // 获取预测类别索引
-    float getPredictionConfidence() const { return max_confidence_; } // 获取预测类别置信度
-    const char* getPredictionLabel() const { return class_labels[max_index_]; } // 获取预测类别标签
-    int16_t getFrameCount() const { return frame_count_; } // 获取已处理帧数
-    long long getLastInferenceTime() const { return last_inference_time_us_; } // 获取上次推理耗时（微秒）
-    cv::Rect getRoiRect() const { return roi_rect_; }
-    bool hasRoiRect() const { return roi_rect_.area() > 0; }
-private:
-    zf_device_uvc* uvc_ptr_; // 摄像头对象指针（用于获取图像数据）
-    const tflite::Model* model_; // TFLite模型对象指针
-    tflite::MicroMutableOpResolver<TFLITE_OP_RESOLVER_MAX_NUM> resolver_; // TFLite算子解析器
-    uint8_t tensor_arena_[TENSOR_ARENA_SIZE]; // TFLite张量空间（静态分配）
-    tflite::MicroInterpreter* interpreter_; // TFLite微型解释器对象指针
-    cv::Mat src_img_; // 原始摄像头图像（BGR格式）
-    cv::Mat resized_img_; // 模型输入尺寸的图像（BGR格式）
-    cv::Mat float_img_; // 模型输入格式的图像（浮点数格式，归一化）
-    cv::Mat roi_img_; // 模型输入的ROI图像（根据需要裁剪）
-    cv::Mat warped_symbol_img_; // 几何归一化后、缩放前的中间图像
-    cv::Rect roi_rect_; // ROI矩形定义（相对于原始图像坐标系）
-    int16_t frame_count_; // 已处理帧数（用于日志控制）
-    bool first_frame_logged_; // 是否已打印第一帧的预处理日志（调试用）
-    long long last_inference_time_us_; // 上次推理耗时（微秒，用于性能监控）
-    int16_t max_index_; // 模型输出的最大置信度类别索引
-    float max_confidence_; // 模型输出的最大置信度值
-    bool is_quantized_; // 模型是否使用int8量化
-    float input_scale_; // 输入张量量化scale
-    int32_t input_zero_point_; // 输入张量量化zero_point
-    float output_scale_; // 输出张量量化scale
-    int32_t output_zero_point_; // 输出张量量化zero_point
-    bool preprocessImage(); // 图像预处理函数：从原始图像到模型输入格式的转换
-    void parseOutput(); // 模型输出解析函数：从模型输出到预测结果的转换
-    MajorityVoteFilter* majority_filter_; // 多数投票滤波器指针
-};
-//=================================================== tensorflow =================================================
 
 //=================================================== NCNN =================================================
 #define  NCNN_INPUT_WIDTH               (48)            // NCNN模型输入图像宽度（根据实际模型调整）
