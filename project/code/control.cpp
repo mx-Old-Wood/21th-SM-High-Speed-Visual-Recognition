@@ -1,6 +1,6 @@
 #include "control.h"
 
-int16_t set_speed = 160; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -64,6 +64,8 @@ void speed_control(void)
     encoder_dir_2.clear_count();
     encoder.left = filter_left.calculate(left);
     encoder.right = filter_right.calculate(right);
+    detour_accumulate_distance(); // 绕行里程累加(与编码器同步,不漏采样)
+    detour_state_update();        // 推进绕行状态机(速度线程独占)
     if (!integral_limit_flag)
     {
         motor_departure(2000);
@@ -152,62 +154,28 @@ void speed_calculate_dir(void)
         #if 1 == FZ_CONTROL_SPPEED
         set_speed = fuzzy.fuzzy_speed_control(angle_line.differ_far, constant_speed);
         #endif
-        // 红色色块减速 + 模型转向 + 回赛道
-        bool red_block_phase = (stop.detect_RGB_red || model_control.turn_flag || model_control.return_flag);
-        if (model_type != last_model_type && model_type == 3)
+        // 绕行阶段速度/差速:由显式状态机驱动
+        bool detour_active = (detour.state == DETOUR_DETOURING);
+        bool slow_active   = (detour.state == DETOUR_SLOW_DOWN);
+        if (detour_active || slow_active)
         {
-            model_type = 0;
-            last_model_type = 0;
-            model_control.return_flag = true;
-        }
-        if(red_block_phase)
-        {
-            // 识别红色色块阶段及转向/回赛道阶段使用不同的速度系数
-            float speed_factor = (model_control.turn_flag || model_control.return_flag) ? TURN_SPEED : DETECT_DECREASE_SPEED;
-            float left_pulse = set_speed * speed_factor;
+            // DETOURING 用转弯速度系数;SLOW_DOWN 用减速系数
+            float speed_factor = detour_active ? TURN_SPEED : DETECT_DECREASE_SPEED;
+            float left_pulse  = set_speed * speed_factor;
             float right_pulse = set_speed * speed_factor;
-            // 绕行期间差速钳位到 set_speed * speed_factor，内轮最低到 0
+            // 绕行期间差速钳位到 set_speed * speed_factor,内轮最低到 0
             float speed_differ_out = gyro_dir_inner.actual_out;
             float max_speed_differ_out = set_speed * speed_factor;
             speed_differ_out = limit_value(speed_differ_out, max_speed_differ_out, -max_speed_differ_out);
             left_speed.set  = (speed_differ_out > 0) ? left_pulse - speed_differ_out : left_pulse;
             right_speed.set = (speed_differ_out < 0) ? right_pulse + speed_differ_out : right_pulse;
-            // 模型识别刷新后进入转向状态，同时屏蔽出赛道误判停车
-            if(model_type != last_model_type && model_type != 0)
-            {
-                last_model_type = model_type;
-                model_control.turn_flag = true;
-                model_control.return_flag = false;
-                stop.misjudge_flag = true;
-            }
         }
         else
         {
             left_speed.set  = (gyro_dir_inner.actual_out > 0) ? set_speed - gyro_dir_inner.actual_out : set_speed;
             right_speed.set = (gyro_dir_inner.actual_out < 0) ? set_speed + gyro_dir_inner.actual_out : set_speed;
         }
-        // 回赛道阶段：两侧边界可见 + 中线接近中心 → 回到赛道，退出
-        if (model_control.return_flag)
-        {
-            static uint8_t stable_count = 0;
-            float deviation = (float)fabs(START_MIDDLE_COLUMN - center.middle[angle_line.far].column);
-            bool both_edge_valid = (verge.left[angle_line.far].flag == 1 && verge.right[angle_line.far].flag == 1);
-            if (both_edge_valid && deviation < 10.0f)
-            {
-                stable_count++;
-                if (stable_count >= 8)
-                {
-                    model_control.return_flag = false;
-                    model_type = 0;
-                    last_model_type = 0;
-                    stable_count = 0;
-                    gyro_element.model_turn_angle = 0;
-                    gyro_element.model_return_angle = 0;
-                }
-            }
-            else
-                stable_count = 0;
-        }
+        detour_debug_print(); // 统一绕行调试输出(DETOUR_DEBUG=0 时空函数)
     }
 }
 
