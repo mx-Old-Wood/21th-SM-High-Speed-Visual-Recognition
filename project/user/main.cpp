@@ -118,6 +118,11 @@ void thread_speed_control()
                 {
                     stop.misjudge_flag = false;
                     misjudge_count = 0;
+                    if (model_type == 3) // Vehicle 直行通过后复位
+                    {
+                        model_type = 0;
+                        last_model_type = 0;
+                    }
                 }
             }
             #elif 1 == USE_REMOTE_CONTROL
@@ -331,10 +336,38 @@ void thread_model()
     {
         if (system_self_lock && green_detect && BLDC_control.start_lock)
         {
-            // 红色色块检测：未检测到时每2帧检测一次，检测到后或转向阶段每帧都检测
-            if (stop.detect_RGB_red == true || model_control.turn_flag == true)
+            // 绕行阶段与正常循迹使用不同的红色块检测区域
+            int16_t red_min_row = DETECT_MIN_ROW;
+            int16_t red_max_row = DETECT_MAX_ROW;
+            int16_t red_min_col = DETECT_MIN_COLUMN;
+            int16_t red_max_col = DETECT_MAX_COLUMN;
+
+            if (detour.state == DETOUR_DETOURING)
             {
-                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+                // 绕行阶段：扩大检测区域到图像边界，以准确判断红色块是否真正消失
+                red_max_row = DETOUR_DETECT_MAX_ROW;
+                red_min_col = DETOUR_DETECT_MIN_COL;
+                red_max_col = DETOUR_DETECT_MAX_COL;
+            }
+            else
+            {
+                // 正常循迹：用赛道边界动态计算列边界（半分辨率→原始坐标×2）
+                uint8_t far_row = angle_line.far;
+                if (verge.left[far_row].flag == 1 && verge.right[far_row].flag == 1)
+                {
+                    int16_t left_col  = (int16_t)verge.left[far_row].column * 2 + 10;   // 向内收缩10原始像素
+                    int16_t right_col = (int16_t)verge.right[far_row].column * 2 - 10;
+                    if (left_col < right_col - 40)  // 最小有效宽度40
+                    {
+                        red_min_col = left_col;
+                        red_max_col = right_col;
+                    }
+                }
+            }
+            // 红色色块检测：未检测到时每2帧检测一次，检测到后或转向阶段每帧都检测
+            if (stop.detect_RGB_red == true || detour.state == DETOUR_DETOURING)
+            {
+                detect_red_block(red_min_row, red_max_row, red_min_col, red_max_col);
                 // 检测到合格色块 → 进行模型推理
                 if (stop.detect_RGB_red == true && model_type == 0 && Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
                 {
@@ -344,17 +377,11 @@ void thread_model()
                         detect_model();
                     }
                 }
-                // 转向阶段色块消失 → 进入回赛道阶段
-                if (model_control.turn_flag == true && stop.detect_RGB_red == false)
-                {
-                    model_control.turn_flag = false;
-                    model_control.return_flag = true;
-                }
             }
             else if (++red_detect_count >= 2)
             {
                 red_detect_count = 0;
-                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+                detect_red_block(red_min_row, red_max_row, red_min_col, red_max_col);
             }
         }
         else

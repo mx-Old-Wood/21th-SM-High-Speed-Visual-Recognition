@@ -221,7 +221,28 @@ void detour_accumulate_distance(void)
         detour.encoder_dist += (int32_t)encoder.left + (int32_t)encoder.right;
 }
 
-// 统一调试输出(实现见 Task 9)
+// 统一绕行调试输出:状态转移事件 + 节流周期状态
 void detour_debug_print(void)
 {
+#if DETOUR_DEBUG == 1
+    static DetourState last_state = DETOUR_NORMAL;
+    if (detour.state != last_state)
+    {
+        const char* names[] = {"NORMAL", "SLOW_DOWN", "DETOURING"};
+        printf("[DETOUR] 状态: %s -> %s | dir=%d dist=%d\n",
+               names[last_state], names[detour.state], detour.dir, detour.encoder_dist);
+        last_state = detour.state;
+    }
+    if (detour.state == DETOUR_DETOURING)
+    {
+        static uint8_t cnt = 0;
+        if (++cnt >= 40) // 5ms*40=200ms
+        {
+            cnt = 0;
+            printf("[DETOUR] dir=%d dist=%d edge=%d valid=%d lost=%d tgt=%.1f differ=%.1f\n",
+                   detour.dir, detour.encoder_dist, detour.edge_col, detour.edge_valid,
+                   detour.lost_count, detour.target_col, angle_line.differ_far);
+        }
+    }
+#endif
 }
