@@ -148,9 +148,70 @@ float detour_differ(void)
     return differ;
 }
 
-// 速度线程推进状态机(实现见 Task 5)
+// 显式状态机推进,运行在 5ms 速度线程
 void detour_state_update(void)
 {
+    switch (detour.state)
+    {
+    case DETOUR_NORMAL:
+        if (stop.detect_RGB_red)
+        {
+            detour.state = DETOUR_SLOW_DOWN;
+            detour.slowdown_frames = 0;
+        }
+        break;
+
+    case DETOUR_SLOW_DOWN:
+        detour.slowdown_frames++;
+        if (model_type == 1 || model_type == 2)
+        {
+            detour.state = DETOUR_DETOURING;
+            detour.dir = model_type;
+            last_model_type = model_type;
+            detour.encoder_dist = 0;
+            detour.target_col = 0;
+            detour.lost_count = 0;
+            detour.recover_count = 0;
+            stop.misjudge_flag = true;           // 绕行期间屏蔽出赛道误判停车
+        }
+        else if (model_type == 3)
+        {
+            // 直行:不减速,直接恢复原速通过(misjudge 抑制 + 1s 后由 main 复位)
+            last_model_type = model_type;
+            stop.misjudge_flag = true;
+            detour.state = DETOUR_NORMAL;
+        }
+        else if (detour.slowdown_frames > SLOWDOWN_TIMEOUT_FRAMES && !stop.detect_RGB_red)
+        {
+            detour.state = DETOUR_NORMAL;        // 超时且红块消失:放弃
+        }
+        break;
+
+    case DETOUR_DETOURING:
+    {
+        bool both_edge_valid = (verge.left[angle_line.far].flag == 1 && verge.right[angle_line.far].flag == 1);
+        float deviation = (float)fabs((float)START_MIDDLE_COLUMN - (float)center.middle[angle_line.far].column);
+        if (detour.encoder_dist >= DETOUR_D_EXIT && both_edge_valid && deviation < DETOUR_RECOVER_DEVIATION)
+        {
+            detour.recover_count++;
+            if (detour.recover_count >= DETOUR_RECOVER_FRAMES)
+            {
+                detour.state = DETOUR_NORMAL;
+                detour.dir = 0;
+                detour.target_col = 0;
+                detour.lost_count = 0;
+                detour.recover_count = 0;
+                model_type = 0;
+                last_model_type = 0;
+            }
+        }
+        else
+        {
+            detour.recover_count = 0;
+        }
+        break;
+    }
+    }
 }
 
 // 里程累加(实现见 Task 6)
