@@ -109,13 +109,18 @@ float detour_differ(void)
     else
     {
         if (detour.lost_count < 255) detour.lost_count++;
-        // 连续丢线过多:里程前馈兜底 —— 目标列向"贴边方向的预期位置"缓慢趋近
-        if (detour.lost_count > DETOUR_LOST_MAX && detour.target_col != 0.0f)
+        // 贴边方向的预期目标位置(左绕偏左/列小,右绕偏右/列大)
+        float expect = (detour.dir == 1)
+                       ? (float)(LEFT_BOUNDARY_COLUMN + DETOUR_MARGIN)
+                       : (float)(RIGHT_BOUNDARY_COLUMN - DETOUR_MARGIN);
+        if (detour.target_col == 0.0f)
         {
-            // 左绕预期目标偏左(列小),右绕预期偏右(列大);每帧挪0.5列
-            float expect = (detour.dir == 1)
-                           ? (float)(LEFT_BOUNDARY_COLUMN + DETOUR_MARGIN)
-                           : (float)(RIGHT_BOUNDARY_COLUMN - DETOUR_MARGIN);
+            // 切出段首帧就丢线:用预期位置播种,保证一定有打角方向,不直冲居中障碍
+            detour.target_col = expect;
+        }
+        else if (detour.lost_count > DETOUR_LOST_MAX)
+        {
+            // 连续丢线过多:里程前馈兜底 —— 目标列向预期位置每帧挪 0.5 列
             float s = (detour.target_col < expect) ? 1.0f : -1.0f;
             detour.target_col += s * 0.5f;
         }
@@ -181,9 +186,10 @@ void detour_state_update(void)
             stop.misjudge_flag = true;
             detour.state = DETOUR_NORMAL;
         }
-        else if (detour.slowdown_frames > SLOWDOWN_TIMEOUT_FRAMES && !stop.detect_RGB_red)
+        else if (detour.slowdown_frames > SLOWDOWN_TIMEOUT_FRAMES)
         {
-            detour.state = DETOUR_NORMAL;        // 超时且红块消失:放弃
+            // 超时:无论红块是否仍被(误)检,都放弃回正常,避免持续减速卡死
+            detour.state = DETOUR_NORMAL;
         }
         break;
 
@@ -191,23 +197,22 @@ void detour_state_update(void)
     {
         bool both_edge_valid = (verge.left[angle_line.far].flag == 1 && verge.right[angle_line.far].flag == 1);
         float deviation = (float)fabs((float)START_MIDDLE_COLUMN - (float)center.middle[angle_line.far].column);
-        if (detour.encoder_dist >= DETOUR_D_EXIT && both_edge_valid && deviation < DETOUR_RECOVER_DEVIATION)
-        {
+        bool normal_exit = (detour.encoder_dist >= DETOUR_D_EXIT && both_edge_valid && deviation < DETOUR_RECOVER_DEVIATION);
+        // 强制退出兜底:里程远超退出值仍未恢复双边线,无条件退出,防卡死
+        bool force_exit = (detour.encoder_dist >= DETOUR_D_FORCE_EXIT);
+        if (normal_exit)
             detour.recover_count++;
-            if (detour.recover_count >= DETOUR_RECOVER_FRAMES)
-            {
-                detour.state = DETOUR_NORMAL;
-                detour.dir = 0;
-                detour.target_col = 0;
-                detour.lost_count = 0;
-                detour.recover_count = 0;
-                model_type = 0;
-                last_model_type = 0;
-            }
-        }
         else
-        {
             detour.recover_count = 0;
+        if (force_exit || detour.recover_count >= DETOUR_RECOVER_FRAMES)
+        {
+            detour.state = DETOUR_NORMAL;
+            detour.dir = 0;
+            detour.target_col = 0;
+            detour.lost_count = 0;
+            detour.recover_count = 0;
+            model_type = 0;
+            last_model_type = 0;
         }
         break;
     }

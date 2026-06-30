@@ -31,6 +31,7 @@ enum DetourState
 #define DETOUR_LOST_MAX             (20)    // 连续丢线帧数 → 里程前馈兜底
 #define DETOUR_RECOVER_FRAMES       (8)     // 双边线恢复稳定帧数(退出确认)
 #define DETOUR_RECOVER_DEVIATION    (10.0f) // 退出确认:中线偏差阈值(列)
+#define DETOUR_D_FORCE_EXIT         (7000)  // 强制退出里程:超此里程无条件退出,防双边线恢复不了卡死 ~47cm
 #define SLOWDOWN_TIMEOUT_FRAMES     (400)   // SLOW_DOWN 超时兜底帧数(5ms*400=2s)
 // —— 误差平滑 ——
 #define DETOUR_FILTER_ALPHA         (0.5f)  // 目标列低通新值权重
