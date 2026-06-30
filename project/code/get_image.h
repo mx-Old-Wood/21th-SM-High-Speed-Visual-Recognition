@@ -19,9 +19,13 @@ void display_image(void); // 显示图像
 
 //=================================================== 识别色块区域 =================================================
 #define DETECT_MIN_ROW              (100)               // 色块检测最小行
-#define DETECT_MAX_ROW              (180)               // 色块检测最大行   
+#define DETECT_MAX_ROW              (180)               // 色块检测最大行
 #define DETECT_MIN_COLUMN           (70)                // 色块检测最小列
 #define DETECT_MAX_COLUMN           (250)               // 色块检测最大列
+// 绕行阶段扩大检测区域：最大行下移到底部，列扩到图像边界，以准确判断红色块是否真正消失
+#define DETOUR_DETECT_MAX_ROW       (195)               // 绕行时色块检测最大行
+#define DETOUR_DETECT_MIN_COL       (10)                // 绕行时色块检测最小列（接近图像左边界）
+#define DETOUR_DETECT_MAX_COL       (CAMERA_WIDTH - 10) // 绕行时色块检测最大列（接近图像右边界）
 //=================================================== 识别色块区域 =================================================
 
 //=================================================== 图像处理 =================================================
@@ -62,7 +66,6 @@ struct boundary // 边界
     void search_left_inflection(uint8_t start_row, uint8_t end_row);
     void search_right_inflection(uint8_t start_row, uint8_t end_row);
     void linear_function_draw_line(uint8_t start_row, uint8_t end_row, float k, float b, uint8_t type);
-    uint8_t detour_trail(uint8_t type); // 绕行循迹：找图像中心的黑白跳变边线当作中线跟随，type:1=左转 2=右转，返回找到的列坐标(0=未找到)
 };
 extern boundary verge;
 struct white_column // 最长白列

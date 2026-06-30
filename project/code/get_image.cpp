@@ -388,56 +388,6 @@ void boundary::linear_function_draw_line(uint8_t start_row, uint8_t end_row, flo
 }
 
 /**
- * @brief 绕行循迹：在图像中心区域找黑白跳变边线
- * @param type 1=左转(左边黑右边白→找黑→白跳变) 2=右转(左边白右边黑→找白→黑跳变)
- * @return 找到的列坐标，0=未找到
- * @note  绕行时小车跑出赛道，图像中心出现黑白分界线，沿此线绕行
- * @author YuYu
- */
-uint8_t boundary::detour_trail(uint8_t type)
-{
-    uint8_t row, col;
-    uint8_t valid_count = 0;
-    uint16_t col_sum = 0;
-    uint8_t far_line = angle_line.far;
-    // 从 far_line 往下扫4行，减少单行噪声
-    for (row = far_line; row >= (far_line - 3) && row >= WANT_END_ROW; row--)
-    {
-        if (type == 1) // 左绕行：从右往左扫，找白→黑跳变（左白赛道，右黑障碍）
-        {
-            for (col = (RIGHT_BOUNDARY_COLUMN - 8); col > (LEFT_BOUNDARY_COLUMN + 8); col--)
-            {
-                if (col < 2 || col + 2 >= COL) continue;
-                if (image_buffer[row][col - 2] == BLACK && image_buffer[row][col - 1] == BLACK
-                    && image_buffer[row][col] == WHITE && image_buffer[row][col + 1] == WHITE && image_buffer[row][col + 2] == WHITE)
-                {
-                    col_sum += col;
-                    valid_count++;
-                    break;
-                }
-            }
-        }
-        else // 右绕行：从左往右扫，找白→黑跳变（左黑障碍，右白赛道）
-        {
-            for (col = (LEFT_BOUNDARY_COLUMN + 8); col < (RIGHT_BOUNDARY_COLUMN - 8); col++)
-            {
-                if (col < 2 || col + 2 >= COL) continue;
-                if (image_buffer[row][col - 2] == WHITE && image_buffer[row][col - 1] == WHITE && image_buffer[row][col] == WHITE
-                    && image_buffer[row][col + 1] == BLACK && image_buffer[row][col + 2] == BLACK)
-                {
-                    col_sum += col;
-                    valid_count++;
-                    break;
-                }
-            }
-        }
-    }
-    if (valid_count >= 2)
-        return (uint8_t)(col_sum / valid_count);
-    return 0; // 未找到
-}
-
-/**
  * @brief 查找最长白行
  * @param start_row 开始行
  * @param end_row 结束行
@@ -642,50 +592,37 @@ void calculate_far_differ(void)
     }
     else
     {
-        int16_t i = 0;
-        uint8_t far_count = 0;
-        float far_sum_differ = 0.0;
-        // 绕行阶段：实时跟踪跳变线，轻量滤波抑制噪声
-        static float detour_target = 0;
-        if (model_control.turn_flag)
+        // 绕行阶段:误差由 detour 模块统一计算
+        if (detour.state == DETOUR_DETOURING)
         {
-            float found = (float)verge.detour_trail((last_model_type == 1) ? 1 : 2);
-            if (found != 0)
-            {
-                detour_target = (detour_target == 0) ? found : (0.25f * detour_target + 0.75f * found);
-            }
-        } 
+            angle_line.differ_far = detour_differ();
+            float far_differ_max = MODEL_FAR_DIFFER_MAX;
+            angle_line.differ_far = limit_value(angle_line.differ_far, far_differ_max, -far_differ_max);
+            angle_line.last_differ_far = angle_line.differ_far;
+        }
         else
         {
-            detour_target = 0;
-        }
-        // 从 far_line 开始查找远端误差
-        for (i = far_line; i >= (far_line - 4); i--) // 连续五行计算偏差
-        {
-            far_count++;
-            if (detour_target != 0) // 绕行：跳变线当作中线，偏差×1.8适度过弯
+            int16_t i = 0;
+            uint8_t far_count = 0;
+            float far_sum_differ = 0.0;
+            // 从 far_line 开始查找远端误差(正常循迹)
+            for (i = far_line; i >= (far_line - 4); i--) // 连续五行计算偏差
             {
+                far_count++;
                 if (i <= center.middle_end_row)
-                    far_sum_differ += (detour_target - center.middle[center.middle_end_row].column) * 1.8f;
+                    far_sum_differ += (START_MIDDLE_COLUMN - center.middle[center.middle_end_row].column);
                 else
-                    far_sum_differ += (detour_target - center.middle[i].column) * 1.8f;
+                    far_sum_differ += (START_MIDDLE_COLUMN - center.middle[i].column);
             }
-            else if (i <= center.middle_end_row)
-                far_sum_differ += (START_MIDDLE_COLUMN - center.middle[center.middle_end_row].column);
-            else
-                far_sum_differ += (START_MIDDLE_COLUMN - center.middle[i].column);
+            float now_differ = far_sum_differ / far_count;
+            angle_line.differ_far = 0.8 * now_differ + 0.2 * angle_line.last_differ_far; // 互补滤波
+            if (judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
+                angle_line.differ_far = angle_line.differ_far > 16 ? angle_line.differ_far : 16;
+            else if (judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4)
+                angle_line.differ_far = angle_line.differ_far < -16 ? angle_line.differ_far : -16;
+            angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
+            angle_line.last_differ_far = angle_line.differ_far;
         }
-        // 计算远端误差
-        float now_differ = far_sum_differ/far_count;
-        angle_line.differ_far = 0.8 * now_differ + 0.2 * angle_line.last_differ_far; // 互补滤波
-        if (judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
-            angle_line.differ_far = angle_line.differ_far > 16 ? angle_line.differ_far : 16;
-        else if (judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4)
-            angle_line.differ_far = angle_line.differ_far < -16 ? angle_line.differ_far : -16;
-        // 模型转向/回赛道阶段使用更大的远端偏差上限
-        float far_differ_max = (model_control.turn_flag || model_control.return_flag) ? MODEL_FAR_DIFFER_MAX : FAR_DIFFER_MAX;
-        angle_line.differ_far = limit_value(angle_line.differ_far, far_differ_max, -far_differ_max);
-        angle_line.last_differ_far = angle_line.differ_far;
     }
     // printf("far_line = %d\r\n", far_line);
     // printf("angle_line.differ_far = %f\r\n", angle_line.differ_far);
