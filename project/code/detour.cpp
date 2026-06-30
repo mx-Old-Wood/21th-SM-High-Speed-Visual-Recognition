@@ -214,9 +214,11 @@ void detour_state_update(void)
     }
 }
 
-// 里程累加(实现见 Task 6)
+// 绕行里程累加(DETOURING 时),由 speed_control 在 5ms 节拍调用,与 encoder 刷新同步
 void detour_accumulate_distance(void)
 {
+    if (detour.state == DETOUR_DETOURING)
+        detour.encoder_dist += (int32_t)encoder.left + (int32_t)encoder.right;
 }
 
 // 统一调试输出(实现见 Task 9)
