@@ -67,11 +67,11 @@ NORMAL ─────────► SLOW_DOWN ─────────► D
 | 状态 | 含义 | 进入条件 | 退出条件 |
 |---|---|---|---|
 | `DETOUR_NORMAL` | 正常双边线循迹 | 初始 / 绕行完成 | 检测到红块 → SLOW_DOWN |
-| `DETOUR_SLOW_DOWN` | 见红块,减速并等待模型结果(轻量) | `detect_RGB_red` | 模型=1/2 → DETOURING;模型=3 → 减速通过后回 NORMAL;超时兜底 |
+| `DETOUR_SLOW_DOWN` | 见红块,减速并等待模型结果(轻量) | `detect_RGB_red` | 模型=1/2 → DETOURING;模型=3 → **直接恢复原速通过**回 NORMAL;超时兜底 |
 | `DETOUR_DETOURING` | 咬单侧边线绕行 | 模型=1(左)或 2(右) | 里程 ≥ `DETOUR_D_EXIT` **且** 双边线恢复稳定 `RECOVER_FRAMES` 帧 → NORMAL |
 
 - `SLOW_DOWN` 保持**轻量**:只做(1)降到绕行速度;(2)等模型结果;(3)`SLOWDOWN_TIMEOUT_FRAMES` 超时兜底。不塞其他逻辑。其价值:避免高速时突然切入绕行打角(诱发"转出赛道")。
-- `type==3`(Vehicle 直行)不进 DETOURING,保留现有 misjudge 抑制逻辑。
+- `type==3`(Vehicle 直行):**不减速**,直接以原速通过并回 NORMAL(保留现有 misjudge 抑制逻辑,仅用于抑制"驶出赛道"误急停)。注:见红块进 SLOW_DOWN 会先减速,若随后判定为直行,应立即恢复原速,不停留减速。
 
 ### 3.2 归属与线程模型(消除竞态)
 - **状态机拥有者 = 速度线程(5ms,`speed_control` 链路)**。里程累加、控制律都在此,转移也在此推进。
@@ -174,6 +174,10 @@ if (detour.state == DETOUR_DETOURING)
 - 陀螺仪绕行角度退出:`model_turn_angle`/`model_return_angle`/`MIN_TURN_ANGLE` 相关 —— `direction.cpp:233-250` 及 `control.cpp`/`main.cpp` 中用角度判退出的分支
 - `calculate_far_differ()` 内基于 `detour_trail` 的绕行分支与 `RETURN_DEVIATION`/multiplier 那套 —— `get_image.cpp:675-770`
 - 模型线程翻 `return_flag` 的跨线程逻辑 —— `main.cpp:381-392`
+- **原方案的调试输出全部清除**:
+  - `control.cpp` 中 `printf("[DETOUR]...")`(进入阶段、200ms 周期状态、绕行结束三处)—— `control.cpp:185-186, 198-204, 238-239`
+  - `main.cpp` 中 `printf("[DETOUR]...")`(进入回赛道阶段)—— `main.cpp:388-389`
+  - `get_image.cpp` 中绕行循迹线绘制(基于 `detour_trail` 结果)—— `get_image.cpp:101-106, 722-731`
 
 ### 新增
 - 新模块 `project/code/detour.h` / `detour.cpp`
@@ -183,6 +187,7 @@ if (detour.state == DETOUR_DETOURING)
 - `detour_differ()`:按里程分段算 margin → target_col → differ(§4.2/4.3/4.4)
 - 里程累加(§5.2)
 - 集中标定宏(§7)
+- **重构调试输出**(§8.1):统一的绕行调试输出,替代散落的 `[DETOUR]` printf,集中在 `detour.cpp`,由单一开关宏 `DETOUR_DEBUG` 控制开关
 
 ### 修改
 - `speed_calculate_dir()`(control.cpp):绕行分支改为读 `DetourCtrl`、调 `detour_differ()`
@@ -217,7 +222,22 @@ if (detour.state == DETOUR_DETOURING)
 
 ---
 
-## 8. 测试方法
+## 8. 调试输出(重构)
+
+### 8.1 统一调试输出
+原方案的 `[DETOUR]` printf 散落在 control.cpp/main.cpp 三处、绘制在 get_image.cpp,全部清除后,在 `detour.cpp` 重构为**单一调试函数** `detour_debug_print()`,由开关宏控制:
+
+```cpp
+#define DETOUR_DEBUG  (1)   // 0=关闭所有绕行调试输出
+```
+
+- **状态转移日志**(事件触发,非周期):NORMAL→SLOW_DOWN→DETOURING→NORMAL 每次转移打印一行,含触发原因(红块/模型类别/里程到位)。
+- **周期状态日志**(节流,如每 200ms 一次,沿用现有节流计数思路):打印
+  `state | dir | encoder_dist | edge_col | edge_valid | lost_count | target_col | differ | speed`。
+- **可视化**(可选,沿用现有 IPS 绘制框架):在二值图上画出当前 `edge_col` 与 `target_col` 两条线,替代原 `detour_trail` 循迹线绘制。
+- 所有输出集中在 detour 模块,`DETOUR_DEBUG=0` 时编译期关闭,不影响运行性能。
+
+## 9. 测试方法
 
 嵌入式项目,无法纯单元测试,采用分层验证:
 
@@ -228,7 +248,7 @@ if (detour.state == DETOUR_DETOURING)
 
 ---
 
-## 9. 风险与缓解
+## 10. 风险与缓解
 
 | 风险 | 缓解 |
 |---|---|
