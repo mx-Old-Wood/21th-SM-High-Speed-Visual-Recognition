@@ -57,8 +57,6 @@ extern struct quaternion_solution gyro_quaternion;
 struct gyro_deal_element // 陀螺仪处理元素结构体
 {
     float island;
-    float model_turn_angle;
-    float model_return_angle;
 };
 extern struct gyro_deal_element gyro_element;
 

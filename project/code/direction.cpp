@@ -242,11 +242,6 @@ void gyroscope_deal_element(void)
         last_yaw = gyro.angle.yaw;
         gyro_element.island += delta_angle;
     }
-    // 转向积分
-    if (model_control.turn_flag)
-        gyro_element.model_turn_angle += gyro.angular_velocity.yaw * 0.01f;
-    else if (model_control.return_flag)
-        gyro_element.model_return_angle += gyro.angular_velocity.yaw * 0.01f;
 }
 
 /**
@@ -323,7 +318,7 @@ void dir_inner_pid(void)
     gyro_dir_inner.last_err = gyro_dir_inner.err;
     gyro_dir_inner.out = gyro_dir_inner.proportion + gyro_dir_inner.integral + gyro_dir_inner.differential;
     // 模型转向/回赛道阶段允许更大的输出限幅
-    float out_limit = gyro_dir_inner.limit_actual_out * ((model_control.turn_flag || model_control.return_flag) ? LIMIT_TURN_MAX : 1.0f);
+    float out_limit = gyro_dir_inner.limit_actual_out * ((detour.state == DETOUR_DETOURING) ? LIMIT_TURN_MAX : 1.0f);
     gyro_dir_inner.actual_out = limit_value(gyro_dir_inner.out, out_limit, -out_limit);
 }
 
@@ -361,7 +356,7 @@ void differ_outer_pid(void)
     differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;
     // 绕行期间不累积积分，防止BIAS偏移导致饱和
     static bool last_detour_flag;
-    bool detour_flag = (model_control.turn_flag || model_control.return_flag);
+    bool detour_flag = (detour.state == DETOUR_DETOURING);
     if (!detour_flag)
         differ_dir_outer.integral += differ_dir_outer.Ki * differ_dir_outer.err;
     if (detour_flag != last_detour_flag)

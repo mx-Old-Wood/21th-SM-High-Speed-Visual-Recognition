@@ -119,7 +119,7 @@ void display_image(void)
         image_buffer[r][roi_right] = WHITE;
     }
     // 绘制红色色块矩形框 (灰度坐标)
-    if (stop.detect_RGB_red || model_control.turn_flag || model_control.return_flag)
+    if (stop.detect_RGB_red)
     {
         const auto& bb = Red.bounding_box;
         int16_t bx = bb.x / 2;
@@ -564,7 +564,7 @@ void deal_image_differ(void)
                            + differ_Kd[SET_DIFFER_TYPE] * (angle_line.differ_far - angle_line.last_differ_far);
     image_differ_err = image_differ_err + (differ_Kp3[SET_DIFFER_TYPE] * angle_line.differ_near);
     // 模型转向/回赛道阶段使用更大的图像偏差上限
-    float image_differ_max = (model_control.turn_flag || model_control.return_flag) ? MODEL_IMAGE_DIFFER_MAX : IMAGE_DIFFER_MAX;
+    float image_differ_max = (detour.state == DETOUR_DETOURING) ? MODEL_IMAGE_DIFFER_MAX : IMAGE_DIFFER_MAX;
     angle_line.differ_far = limit_value(image_differ_err, image_differ_max, -image_differ_max);
 }
 

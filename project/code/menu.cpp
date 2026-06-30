@@ -365,7 +365,6 @@ void UI_menu_display(void)
                     uint8_t saved_coord_flag = model_coord_flag;
                     uint8_t saved_block_x = model_control.block_x;
                     uint8_t saved_block_y = model_control.block_y;
-                    bool saved_return_flag = model_control.return_flag;
                     static cv::Mat debug_roi_img;
                     static cv::Rect debug_roi_rect;
                     cv::Mat rgb565_menu(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, (void*)rgb_image_ptr);
@@ -382,7 +381,6 @@ void UI_menu_display(void)
                     search_image_edge();
                     center.obtain_middle_line(verge);
 
-                    model_control.return_flag = false;
                     bool detected = detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
                     if(detected)
                     {
@@ -481,7 +479,6 @@ void UI_menu_display(void)
                     model_coord_flag = saved_coord_flag;
                     model_control.block_x = saved_block_x;
                     model_control.block_y = saved_block_y;
-                    model_control.return_flag = saved_return_flag;
                 }
                 else if(strcmp(menu_action_name, "Red Block Debug") == 0 && rgb_image_ptr != NULL && gray_image_ptr != NULL)
                 {
@@ -491,7 +488,6 @@ void UI_menu_display(void)
                     uint8_t saved_coord_flag = model_coord_flag;
                     uint8_t saved_block_x = model_control.block_x;
                     uint8_t saved_block_y = model_control.block_y;
-                    bool saved_return_flag = model_control.return_flag;
                     cv::Mat rgb565_menu(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, (void*)rgb_image_ptr);
                     static cv::Mat bgr_menu;
                     static cv::Mat bgr_menu_clean;
@@ -511,7 +507,6 @@ void UI_menu_display(void)
                     search_image_edge();
                     center.obtain_middle_line(verge);
 
-                    model_control.return_flag = false;
                     bool detected = detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
                     const cv::Scalar debug_purple(255, 0, 255);
                     const cv::Scalar debug_purple_text(255, 160, 255);
@@ -738,7 +733,6 @@ void UI_menu_display(void)
                     model_coord_flag = saved_coord_flag;
                     model_control.block_x = saved_block_x;
                     model_control.block_y = saved_block_y;
-                    model_control.return_flag = saved_return_flag;
                 }
             }
             uint8_t key = key_scan();

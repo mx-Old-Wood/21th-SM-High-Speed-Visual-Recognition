@@ -904,12 +904,6 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         zero_quad(g_red_roi_locked_quad);
     };
 
-    if(model_control.turn_flag == true || model_control.return_flag == true)
-    {
-        reset_red_detection_state();
-        update_detect_time();
-        return false;
-    }
     bool find_block = false;
     if (rgb_image_ptr == nullptr)
     {

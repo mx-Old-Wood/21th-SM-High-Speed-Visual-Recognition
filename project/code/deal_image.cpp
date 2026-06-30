@@ -1350,13 +1350,13 @@ void judge_element(void)
      *   斑马线 -> 十字路口 -> 坡道 -> 避障 -> 环岛 -> 直道
      *   已有元素判断时不进行其余元素判断，降低元素判断之间的干扰，直道除外(十字补线之后可以当作直道)
      *
-     *   绕行期间（turn_flag / return_flag）：
+     *   绕行期间（detour.state == DETOUR_DETOURING）：
      *   不判断斑马线、避障、直道、坡道
      ************************************************************/
     if (integral_limit_flag == 1)
     {
         // 预计算公共条件
-        bool detour_state = model_control.turn_flag || model_control.return_flag;
+        bool detour_state = (detour.state == DETOUR_DETOURING);
         bool no_zebra     = judge_zebra_line.flag != 2;
         bool no_cross     = !judge_crossroad.cross_flag && !judge_crossroad.cross_left_flag && !judge_crossroad.cross_right_flag;
         bool no_ramp      = !judge_ramp.flag;

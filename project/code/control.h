@@ -49,10 +49,8 @@ struct model_control_speed // 模型控制速度结构体（跨核共享：速�
     uint8_t block_y;            // 红色色块中心y坐标
     uint8_t middle_end_row;     // 中间结束行坐标
     uint8_t middle_end_column;  // 中间结束列坐标
-    volatile bool turn_flag;    // 转向（跨核共享）
-    volatile bool return_flag;  // 回到赛道（跨核共享）
 
-    model_control_speed() : block_x(0), block_y(0), turn_flag(false), return_flag(false) {}
+    model_control_speed() : block_x(0), block_y(0) {}
 };
 extern model_control_speed model_control;
 struct moving_filter // 滑动滤波结构体
