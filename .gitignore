@@ -3,6 +3,7 @@
 
 # Build outputs
 **/project/out/
+**/build/
 **/out/CMakeFiles/
 **/out/Makefile
 **/out/cmake_install.cmake
@@ -44,3 +45,6 @@ linux-4.19-202506/**/*.S
 buildroot-2405/seekfree_overlay/boot/vmlinuz*
 buildroot-2405/seekfree_overlay/usr/lib/*.so
 buildroot-2405/seekfree_overlay/usr/lib/*.so.*
+
+# Local docs / planning notes (not for upload)
+docs/
