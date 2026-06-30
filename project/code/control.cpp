@@ -1,6 +1,6 @@
 #include "control.h"
 
-int16_t set_speed = 160; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 80; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -64,8 +64,9 @@ void speed_control(void)
     encoder_dir_2.clear_count();
     encoder.left = filter_left.calculate(left);
     encoder.right = filter_right.calculate(right);
-    detour_accumulate_distance(); // 绕行里程累加(与编码器同步,不漏采样)
-    detour_state_update();        // 推进绕行状态机(速度线程独占)
+    detour_accumulate_distance();  // 绕行里程累加(与编码器同步,不漏采样)
+    detour_dead_reckon_update();   // 航位推算参考中线(L3;DR关闭时退化为中心列)
+    detour_state_update();         // 推进绕行状态机(速度线程独占)
     if (!integral_limit_flag)
     {
         motor_departure(2000);

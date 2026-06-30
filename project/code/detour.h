@@ -14,12 +14,12 @@ enum DetourState
     DETOUR_DETOURING        // 咬单侧边线绕行
 };
 
-//=================================================== 标定宏(均需实车标定,当前值不可靠) =================================================
+//=================================================== 标定宏 =================================================
 // —— 里程(脉冲;障碍物长17cm;工程旧经验值 100~190 脉冲/cm 不一致,必须重标)——
-#define ENC_PULSE_PER_CM            (150)   // 脉冲/cm,实测标定
-#define DETOUR_D_OUT                (1500)  // 切出段终点(里程,脉冲) ~10cm
-#define DETOUR_D_BACK               (3000)  // 切回段起点(里程,脉冲) ~20cm
-#define DETOUR_D_EXIT               (4500)  // 退出里程(脉冲) ~30cm
+#define ENC_PULSE_PER_CM            (224)   // 脉冲/cm,实测标定
+#define DETOUR_D_OUT                (2240)  // 切出段终点(里程,脉冲) ~10cm
+#define DETOUR_D_BACK               (4480)  // 切回段起点(里程,脉冲) ~20cm
+#define DETOUR_D_EXIT               (6720)  // 退出里程(脉冲) ~30cm
 // —— 横向 ——
 #define DETOUR_MARGIN               (12)    // 内侧余量列数(想压线改小)
 #define DETOUR_SCAN_START_BIAS      (16)    // 扫描起点偏置(从中间向贴边侧偏多少列起扫,防扫障碍内部黑块)
@@ -31,11 +31,19 @@ enum DetourState
 #define DETOUR_LOST_MAX             (20)    // 连续丢线帧数 → 里程前馈兜底
 #define DETOUR_RECOVER_FRAMES       (8)     // 双边线恢复稳定帧数(退出确认)
 #define DETOUR_RECOVER_DEVIATION    (10.0f) // 退出确认:中线偏差阈值(列)
-#define DETOUR_D_FORCE_EXIT         (7000)  // 强制退出里程:超此里程无条件退出,防双边线恢复不了卡死 ~47cm
+#define DETOUR_D_FORCE_EXIT         (10528) // 强制退出里程:超此里程无条件退出,防双边线恢复不了卡死 ~47cm
 #define SLOWDOWN_TIMEOUT_FRAMES     (400)   // SLOW_DOWN 超时兜底帧数(5ms*400=2s)
 // —— 误差平滑 ——
 #define DETOUR_FILTER_ALPHA         (0.5f)  // 目标列低通新值权重
 #define DETOUR_MAX_DELTA            (8.0f)  // 目标列单帧最大跳变(列)
+// —— L1 自适应扫描窗 ——
+#define DETOUR_SCAN_HALF            (24)    // 自适应扫描窗半宽(以上一帧 target_col 为中心)
+// —— L2 丢线兜底缓漂 ——
+#define DETOUR_LOST_DRIFT           (0.5f)  // 切回段确实丢线时,target 朝参考中线每帧缓漂列数
+// —— L3 弯道航位推算(盲区参考中线)——
+#define DETOUR_DR_ENABLE            (0)     // 1=开启航位推算参考中线, 0=参考中线退化为 START_MIDDLE_COLUMN
+#define DETOUR_DR_FIT_ROWS          (6)     // 入口中线斜率拟合行数(从 far 行向近端取)
+#define DETOUR_DR_COL_PER_DEG       (1.0f)  // yaw 每度转角 → 图像列偏移换算(实车标定)
 
 //=================================================== 绕行控制结构体 =================================================
 struct DetourCtrl
@@ -52,9 +60,15 @@ struct DetourCtrl
     uint8_t  lost_count;            // 连续丢线帧数 → 里程前馈兜底
     uint8_t  recover_count;         // 双边线恢复稳定帧计数(退出确认)
 
+    // —— L3 航位推算(进入 DETOURING 时初始化)——
+    float    dr_heading;            // 绕行内航向积分(°),进入时清零
+    float    entry_mid_slope;       // 入口中线斜率(列/行),代表入口弯向
+    float    ref_mid_col;           // 推算的参考中线列(盲区缓漂目标 + 退出辅助)
+
     DetourCtrl()
         : state(DETOUR_NORMAL), dir(0), encoder_dist(0), slowdown_frames(0),
-          target_col(0), edge_col(0), edge_valid(false), lost_count(0), recover_count(0) {}
+          target_col(0), edge_col(0), edge_valid(false), lost_count(0), recover_count(0),
+          dr_heading(0), entry_mid_slope(0), ref_mid_col(0) {}
 };
 extern DetourCtrl detour;
 
@@ -63,6 +77,7 @@ uint8_t detour_edge_scan(uint8_t dir);   // 扫贴边侧边缘外缘,返回列�
 void    detour_state_update(void);       // 速度线程推进状态机
 float   detour_differ(void);             // 按里程分段算误差(喂给外环PID),返回 differ
 void    detour_accumulate_distance(void);// 速度线程里累加里程(DETOURING 时)
+void    detour_dead_reckon_update(void); // 速度线程里积分航向、算参考中线列(L3)
 void    detour_debug_print(void);        // 统一调试输出(节流+事件)
 
 #endif
