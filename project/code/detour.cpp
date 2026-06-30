@@ -83,10 +83,69 @@ uint8_t detour_edge_scan(uint8_t dir)
     return (uint8_t)(col_sum / valid_count);
 }
 
-// 按里程分段算误差(实现见 Task 4)
+// 按里程分段计算绕行误差(口径同 angle_line.differ_far = START_MIDDLE_COLUMN - 目标列)
 float detour_differ(void)
 {
-    return 0.0f;
+    uint8_t found = detour_edge_scan(detour.dir);
+
+    if (detour.edge_valid)
+    {
+        detour.lost_count = 0;
+        float fcol = (float)found;
+        if (detour.target_col == 0.0f)
+        {
+            detour.target_col = fcol; // 首帧直接采用
+        }
+        else
+        {
+            float filtered = DETOUR_FILTER_ALPHA * fcol + (1.0f - DETOUR_FILTER_ALPHA) * detour.target_col;
+            float delta = filtered - detour.target_col;
+            if (delta >  DETOUR_MAX_DELTA) filtered = detour.target_col + DETOUR_MAX_DELTA;
+            if (delta < -DETOUR_MAX_DELTA) filtered = detour.target_col - DETOUR_MAX_DELTA;
+            detour.target_col = filtered;
+        }
+        detour.edge_col = (uint8_t)(detour.target_col + 0.5f);
+    }
+    else
+    {
+        if (detour.lost_count < 255) detour.lost_count++;
+        // 连续丢线过多:里程前馈兜底 —— 目标列向"贴边方向的预期位置"缓慢趋近
+        if (detour.lost_count > DETOUR_LOST_MAX && detour.target_col != 0.0f)
+        {
+            // 左绕预期目标偏左(列小),右绕预期偏右(列大);每帧挪0.5列
+            float expect = (detour.dir == 1)
+                           ? (float)(LEFT_BOUNDARY_COLUMN + DETOUR_MARGIN)
+                           : (float)(RIGHT_BOUNDARY_COLUMN - DETOUR_MARGIN);
+            float s = (detour.target_col < expect) ? 1.0f : -1.0f;
+            detour.target_col += s * 0.5f;
+        }
+        // 否则保持上一帧 target_col 不动
+    }
+
+    if (detour.target_col == 0.0f)
+        return 0.0f;
+
+    // 里程分段:margin 切出渐增 → 保持 → 切回渐减
+    float margin;
+    int32_t d = detour.encoder_dist;
+    if (d < DETOUR_D_OUT)
+        margin = (float)DETOUR_MARGIN * ((float)d / (float)DETOUR_D_OUT);          // 0 → MARGIN
+    else if (d < DETOUR_D_BACK)
+        margin = (float)DETOUR_MARGIN;                                              // 保持
+    else
+    {
+        float t = (float)(d - DETOUR_D_BACK) / (float)(DETOUR_D_EXIT - DETOUR_D_BACK);
+        if (t > 1.0f) t = 1.0f;
+        margin = (float)DETOUR_MARGIN * (1.0f - t);                                 // MARGIN → 0
+    }
+
+    // 有效跟踪列 = 边缘列 ± 内侧余量(左绕咬左线:目标在边缘内侧即列+margin;右绕:列-margin)
+    float effective_target = (detour.dir == 1)
+                             ? (detour.target_col + margin)
+                             : (detour.target_col - margin);
+
+    float differ = (float)START_MIDDLE_COLUMN - effective_target;
+    return differ;
 }
 
 // 速度线程推进状态机(实现见 Task 5)
