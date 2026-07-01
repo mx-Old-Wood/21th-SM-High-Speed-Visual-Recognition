@@ -316,6 +316,17 @@ void detour_state_update(void)
     switch (detour.state)
     {
     case DETOUR_NORMAL:
+        // 直行通过后必须等当前红块真正消失,再允许下一次触发。
+        if (detour.wait_red_clear)
+        {
+            if (!stop.detect_RGB_red)
+            {
+                detour.wait_red_clear = false;
+                model_type = 0;
+                last_model_type = 0;
+            }
+            break;
+        }
         // 退出绕行后的冷却期内,允许继续看红块,但不再因同一目标残留重新触发减速。
         if (stop.detect_RGB_red && detour.rearm_frames == 0)
         {
@@ -336,9 +347,10 @@ void detour_state_update(void)
             detour.lost_count = 0;
             detour.recover_count = 0;
             detour.locked_once = false;
+            detour.wait_red_clear = false;
             detour.rearm_frames = 0;
-            stop.misjudge_flag = true;           // 绕行期间屏蔽出赛道误判停车
-            reset_element_state_for_detour();    // 绕行期间禁用元素判定并清空残留状态
+            stop.misjudge_flag = true;            // 绕行期间屏蔽出赛道误判停车
+            freeze_element_state_for_detour();    // 冻结绕行前元素状态,绕行期间禁用元素判定
             // —— L3 入口快照:航向积分清零 + 拟合入口中线斜率(列/行)——
             detour.dr_heading = 0.0f;
             detour.entry_mid_col = (center.middle[angle_line.far].flag == 1)
@@ -363,9 +375,11 @@ void detour_state_update(void)
         }
         else if (model_type == 3)
         {
-            // 直行:不减速,直接恢复原速通过(misjudge 抑制 + 1s 后由 main 复位)
+            // 直行:直接恢复原速,并锁住当前红块直到它真正消失后才允许再次触发。
             last_model_type = model_type;
             stop.misjudge_flag = true;
+            detour.wait_red_clear = true;
+            detour.rearm_frames = 0;
             detour.state = DETOUR_NORMAL;
         }
         else if (detour.slowdown_frames > SLOWDOWN_TIMEOUT_FRAMES)
@@ -399,9 +413,11 @@ void detour_state_update(void)
             detour.lost_count = 0;
             detour.recover_count = 0;
             detour.locked_once = false;
+            detour.wait_red_clear = false;
             detour.rearm_frames = DETOUR_REARM_FRAMES;
             model_type = 0;
             last_model_type = 0;
+            restore_element_state_after_detour();
         }
         else if (force_exit)
         {
@@ -415,9 +431,11 @@ void detour_state_update(void)
             detour.lost_count = 0;
             detour.recover_count = 0;
             detour.locked_once = false;
+            detour.wait_red_clear = false;
             detour.rearm_frames = DETOUR_REARM_FRAMES;
             model_type = 0;
             last_model_type = 0;
+            restore_element_state_after_detour();
         }
         break;
     }
@@ -492,6 +510,7 @@ void detour_debug_print(void)
                    detour.target_col, effective_target, margin, detour.ref_mid_col, ref_dev, detour.entry_mid_col,
                    deviation, normal_exit, relaxed_exit, force_exit, detour.rearm_frames, detour.dr_heading, angle_line.differ_far);
         }
+        printf("[DETOUR] dist=%d\n", detour.encoder_dist);
     }
 #endif
 }

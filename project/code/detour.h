@@ -38,7 +38,7 @@ enum DetourState
 #define DETOUR_FILTER_ALPHA         (0.5f)  // 目标列低通新值权重
 #define DETOUR_MAX_DELTA            (8.0f)  // 目标列单帧最大跳变(列)
 // —— L1 自适应扫描窗 ——
-#define DETOUR_SCAN_HALF            (48)    // 自适应扫描窗半宽(以上一帧 target_col 为中心)
+#define DETOUR_SCAN_HALF            (36)    // 自适应扫描窗半宽(以上一帧 target_col 为中心)
 #define DETOUR_PRELOCK_SCAN_CROSS   (24)    // PRELOCK 允许扫描窗跨过中线的列数,防外边界场景未锁边就漏扫
 // —— L2 丢线兜底缓漂 ——
 #define DETOUR_LOST_DRIFT           (0.5f)  // 切回段确实丢线时,target 朝参考中线每帧缓漂列数
@@ -68,6 +68,7 @@ struct DetourCtrl
     uint8_t  lost_count;            // 连续丢线帧数 → 里程前馈兜底
     uint8_t  recover_count;         // 双边线恢复稳定帧计数(退出确认)
     bool     locked_once;           // 绕行期间是否至少真实咬住过一次目标边线
+    bool     wait_red_clear;        // 直行通过后等待当前红块彻底消失,避免同一目标重复触发
     volatile uint16_t rearm_frames; // 退出后冷却计帧,屏蔽同一红块二次触发
 
     // —— L3 航位推算(进入 DETOURING 时初始化)——
@@ -78,7 +79,7 @@ struct DetourCtrl
 
     DetourCtrl()
         : state(DETOUR_NORMAL), dir(0), encoder_dist(0), slowdown_frames(0),
-          target_col(0), edge_col(0), edge_valid(false), lost_count(0), recover_count(0), locked_once(false), rearm_frames(0),
+          target_col(0), edge_col(0), edge_valid(false), lost_count(0), recover_count(0), locked_once(false), wait_red_clear(false), rearm_frames(0),
           dr_heading(0), entry_mid_col(0), entry_mid_slope(0), ref_mid_col(0) {}
 };
 extern DetourCtrl detour;

@@ -124,11 +124,7 @@ void thread_speed_control()
                     {
                         stop.misjudge_flag = false;
                         misjudge_count = 0;
-                        if (model_type == 3) // Vehicle 直行通过后复位
-                        {
-                            model_type = 0;
-                            last_model_type = 0;
-                        }
+                        // Vehicle 直行通过由 detour.wait_red_clear 在红块消失后复位。
                     }
                 }
             }

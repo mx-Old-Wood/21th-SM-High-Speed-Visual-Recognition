@@ -46,6 +46,92 @@ static bool     last_left_roadblock_flag;
 static bool     last_right_roadblock_flag;
 static bool     last_ramp_flag;
 
+struct detour_element_snapshot
+{
+    cooldown element_cooldown_state;
+    crossroad crossroad_state;
+    zebra_line zebra_state;
+    roadblock roadblock_state;
+    ramp ramp_state;
+    island island_state;
+    gyro_deal_element gyro_state;
+    bool last_cross_state;
+    bool last_cross_left_state;
+    bool last_cross_right_state;
+    uint8_t last_left_island_state;
+    uint8_t last_right_island_state;
+    uint8_t last_zebra_state;
+    bool last_left_roadblock_state;
+    bool last_right_roadblock_state;
+    bool last_ramp_state;
+    bool valid;
+
+    detour_element_snapshot() : last_cross_state(false), last_cross_left_state(false), last_cross_right_state(false),
+                                last_left_island_state(0), last_right_island_state(0), last_zebra_state(0),
+                                last_left_roadblock_state(false), last_right_roadblock_state(false),
+                                last_ramp_state(false), valid(false) {}
+};
+
+static detour_element_snapshot detour_snapshot;
+
+static bool element_state_active(void)
+{
+    return judge_crossroad.cross_flag || judge_crossroad.cross_left_flag || judge_crossroad.cross_right_flag
+           || judge_zebra_line.flag == 2
+           || judge_roadblock.left_roadblock_flag || judge_roadblock.right_roadblock_flag
+           || judge_ramp.flag
+           || judge_island.left_island_type != 0 || judge_island.right_island_type != 0;
+}
+
+static void clear_element_state_for_detour(void)
+{
+    judge_crossroad.cross_flag = false;
+    judge_crossroad.cross_left_flag = false;
+    judge_crossroad.cross_right_flag = false;
+    judge_crossroad.left_blank_height = 0;
+    judge_crossroad.right_blank_height = 0;
+
+    judge_zebra_line.flag = 0;
+
+    judge_roadblock.left_roadblock_flag = false;
+    judge_roadblock.right_roadblock_flag = false;
+    judge_roadblock.left_line = 0;
+    judge_roadblock.right_line = 0;
+    judge_roadblock.encoder_count = 0;
+
+    judge_ramp.flag = false;
+    judge_ramp.left_width = 0;
+    judge_ramp.right_width = 0;
+    judge_ramp.encoder_count = 0;
+
+    judge_island.out_island_flag = false;
+    judge_island.left_island_type = 0;
+    judge_island.left_type1_flag = false;
+    judge_island.left_type2_k = 0.0f;
+    judge_island.left_type2_b = 0.0f;
+    judge_island.left_type4_k = 0.0f;
+    judge_island.left_type4_b = 0.0f;
+    judge_island.right_island_type = 0;
+    judge_island.right_type1_flag = false;
+    judge_island.right_type2_k = 0.0f;
+    judge_island.right_type2_b = 0.0f;
+    judge_island.right_type4_k = 0.0f;
+    judge_island.right_type4_b = 0.0f;
+
+    gyro_element.island = 0;
+
+    last_cross_flag = false;
+    last_cross_left_flag = false;
+    last_cross_right_flag = false;
+    last_left_island_type = 0;
+    last_right_island_type = 0;
+    last_zebra_line_flag = 0;
+    last_left_roadblock_flag = false;
+    last_right_roadblock_flag = false;
+    last_ramp_flag = false;
+    beep.set_level(0);
+}
+
 //=================================================== 基础循迹 =================================================
 void search_edge_init(void)
 {
@@ -1343,53 +1429,56 @@ void search_right_island(void)
 //=================================================== 环岛 =================================================
 
 //=================================================== 调试 =================================================
-void reset_element_state_for_detour(void)
+void freeze_element_state_for_detour(void)
 {
-    judge_crossroad.cross_flag = false;
-    judge_crossroad.cross_left_flag = false;
-    judge_crossroad.cross_right_flag = false;
-    judge_crossroad.left_blank_height = 0;
-    judge_crossroad.right_blank_height = 0;
+    detour_snapshot.element_cooldown_state = element_cooldown;
+    detour_snapshot.crossroad_state = judge_crossroad;
+    detour_snapshot.zebra_state = judge_zebra_line;
+    detour_snapshot.roadblock_state = judge_roadblock;
+    detour_snapshot.ramp_state = judge_ramp;
+    detour_snapshot.island_state = judge_island;
+    detour_snapshot.gyro_state = gyro_element;
+    detour_snapshot.last_cross_state = last_cross_flag;
+    detour_snapshot.last_cross_left_state = last_cross_left_flag;
+    detour_snapshot.last_cross_right_state = last_cross_right_flag;
+    detour_snapshot.last_left_island_state = last_left_island_type;
+    detour_snapshot.last_right_island_state = last_right_island_type;
+    detour_snapshot.last_zebra_state = last_zebra_line_flag;
+    detour_snapshot.last_left_roadblock_state = last_left_roadblock_flag;
+    detour_snapshot.last_right_roadblock_state = last_right_roadblock_flag;
+    detour_snapshot.last_ramp_state = last_ramp_flag;
+    detour_snapshot.valid = true;
 
-    judge_zebra_line.flag = 0;
+    clear_element_state_for_detour();
+}
 
-    judge_roadblock.left_roadblock_flag = false;
-    judge_roadblock.right_roadblock_flag = false;
-    judge_roadblock.left_line = 0;
-    judge_roadblock.right_line = 0;
-    judge_roadblock.encoder_count = 0;
+void restore_element_state_after_detour(void)
+{
+    if (!detour_snapshot.valid)
+    {
+        clear_element_state_for_detour();
+        return;
+    }
 
-    judge_ramp.flag = false;
-    judge_ramp.left_width = 0;
-    judge_ramp.right_width = 0;
-    judge_ramp.encoder_count = 0;
+    element_cooldown = detour_snapshot.element_cooldown_state;
+    judge_crossroad = detour_snapshot.crossroad_state;
+    judge_zebra_line = detour_snapshot.zebra_state;
+    judge_roadblock = detour_snapshot.roadblock_state;
+    judge_ramp = detour_snapshot.ramp_state;
+    judge_island = detour_snapshot.island_state;
+    gyro_element = detour_snapshot.gyro_state;
+    last_cross_flag = detour_snapshot.last_cross_state;
+    last_cross_left_flag = detour_snapshot.last_cross_left_state;
+    last_cross_right_flag = detour_snapshot.last_cross_right_state;
+    last_left_island_type = detour_snapshot.last_left_island_state;
+    last_right_island_type = detour_snapshot.last_right_island_state;
+    last_zebra_line_flag = detour_snapshot.last_zebra_state;
+    last_left_roadblock_flag = detour_snapshot.last_left_roadblock_state;
+    last_right_roadblock_flag = detour_snapshot.last_right_roadblock_state;
+    last_ramp_flag = detour_snapshot.last_ramp_state;
+    detour_snapshot.valid = false;
 
-    judge_island.out_island_flag = false;
-    judge_island.left_island_type = 0;
-    judge_island.left_type1_flag = false;
-    judge_island.left_type2_k = 0.0f;
-    judge_island.left_type2_b = 0.0f;
-    judge_island.left_type4_k = 0.0f;
-    judge_island.left_type4_b = 0.0f;
-    judge_island.right_island_type = 0;
-    judge_island.right_type1_flag = false;
-    judge_island.right_type2_k = 0.0f;
-    judge_island.right_type2_b = 0.0f;
-    judge_island.right_type4_k = 0.0f;
-    judge_island.right_type4_b = 0.0f;
-
-    gyro_element.island = 0;
-
-    last_cross_flag = false;
-    last_cross_left_flag = false;
-    last_cross_right_flag = false;
-    last_left_island_type = 0;
-    last_right_island_type = 0;
-    last_zebra_line_flag = 0;
-    last_left_roadblock_flag = false;
-    last_right_roadblock_flag = false;
-    last_ramp_flag = false;
-    beep.set_level(0);
+    beep.set_level(element_state_active() ? 1 : 0);
 }
 
 void judge_element(void)
