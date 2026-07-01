@@ -1343,6 +1343,55 @@ void search_right_island(void)
 //=================================================== 环岛 =================================================
 
 //=================================================== 调试 =================================================
+void reset_element_state_for_detour(void)
+{
+    judge_crossroad.cross_flag = false;
+    judge_crossroad.cross_left_flag = false;
+    judge_crossroad.cross_right_flag = false;
+    judge_crossroad.left_blank_height = 0;
+    judge_crossroad.right_blank_height = 0;
+
+    judge_zebra_line.flag = 0;
+
+    judge_roadblock.left_roadblock_flag = false;
+    judge_roadblock.right_roadblock_flag = false;
+    judge_roadblock.left_line = 0;
+    judge_roadblock.right_line = 0;
+    judge_roadblock.encoder_count = 0;
+
+    judge_ramp.flag = false;
+    judge_ramp.left_width = 0;
+    judge_ramp.right_width = 0;
+    judge_ramp.encoder_count = 0;
+
+    judge_island.out_island_flag = false;
+    judge_island.left_island_type = 0;
+    judge_island.left_type1_flag = false;
+    judge_island.left_type2_k = 0.0f;
+    judge_island.left_type2_b = 0.0f;
+    judge_island.left_type4_k = 0.0f;
+    judge_island.left_type4_b = 0.0f;
+    judge_island.right_island_type = 0;
+    judge_island.right_type1_flag = false;
+    judge_island.right_type2_k = 0.0f;
+    judge_island.right_type2_b = 0.0f;
+    judge_island.right_type4_k = 0.0f;
+    judge_island.right_type4_b = 0.0f;
+
+    gyro_element.island = 0;
+
+    last_cross_flag = false;
+    last_cross_left_flag = false;
+    last_cross_right_flag = false;
+    last_left_island_type = 0;
+    last_right_island_type = 0;
+    last_zebra_line_flag = 0;
+    last_left_roadblock_flag = false;
+    last_right_roadblock_flag = false;
+    last_ramp_flag = false;
+    beep.set_level(0);
+}
+
 void judge_element(void)
 {
     /************************************************************
@@ -1353,26 +1402,28 @@ void judge_element(void)
      *   绕行期间（detour.state == DETOUR_DETOURING）：
      *   不判断斑马线、避障、直道、坡道
      ************************************************************/
+    if (detour.state == DETOUR_DETOURING)
+        return;
+
     if (integral_limit_flag == 1)
     {
         // 预计算公共条件
-        bool detour_state = (detour.state == DETOUR_DETOURING);
         bool no_zebra     = judge_zebra_line.flag != 2;
         bool no_cross     = !judge_crossroad.cross_flag && !judge_crossroad.cross_left_flag && !judge_crossroad.cross_right_flag;
         bool no_ramp      = !judge_ramp.flag;
         bool no_roadblock = !judge_roadblock.left_roadblock_flag && !judge_roadblock.right_roadblock_flag;
         bool no_island    = judge_island.left_island_type == 0 && judge_island.right_island_type == 0;
         // 斑马线（需十字/坡道/避障/环岛均未触发且非绕行）
-        if (no_cross && no_ramp && no_roadblock && no_island && !detour_state)
+        if (no_cross && no_ramp && no_roadblock && no_island)
             search_zebra_line();
         // 十字路口（需斑马线未确认、坡道/避障/环岛未触发且非绕行）
-        if (no_zebra && no_ramp && no_roadblock && no_island && !detour_state)
+        if (no_zebra && no_ramp && no_roadblock && no_island)
             search_cross_road();
         // 坡道（需斑马线未确认、十字/避障/环岛未触发且非绕行）
-        // if (no_zebra && no_cross && no_roadblock && no_island && !detour_state)
+        // if (no_zebra && no_cross && no_roadblock && no_island)
         //     search_ramp();
         // 避障（需斑马线未确认、十字/坡道/环岛未触发且非绕行）
-        if (no_zebra && no_cross && no_ramp && no_island && !detour_state)
+        if (no_zebra && no_cross && no_ramp && no_island)
             search_roadblock();
         // // 左环岛（需斑马线未确认、十字/坡道/避障/右环岛未触发）
         if (no_zebra && no_cross && no_ramp && no_roadblock && judge_island.right_island_type == 0)

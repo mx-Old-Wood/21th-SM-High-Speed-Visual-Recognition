@@ -1,7 +1,99 @@
 #include "zf_common_headfile.hpp"
 #include "detour.h"
+#include "deal_image.h"
 
 DetourCtrl detour;
+
+static inline bool detour_in_recover_phase(void)
+{
+    if (!detour.locked_once)
+        return false;
+    if (detour.encoder_dist >= DETOUR_D_BACK)
+        return true;
+    if (detour.lost_count >= DETOUR_RECOVER_LOST_TRIGGER)
+        return true;
+    if (detour.target_col <= 0.0f)
+        return false;
+
+    float center_bias = (detour.dir == 1)
+                        ? (detour.target_col - (float)START_MIDDLE_COLUMN)
+                        : ((float)START_MIDDLE_COLUMN - detour.target_col);
+    return center_bias >= -DETOUR_RECOVER_CENTER_BAND;
+}
+
+static float detour_entry_seed_from_track(uint8_t dir)
+{
+    float edge_sum = 0.0f;
+    float width_sum = 0.0f;
+    int edge_count = 0;
+    int width_count = 0;
+    int row_start = (int)angle_line.far;
+    int row_end = row_start + DETOUR_ENTRY_SEED_ROWS;
+    if (row_start < WANT_END_ROW) row_start = WANT_END_ROW;
+    if (row_end > WANT_START_ROW + 1) row_end = WANT_START_ROW + 1;
+
+    for (int row = row_start; row < row_end; row++)
+    {
+        if (dir == 1 && verge.left[row].flag == 1)
+        {
+            edge_sum += (float)verge.left[row].column;
+            edge_count++;
+        }
+        else if (dir == 2 && verge.right[row].flag == 1)
+        {
+            edge_sum += (float)verge.right[row].column;
+            edge_count++;
+        }
+
+        if (verge.left[row].flag == 1 && verge.right[row].flag == 1 && verge.right[row].column > verge.left[row].column)
+        {
+            width_sum += (float)(verge.right[row].column - verge.left[row].column);
+            width_count++;
+        }
+    }
+
+    if (edge_count > 0)
+        return edge_sum / (float)edge_count;
+
+    float half_width = (width_count > 0) ? (width_sum / (2.0f * (float)width_count)) : DETOUR_ENTRY_HALF_WIDTH;
+    float seed = (dir == 1) ? (detour.entry_mid_col - half_width) : (detour.entry_mid_col + half_width);
+    return limit_value(seed, (float)(RIGHT_BOUNDARY_COLUMN - 1), (float)(LEFT_BOUNDARY_COLUMN + 1));
+}
+
+static int32_t detour_dist_for_phase(void)
+{
+    int32_t d = detour.encoder_dist;
+    if (d < 0) d = 0;
+    if (!detour.locked_once && d >= DETOUR_D_OUT) d = DETOUR_D_OUT - 1;
+    if (d > DETOUR_D_FORCE_EXIT) d = DETOUR_D_FORCE_EXIT;
+    return d;
+}
+
+static float detour_margin_for_log(void)
+{
+    int32_t d = detour_dist_for_phase();
+    if (d < DETOUR_D_OUT)
+        return (float)DETOUR_MARGIN * ((float)d / (float)DETOUR_D_OUT);
+    if (d < DETOUR_D_BACK)
+        return (float)DETOUR_MARGIN;
+
+    float t = (float)(d - DETOUR_D_BACK) / (float)(DETOUR_D_EXIT - DETOUR_D_BACK);
+    if (t > 1.0f) t = 1.0f;
+    return (float)DETOUR_MARGIN * (1.0f - t);
+}
+
+static const char* detour_phase_name(void)
+{
+    if (!detour.locked_once)
+        return "PRELOCK";
+    if (detour.encoder_dist < DETOUR_D_OUT)
+        return "CUT_OUT";
+    if (detour.encoder_dist < DETOUR_D_BACK)
+        return "HOLD";
+    if (detour.encoder_dist < DETOUR_D_FORCE_EXIT)
+        return "RETURN";
+    return "OVERRUN";
+}
 
 // 扫贴边侧边缘外缘:从中间向贴边侧扫第一个稳定白→黑跳变。
 // dir=1 左绕咬左线(向左扫); dir=2 右绕咬右线(向右扫)。
@@ -21,19 +113,32 @@ uint8_t detour_edge_scan(uint8_t dir)
         uint8_t hit_col = 0;
         if (dir == 1) // 左绕:咬左线,从窗右界向左扫,白→黑(白在右/内,黑在左/外)
         {
-            // L1 自适应窗:有历史时以上一帧 target_col 为中心 ±HALF;首帧退回固定偏置起点(防扫障碍内部黑块)
+            // PRELOCK 时不围绕播种列小窗搜索,而是从中线右侧放宽后一路扫向左边界,优先先把边线咬住。
             uint8_t start_col, stop_col;
-            if (detour.target_col > 0.0f)
+            if (!detour.locked_once)
             {
-                float c = detour.target_col;
-                start_col = (uint8_t)limit_value(c + DETOUR_SCAN_HALF, (float)(START_MIDDLE_COLUMN), (float)(LEFT_BOUNDARY_COLUMN + 1));
-                stop_col  = (uint8_t)limit_value(c - DETOUR_SCAN_HALF, (float)(START_MIDDLE_COLUMN), (float)(LEFT_BOUNDARY_COLUMN + 1));
+                start_col = (uint8_t)limit_value((float)(START_MIDDLE_COLUMN + DETOUR_PRELOCK_SCAN_CROSS),
+                                                 (float)(RIGHT_BOUNDARY_COLUMN - 1),
+                                                 (float)(LEFT_BOUNDARY_COLUMN + 1));
+                stop_col = LEFT_BOUNDARY_COLUMN + 1;
             }
             else
             {
-                start_col = (START_MIDDLE_COLUMN > DETOUR_SCAN_START_BIAS)
-                            ? (START_MIDDLE_COLUMN - DETOUR_SCAN_START_BIAS) : (LEFT_BOUNDARY_COLUMN + 1);
-                stop_col  = LEFT_BOUNDARY_COLUMN + 1;
+                float scan_max = detour_in_recover_phase()
+                                 ? (float)(START_MIDDLE_COLUMN + DETOUR_RECOVER_SCAN_CROSS)
+                                 : (float)START_MIDDLE_COLUMN;
+                if (detour.target_col > 0.0f)
+                {
+                    float c = detour.target_col;
+                    start_col = (uint8_t)limit_value(c + DETOUR_SCAN_HALF, scan_max, (float)(LEFT_BOUNDARY_COLUMN + 1));
+                    stop_col  = (uint8_t)limit_value(c - DETOUR_SCAN_HALF, scan_max, (float)(LEFT_BOUNDARY_COLUMN + 1));
+                }
+                else
+                {
+                    start_col = (START_MIDDLE_COLUMN > DETOUR_SCAN_START_BIAS)
+                                ? (START_MIDDLE_COLUMN - DETOUR_SCAN_START_BIAS) : (LEFT_BOUNDARY_COLUMN + 1);
+                    stop_col  = LEFT_BOUNDARY_COLUMN + 1;
+                }
             }
             for (uint8_t col = start_col; col >= stop_col; col--)
             {
@@ -52,17 +157,30 @@ uint8_t detour_edge_scan(uint8_t dir)
         else // 右绕:咬右线,从窗左界向右扫,白→黑(白在左/内,黑在右/外)
         {
             uint8_t start_col, stop_col;
-            if (detour.target_col > 0.0f)
+            if (!detour.locked_once)
             {
-                float c = detour.target_col;
-                start_col = (uint8_t)limit_value(c - DETOUR_SCAN_HALF, (float)(RIGHT_BOUNDARY_COLUMN - 1), (float)(START_MIDDLE_COLUMN));
-                stop_col  = (uint8_t)limit_value(c + DETOUR_SCAN_HALF, (float)(RIGHT_BOUNDARY_COLUMN - 1), (float)(START_MIDDLE_COLUMN));
+                start_col = (uint8_t)limit_value((float)(START_MIDDLE_COLUMN - DETOUR_PRELOCK_SCAN_CROSS),
+                                                 (float)(RIGHT_BOUNDARY_COLUMN - 1),
+                                                 (float)(LEFT_BOUNDARY_COLUMN + 1));
+                stop_col = RIGHT_BOUNDARY_COLUMN - 1;
             }
             else
             {
-                start_col = START_MIDDLE_COLUMN + DETOUR_SCAN_START_BIAS;
-                if (start_col >= RIGHT_BOUNDARY_COLUMN) start_col = RIGHT_BOUNDARY_COLUMN - 1;
-                stop_col  = RIGHT_BOUNDARY_COLUMN - 1;
+                float scan_min = detour_in_recover_phase()
+                                 ? (float)(START_MIDDLE_COLUMN - DETOUR_RECOVER_SCAN_CROSS)
+                                 : (float)START_MIDDLE_COLUMN;
+                if (detour.target_col > 0.0f)
+                {
+                    float c = detour.target_col;
+                    start_col = (uint8_t)limit_value(c - DETOUR_SCAN_HALF, (float)(RIGHT_BOUNDARY_COLUMN - 1), scan_min);
+                    stop_col  = (uint8_t)limit_value(c + DETOUR_SCAN_HALF, (float)(RIGHT_BOUNDARY_COLUMN - 1), scan_min);
+                }
+                else
+                {
+                    start_col = START_MIDDLE_COLUMN + DETOUR_SCAN_START_BIAS;
+                    if (start_col >= RIGHT_BOUNDARY_COLUMN) start_col = RIGHT_BOUNDARY_COLUMN - 1;
+                    stop_col  = RIGHT_BOUNDARY_COLUMN - 1;
+                }
             }
             for (uint8_t col = start_col; col <= stop_col; col++)
             {
@@ -115,6 +233,7 @@ float detour_differ(void)
     if (detour.edge_valid)
     {
         detour.lost_count = 0;
+        detour.locked_once = true;
         float fcol = (float)found;
         if (detour.target_col == 0.0f)
         {
@@ -132,28 +251,34 @@ float detour_differ(void)
     }
     else
     {
-        // L2:真丢线(L1 自适应窗仍扫不到)。方向不再冻结/外推,按里程段位决定去向。
+        // L2:真丢线(L1 自适应窗仍扫不到)。未锁边前禁止提前切回,只按当前赛道几何重新播种贴边目标。
         if (detour.lost_count < 255) detour.lost_count++;
-        // 贴边方向的预期目标位置(左绕偏左/列小,右绕偏右/列大)
-        float expect = (detour.dir == 1)
-                       ? (float)(LEFT_BOUNDARY_COLUMN + DETOUR_MARGIN)
-                       : (float)(RIGHT_BOUNDARY_COLUMN - DETOUR_MARGIN);
+        float expect = detour_entry_seed_from_track(detour.dir);
         if (detour.target_col == 0.0f)
         {
-            // 切出段首帧就丢线:用预期位置播种,保证一定有打角方向,不直冲居中障碍
             detour.target_col = expect;
         }
-        else if (detour.encoder_dist >= DETOUR_D_BACK)
+        else if (!detour.locked_once)
         {
-            // 切回段确实丢线:朝参考中线 ref_mid_col 缓漂(而不是冻结在外侧、更不往外推)
-            // L3 关闭时 ref_mid_col 已退化为 START_MIDDLE_COLUMN(见 detour_dead_reckon_update)
-            float ref = (detour.ref_mid_col > 0.0f) ? detour.ref_mid_col : (float)START_MIDDLE_COLUMN;
+            float filtered = DETOUR_FILTER_ALPHA * expect + (1.0f - DETOUR_FILTER_ALPHA) * detour.target_col;
+            float delta = filtered - detour.target_col;
+            if (delta > DETOUR_MAX_DELTA) filtered = detour.target_col + DETOUR_MAX_DELTA;
+            if (delta < -DETOUR_MAX_DELTA) filtered = detour.target_col - DETOUR_MAX_DELTA;
+            detour.target_col = filtered;
+        }
+        else if (detour_in_recover_phase())
+        {
+            float base_ref = (detour.ref_mid_col > 0.0f) ? detour.ref_mid_col : (float)START_MIDDLE_COLUMN;
+            float ref = (detour.dir == 1)
+                        ? (base_ref + DETOUR_RETURN_OVERSHOOT)
+                        : (base_ref - DETOUR_RETURN_OVERSHOOT);
+            ref = limit_value(ref, (float)(RIGHT_BOUNDARY_COLUMN - 1), (float)(LEFT_BOUNDARY_COLUMN + 1));
             float diff = ref - detour.target_col;
-            if (diff >  DETOUR_LOST_DRIFT) detour.target_col += DETOUR_LOST_DRIFT;
+            if (diff > DETOUR_LOST_DRIFT) detour.target_col += DETOUR_LOST_DRIFT;
             else if (diff < -DETOUR_LOST_DRIFT) detour.target_col -= DETOUR_LOST_DRIFT;
             else detour.target_col = ref;
         }
-        // 切出/保持段(d < D_BACK)短暂丢线:障碍仍在旁,保持上一帧 target_col 贴边,不乱动
+        // 切出/保持段短暂丢线:障碍仍在旁,保持上一帧 target_col 贴边。
     }
 
     if (detour.target_col == 0.0f)
@@ -162,6 +287,9 @@ float detour_differ(void)
     // 里程分段:margin 切出渐增 → 保持 → 切回渐减
     float margin;
     int32_t d = detour.encoder_dist;
+    if (d < 0) d = 0;
+    if (!detour.locked_once && d >= DETOUR_D_OUT) d = DETOUR_D_OUT - 1;
+    if (d > DETOUR_D_FORCE_EXIT) d = DETOUR_D_FORCE_EXIT;
     if (d < DETOUR_D_OUT)
         margin = (float)DETOUR_MARGIN * ((float)d / (float)DETOUR_D_OUT);          // 0 → MARGIN
     else if (d < DETOUR_D_BACK)
@@ -188,7 +316,8 @@ void detour_state_update(void)
     switch (detour.state)
     {
     case DETOUR_NORMAL:
-        if (stop.detect_RGB_red)
+        // 退出绕行后的冷却期内,允许继续看红块,但不再因同一目标残留重新触发减速。
+        if (stop.detect_RGB_red && detour.rearm_frames == 0)
         {
             detour.state = DETOUR_SLOW_DOWN;
             detour.slowdown_frames = 0;
@@ -206,10 +335,18 @@ void detour_state_update(void)
             detour.target_col = 0;
             detour.lost_count = 0;
             detour.recover_count = 0;
+            detour.locked_once = false;
+            detour.rearm_frames = 0;
             stop.misjudge_flag = true;           // 绕行期间屏蔽出赛道误判停车
+            reset_element_state_for_detour();    // 绕行期间禁用元素判定并清空残留状态
             // —— L3 入口快照:航向积分清零 + 拟合入口中线斜率(列/行)——
             detour.dr_heading = 0.0f;
-            detour.ref_mid_col = (float)START_MIDDLE_COLUMN;
+            detour.entry_mid_col = (center.middle[angle_line.far].flag == 1)
+                                   ? (float)center.middle[angle_line.far].column
+                                   : (float)START_MIDDLE_COLUMN;
+            detour.ref_mid_col = detour.entry_mid_col;
+            detour.target_col = detour_entry_seed_from_track(detour.dir);
+            detour.edge_col = (uint8_t)(detour.target_col + 0.5f);
             {
                 // 用 far 行向近端 DETOUR_DR_FIT_ROWS 行做最小二乘斜率(列对行),代表入口弯向
                 int n = 0;
@@ -248,19 +385,37 @@ void detour_state_update(void)
         //   —— 切回段双边线常扫不齐,用「咬住的单边线 + 接近参考中线」作为可退出依据,不必死等双边线
         float ref_dev = (float)fabs(detour.target_col - detour.ref_mid_col);
         bool relaxed_exit = (detour.encoder_dist >= DETOUR_D_EXIT && detour.edge_valid && ref_dev < DETOUR_RECOVER_DEVIATION);
-        // 强制退出兜底:里程远超退出值仍未恢复,无条件退出,防卡死
+        // 强制退出只作为失败保护:避免掉进隔壁赛道后还把普通循迹交还出去。
         bool force_exit = (detour.encoder_dist >= DETOUR_D_FORCE_EXIT);
         if (normal_exit || relaxed_exit)
             detour.recover_count++;
         else
             detour.recover_count = 0;
-        if (force_exit || detour.recover_count >= DETOUR_RECOVER_FRAMES)
+        if (detour.recover_count >= DETOUR_RECOVER_FRAMES)
         {
             detour.state = DETOUR_NORMAL;
             detour.dir = 0;
             detour.target_col = 0;
             detour.lost_count = 0;
             detour.recover_count = 0;
+            detour.locked_once = false;
+            detour.rearm_frames = DETOUR_REARM_FRAMES;
+            model_type = 0;
+            last_model_type = 0;
+        }
+        else if (force_exit)
+        {
+            printf("[DETOUR] abort: phase=%s dist=%d target=%.1f ref=%.1f lost=%d lock=%d both=%d dev=%.1f\n",
+                   detour_phase_name(), detour.encoder_dist, detour.target_col, detour.ref_mid_col,
+                   detour.lost_count, detour.locked_once, both_edge_valid, deviation);
+            stop.stop_flag = 2;
+            detour.state = DETOUR_NORMAL;
+            detour.dir = 0;
+            detour.target_col = 0;
+            detour.lost_count = 0;
+            detour.recover_count = 0;
+            detour.locked_once = false;
+            detour.rearm_frames = DETOUR_REARM_FRAMES;
             model_type = 0;
             last_model_type = 0;
         }
@@ -273,7 +428,15 @@ void detour_state_update(void)
 void detour_accumulate_distance(void)
 {
     if (detour.state == DETOUR_DETOURING)
-        detour.encoder_dist += (int32_t)encoder.left + (int32_t)encoder.right;
+    {
+        int32_t step = (int32_t)encoder.left + (int32_t)encoder.right;
+        if (step < 0) step = -step;
+        detour.encoder_dist += step;
+    }
+    else if (detour.rearm_frames > 0)
+    {
+        detour.rearm_frames--;
+    }
 }
 
 // L3 航位推算:速度线程每帧积分航向,推算「原赛道中线当前应在图像哪一列」ref_mid_col
@@ -293,7 +456,7 @@ void detour_dead_reckon_update(void)
     detour.ref_mid_col = entry_col - detour.dr_heading * DETOUR_DR_COL_PER_DEG;
     detour.ref_mid_col = limit_value(detour.ref_mid_col, (float)RIGHT_BOUNDARY_COLUMN, (float)LEFT_BOUNDARY_COLUMN);
 #else
-    detour.ref_mid_col = (float)START_MIDDLE_COLUMN; // 关闭航位推算:参考中线退化为中心列
+    detour.ref_mid_col = (detour.entry_mid_col > 0.0f) ? detour.entry_mid_col : (float)START_MIDDLE_COLUMN;
 #endif
 }
 
@@ -315,9 +478,19 @@ void detour_debug_print(void)
         if (++cnt >= 40) // 5ms*40=200ms
         {
             cnt = 0;
-            printf("[DETOUR] dir=%d dist=%d edge=%d valid=%d lost=%d tgt=%.1f ref=%.1f hdg=%.1f differ=%.1f\n",
-                   detour.dir, detour.encoder_dist, detour.edge_col, detour.edge_valid,
-                   detour.lost_count, detour.target_col, detour.ref_mid_col, detour.dr_heading, angle_line.differ_far);
+            bool both_edge_valid = (verge.left[angle_line.far].flag == 1 && verge.right[angle_line.far].flag == 1);
+            float deviation = (float)fabs((float)START_MIDDLE_COLUMN - (float)center.middle[angle_line.far].column);
+            float ref_dev = (float)fabs(detour.target_col - detour.ref_mid_col);
+            bool normal_exit = (detour.encoder_dist >= DETOUR_D_EXIT && both_edge_valid && deviation < DETOUR_RECOVER_DEVIATION);
+            bool relaxed_exit = (detour.encoder_dist >= DETOUR_D_EXIT && detour.edge_valid && ref_dev < DETOUR_RECOVER_DEVIATION);
+            bool force_exit = (detour.encoder_dist >= DETOUR_D_FORCE_EXIT);
+            float margin = detour_margin_for_log();
+            float effective_target = (detour.dir == 1) ? (detour.target_col + margin) : (detour.target_col - margin);
+            printf("[DETOUR] phase=%s dir=%d dist=%d edge=%d valid=%d both=%d lost=%d lock=%d rec=%d tgt=%.1f eff=%.1f margin=%.1f ref=%.1f refdev=%.1f entry=%.1f dev=%.1f exit[n=%d r=%d f=%d] rearm=%d hdg=%.1f differ=%.1f\n",
+                   detour_phase_name(), detour.dir, detour.encoder_dist, detour.edge_col, detour.edge_valid,
+                   both_edge_valid, detour.lost_count, detour.locked_once, detour.recover_count,
+                   detour.target_col, effective_target, margin, detour.ref_mid_col, ref_dev, detour.entry_mid_col,
+                   deviation, normal_exit, relaxed_exit, force_exit, detour.rearm_frames, detour.dr_heading, angle_line.differ_far);
         }
     }
 #endif

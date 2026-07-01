@@ -170,6 +170,7 @@ extern zf_driver_gpio beep; // 蜂鸣器
 
 void judge_element(void); // 判断元素
 void element_reminder(void); // 元素提醒
+void reset_element_state_for_detour(void); // 绕行时清空元素状态
 //=================================================== 调试 =================================================
 
 #endif 

@@ -7,7 +7,7 @@ RedTimingStats g_red_timing;
 RedRuntimeState g_red_runtime;
 // 模型识别
 volatile uint8_t model_type = 0; // Weapon(left):1;Supplies(right):2;Vehicle:3  volatile: 跨核共享
-uint8_t last_model_type = 0;
+volatile uint8_t last_model_type = 0;
 const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与train.py提示顺序一致
 
 //=================================================== 色块识别 =================================================
@@ -2037,11 +2037,13 @@ float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int1
 //=================================================== 色块识别 =================================================
 
 //=================================================== 模型识别 =================================================
-uint8_t model_index_categorize(void)
+uint8_t model_index_categorize(int class_index)
 {
+    if (class_index < 0)
+        return 0;
     uint8_t type = 0;
-    #if (MODEL_SELECTION == 2 &&NCNN_OUTPUT_CLASS_NUM == 3)
-    switch (Active_classifier.getPredictionIndex())
+    #if (MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 3)
+    switch (class_index)
     {
         case Weapon:        //武器
             type = 1;
@@ -2056,7 +2058,7 @@ uint8_t model_index_categorize(void)
             break;
     }
     #elif (MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 6)
-    switch (Active_classifier.getPredictionIndex())
+    switch (class_index)
     {
         case Firearms:      //武器-枪械
             type = 1;
@@ -2090,7 +2092,9 @@ uint8_t model_index_categorize(void)
  * @note 搜索模型，返回其类型
  * @author YuYu、毛线
  */
+#if MODEL_TESTING == 0
 static bool model_finish_flag = false;
+#endif
 
 void detect_model(void)
 {
@@ -2139,7 +2143,7 @@ void detect_model(void)
     bool timed_out = (frame_count >= MaxFrames);                // 超时兜底
     if (!model_finish_flag && (single_shot || accum_hit))
     {
-        model_type = model_index_categorize();
+        model_type = model_index_categorize(best_class);
         model_finish_flag = true;
         printf("model output(early): %s (%.2f) | score: %.2f/%df | model type: %d\n",
                Active_classifier.getPredictionLabel(), confidence,
@@ -2149,7 +2153,7 @@ void detect_model(void)
     {
         if (best_class >= 0)
         {
-            model_type = model_index_categorize();
+            model_type = model_index_categorize(best_class);
             printf("model output(timeout): best=%d score=%.2f/%df | model type: %d\n",
                    best_class, best_score, frame_count, model_type);
         }

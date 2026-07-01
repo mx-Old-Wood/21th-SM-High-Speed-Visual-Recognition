@@ -113,15 +113,22 @@ void thread_speed_control()
             if (stop.misjudge_flag)
             {
                 static uint16_t misjudge_count = 0;
-                misjudge_count++;
-                if (misjudge_count > 200) // 1.0s
+                if (detour.state != DETOUR_NORMAL)
                 {
-                    stop.misjudge_flag = false;
                     misjudge_count = 0;
-                    if (model_type == 3) // Vehicle 直行通过后复位
+                }
+                else
+                {
+                    misjudge_count++;
+                    if (misjudge_count > 200) // 1.0s
                     {
-                        model_type = 0;
-                        last_model_type = 0;
+                        stop.misjudge_flag = false;
+                        misjudge_count = 0;
+                        if (model_type == 3) // Vehicle 直行通过后复位
+                        {
+                            model_type = 0;
+                            last_model_type = 0;
+                        }
                     }
                 }
             }
@@ -369,7 +376,8 @@ void thread_model()
             {
                 detect_red_block(red_min_row, red_max_row, red_min_col, red_max_col);
                 // 检测到合格色块 → 进行模型推理
-                if (stop.detect_RGB_red == true && model_type == 0 && Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
+                if (stop.detect_RGB_red == true && detour.rearm_frames == 0 && model_type == 0
+                    && Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
                 {
                     if (Active_classifier.captureFrame())
                     {

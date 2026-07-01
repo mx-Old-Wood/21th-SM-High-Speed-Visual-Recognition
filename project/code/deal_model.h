@@ -102,7 +102,7 @@ enum image_subcategory
     Ambulance = 5,                 // 救护车
 };
 extern volatile uint8_t model_type; // Weapon(left):1;Supplies(right):2;Vehicle:3  volatile: 跨核共享，模型线程写入/速度线程读取
-extern uint8_t last_model_type; // 上一次模型类型
+extern volatile uint8_t last_model_type; // 上一次模型类型
 extern const char* class_labels[]; // 模型类别标签数组（根据实际模型调整）
 struct MajorityVoteFilter // 多数投票滤波器结构体
 {
@@ -247,4 +247,4 @@ private:
 void debug_log_printf_callback(const char* s); // 调试日志打印回调函数声明
 //=================================================== 模型调试 =================================================
 
-#endif 
+#endif
