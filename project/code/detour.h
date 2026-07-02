@@ -15,15 +15,17 @@ enum DetourState
 };
 
 //=================================================== 标定宏 =================================================
-// —— 里程(脉冲;障碍物长17cm;工程旧经验值 100~190 脉冲/cm 不一致,必须重标)——
-#define ENC_PULSE_PER_CM            (224)   // 脉冲/cm,实测标定
+// —— 里程——
 #define DETOUR_D_OUT                (2240)  // 切出段终点(里程,脉冲) ~10cm
 #define DETOUR_D_BACK               (4480)  // 切回段起点(里程,脉冲) ~20cm
 #define DETOUR_D_EXIT               (6720)  // 退出里程(脉冲) ~30cm
 // —— 横向 ——
 #define DETOUR_MARGIN               (12)    // 内侧余量列数(想压线改小)
-#define DETOUR_SCAN_START_BIAS      (16)    // 扫描起点偏置(从中间向贴边侧偏多少列起扫,防扫障碍内部黑块)
 #define DETOUR_BLACK_CONFIRM        (3)     // 白→黑跳变后外侧需连续黑的像素数
+#define DETOUR_RUN_BRIDGE           (2)     // 白行程内允许桥接的最大黑像素数(椒盐容错)
+#define DETOUR_RUN_MIN_LEN          (4)     // 合格白行程最小长度(列),过滤碎段
+#define DETOUR_RUN_SIDE_PENALTY     (30.0f) // 错误侧白行程的评分惩罚
+#define DETOUR_RUN_WIDTH_GAIN       (0.2f)  // 白行程宽度评分增益,偏好更宽走廊
 // —— 可信度/退出 ——
 #define DETOUR_SCAN_ROWS            (8)     // 边缘扫描行数(从近往远)
 #define DETOUR_MIN_ROWS             (5)     // 多行命中下限
@@ -37,21 +39,18 @@ enum DetourState
 // —— 误差平滑 ——
 #define DETOUR_FILTER_ALPHA         (0.5f)  // 目标列低通新值权重
 #define DETOUR_MAX_DELTA            (8.0f)  // 目标列单帧最大跳变(列)
-// —— L1 自适应扫描窗 ——
-#define DETOUR_SCAN_HALF            (36)    // 自适应扫描窗半宽(以上一帧 target_col 为中心)
-#define DETOUR_PRELOCK_SCAN_CROSS   (24)    // PRELOCK 允许扫描窗跨过中线的列数,防外边界场景未锁边就漏扫
 // —— L2 丢线兜底缓漂 ——
 #define DETOUR_LOST_DRIFT           (0.5f)  // 切回段确实丢线时,target 朝参考中线每帧缓漂列数
 #define DETOUR_RETURN_OVERSHOOT     (10.0f) // 切回丢线时,目标朝原赛道内侧多给一点超调,防过早回中
 #define DETOUR_RECOVER_LOST_TRIGGER (2)     // 连续丢线到该帧数后,提前进入切回搜索/兜底
 #define DETOUR_RECOVER_CENTER_BAND  (12.0f) // 目标已接近中线时,提前进入切回搜索/兜底
-#define DETOUR_RECOVER_SCAN_CROSS   (20)    // 切回搜索窗允许跨过中线的列数
 #define DETOUR_ENTRY_SEED_ROWS       (6)     // 入口播种时,在 far 行附近取多少行均值
 #define DETOUR_ENTRY_HALF_WIDTH      (28.0f) // 入口侧边线缺失时,用中线估一个默认半赛道宽
 // —— L3 弯道航位推算(盲区参考中线)——
 #define DETOUR_DR_ENABLE            (0)     // 1=开启航位推算参考中线, 0=参考中线退化为 START_MIDDLE_COLUMN
-#define DETOUR_DR_FIT_ROWS          (6)     // 入口中线斜率拟合行数(从 far 行向近端取)
 #define DETOUR_DR_COL_PER_DEG       (1.0f)  // yaw 每度转角 → 图像列偏移换算(实车标定)
+#define DETOUR_REF_DRIFT            (1.5f)  // DR 关闭时,RETURN 段参考中线每帧最大缓漂列数
+#define DETOUR_CENTER_EXIT_SCALE    (2.5f)  // 中心列退出判据相对 DETOUR_RECOVER_DEVIATION 的放宽倍数
 
 //=================================================== 绕行控制结构体 =================================================
 struct DetourCtrl
@@ -74,13 +73,12 @@ struct DetourCtrl
     // —— L3 航位推算(进入 DETOURING 时初始化)——
     float    dr_heading;            // 绕行内航向积分(°),进入时清零
     float    entry_mid_col;         // 进入绕行时 far 行中线列,供切回参考
-    float    entry_mid_slope;       // 入口中线斜率(列/行),代表入口弯向
     float    ref_mid_col;           // 推算的参考中线列(盲区缓漂目标 + 退出辅助)
 
     DetourCtrl()
         : state(DETOUR_NORMAL), dir(0), encoder_dist(0), slowdown_frames(0),
           target_col(0), edge_col(0), edge_valid(false), lost_count(0), recover_count(0), locked_once(false), wait_red_clear(false), rearm_frames(0),
-          dr_heading(0), entry_mid_col(0), entry_mid_slope(0), ref_mid_col(0) {}
+          dr_heading(0), entry_mid_col(0), ref_mid_col(0) {}
 };
 extern DetourCtrl detour;
 

@@ -95,107 +95,125 @@ static const char* detour_phase_name(void)
     return "OVERRUN";
 }
 
-// 扫贴边侧边缘外缘:从中间向贴边侧扫第一个稳定白→黑跳变。
+struct DetourWhiteRun
+{
+    uint8_t left_col;
+    uint8_t right_col;
+};
+
+static uint8_t detour_scan_row_runs(uint8_t row, DetourWhiteRun *segments, uint8_t max_segments)
+{
+    uint8_t count = 0;
+    int col = LEFT_BOUNDARY_COLUMN + 1;
+    const int col_end = RIGHT_BOUNDARY_COLUMN - 1;
+
+    while (col <= col_end)
+    {
+        while (col <= col_end && image_buffer[row][col] != WHITE)
+            col++;
+        if (col > col_end)
+            break;
+
+        const int run_left = col;
+        int last_white = col;
+        int gap = 0;
+        col++;
+
+        while (col <= col_end)
+        {
+            if (image_buffer[row][col] == WHITE)
+            {
+                last_white = col;
+                gap = 0;
+                col++;
+                continue;
+            }
+
+            gap++;
+            if (gap <= DETOUR_RUN_BRIDGE)
+            {
+                col++;
+                continue;
+            }
+            break;
+        }
+
+        const int run_right = last_white;
+        const int run_width = run_right - run_left + 1;
+        if (run_width >= DETOUR_RUN_MIN_LEN && count < max_segments)
+        {
+            segments[count].left_col = (uint8_t)run_left;
+            segments[count].right_col = (uint8_t)run_right;
+            count++;
+        }
+
+        col = run_right + 1;
+    }
+
+    return count;
+}
+
+static bool detour_pick_lane_segment(const DetourWhiteRun *segments, uint8_t count,
+                                     uint8_t dir, float guide_col, uint8_t *hit_col)
+{
+    if (count == 0)
+        return false;
+
+    float best_score = -1.0e9f;
+    bool found = false;
+
+    for (uint8_t i = 0; i < count; i++)
+    {
+        uint8_t edge_col = (dir == 1) ? segments[i].left_col : segments[i].right_col;
+        float width = (float)(segments[i].right_col - segments[i].left_col + 1);
+        float score = -fabsf((float)edge_col - guide_col) + width * DETOUR_RUN_WIDTH_GAIN;
+
+        if ((dir == 1 && edge_col >= START_MIDDLE_COLUMN) ||
+            (dir == 2 && edge_col <= START_MIDDLE_COLUMN))
+        {
+            score -= DETOUR_RUN_SIDE_PENALTY;
+        }
+
+        if (!found || score > best_score)
+        {
+            best_score = score;
+            *hit_col = edge_col;
+            found = true;
+        }
+    }
+
+    return found;
+}
+
+// 扫贴边侧边缘外缘:切分单行白行程,选本车所在段,取贴边侧端点作为命中列。
 // dir=1 左绕咬左线(向左扫); dir=2 右绕咬右线(向右扫)。
 // 命中:detour.edge_valid=true,返回命中行列均值;否则 edge_valid=false 返回0。
 uint8_t detour_edge_scan(uint8_t dir)
 {
+    static const uint8_t DETOUR_MAX_ROW_RUNS = 12;
     uint8_t scan_start_row = WANT_START_ROW;                 // 近(底)
     uint8_t scan_end_row   = (WANT_START_ROW >= (WANT_END_ROW + DETOUR_SCAN_ROWS - 1))
                              ? (WANT_START_ROW - (DETOUR_SCAN_ROWS - 1)) : WANT_END_ROW;
     uint8_t valid_count = 0;
     uint16_t col_sum = 0;
     uint8_t valid_rows[DETOUR_SCAN_ROWS];
+    float guide_col = (detour.target_col > 0.0f) ? detour.target_col : detour_entry_seed_from_track(dir);
 
     for (uint8_t row = scan_start_row; row >= scan_end_row && row < ROW; row--)
     {
         bool hit = false;
         uint8_t hit_col = 0;
-        if (dir == 1) // 左绕:咬左线,从窗右界向左扫,白→黑(白在右/内,黑在左/外)
-        {
-            // PRELOCK 时不围绕播种列小窗搜索,而是从中线右侧放宽后一路扫向左边界,优先先把边线咬住。
-            uint8_t start_col, stop_col;
-            if (!detour.locked_once)
-            {
-                start_col = (uint8_t)limit_value((float)(START_MIDDLE_COLUMN + DETOUR_PRELOCK_SCAN_CROSS),
-                                                 (float)(RIGHT_BOUNDARY_COLUMN - 1),
-                                                 (float)(LEFT_BOUNDARY_COLUMN + 1));
-                stop_col = LEFT_BOUNDARY_COLUMN + 1;
-            }
-            else
-            {
-                float scan_max = detour_in_recover_phase()
-                                 ? (float)(START_MIDDLE_COLUMN + DETOUR_RECOVER_SCAN_CROSS)
-                                 : (float)START_MIDDLE_COLUMN;
-                if (detour.target_col > 0.0f)
-                {
-                    float c = detour.target_col;
-                    start_col = (uint8_t)limit_value(c + DETOUR_SCAN_HALF, scan_max, (float)(LEFT_BOUNDARY_COLUMN + 1));
-                    stop_col  = (uint8_t)limit_value(c - DETOUR_SCAN_HALF, scan_max, (float)(LEFT_BOUNDARY_COLUMN + 1));
-                }
-                else
-                {
-                    start_col = (START_MIDDLE_COLUMN > DETOUR_SCAN_START_BIAS)
-                                ? (START_MIDDLE_COLUMN - DETOUR_SCAN_START_BIAS) : (LEFT_BOUNDARY_COLUMN + 1);
-                    stop_col  = LEFT_BOUNDARY_COLUMN + 1;
-                }
-            }
-            for (uint8_t col = start_col; col >= stop_col; col--)
-            {
-                if (col < (DETOUR_BLACK_CONFIRM + 1)) break;
-                // 跳变点:col 处白,col-1 起连续黑 DETOUR_BLACK_CONFIRM 像素
-                if (image_buffer[row][col] == WHITE)
-                {
-                    bool all_black = true;
-                    for (uint8_t k = 1; k <= DETOUR_BLACK_CONFIRM; k++)
-                        if (image_buffer[row][col - k] != BLACK) { all_black = false; break; }
-                    if (all_black) { hit = true; hit_col = col; break; }
-                }
-                if (col == 0) break; // uint8_t 下溢保护
-            }
-        }
-        else // 右绕:咬右线,从窗左界向右扫,白→黑(白在左/内,黑在右/外)
-        {
-            uint8_t start_col, stop_col;
-            if (!detour.locked_once)
-            {
-                start_col = (uint8_t)limit_value((float)(START_MIDDLE_COLUMN - DETOUR_PRELOCK_SCAN_CROSS),
-                                                 (float)(RIGHT_BOUNDARY_COLUMN - 1),
-                                                 (float)(LEFT_BOUNDARY_COLUMN + 1));
-                stop_col = RIGHT_BOUNDARY_COLUMN - 1;
-            }
-            else
-            {
-                float scan_min = detour_in_recover_phase()
-                                 ? (float)(START_MIDDLE_COLUMN - DETOUR_RECOVER_SCAN_CROSS)
-                                 : (float)START_MIDDLE_COLUMN;
-                if (detour.target_col > 0.0f)
-                {
-                    float c = detour.target_col;
-                    start_col = (uint8_t)limit_value(c - DETOUR_SCAN_HALF, (float)(RIGHT_BOUNDARY_COLUMN - 1), scan_min);
-                    stop_col  = (uint8_t)limit_value(c + DETOUR_SCAN_HALF, (float)(RIGHT_BOUNDARY_COLUMN - 1), scan_min);
-                }
-                else
-                {
-                    start_col = START_MIDDLE_COLUMN + DETOUR_SCAN_START_BIAS;
-                    if (start_col >= RIGHT_BOUNDARY_COLUMN) start_col = RIGHT_BOUNDARY_COLUMN - 1;
-                    stop_col  = RIGHT_BOUNDARY_COLUMN - 1;
-                }
-            }
-            for (uint8_t col = start_col; col <= stop_col; col++)
-            {
-                if (col + DETOUR_BLACK_CONFIRM >= COL) break;
-                if (image_buffer[row][col] == WHITE)
-                {
-                    bool all_black = true;
-                    for (uint8_t k = 1; k <= DETOUR_BLACK_CONFIRM; k++)
-                        if (image_buffer[row][col + k] != BLACK) { all_black = false; break; }
-                    if (all_black) { hit = true; hit_col = col; break; }
-                }
-            }
-        }
+        DetourWhiteRun runs[DETOUR_MAX_ROW_RUNS];
+        uint8_t run_count = detour_scan_row_runs(row, runs, DETOUR_MAX_ROW_RUNS);
+        hit = detour_pick_lane_segment(runs, run_count, dir, guide_col, &hit_col);
+
         if (hit)
         {
+#if DETOUR_DEBUG == 1
+            // printf("[DETOUR_SCAN] row=%d dir=%d segs=%d hit=%d tgt=%.1f ref=%.1f\n",
+            //        row, dir, run_count, hit_col, guide_col,
+            //        (detour.ref_mid_col > 0.0f) ? detour.ref_mid_col : (float)START_MIDDLE_COLUMN);
+#endif
             col_sum += hit_col;
             valid_rows[valid_count] = row;
             valid_count++;
@@ -351,7 +369,7 @@ void detour_state_update(void)
             detour.rearm_frames = 0;
             stop.misjudge_flag = true;            // 绕行期间屏蔽出赛道误判停车
             freeze_element_state_for_detour();    // 冻结绕行前元素状态,绕行期间禁用元素判定
-            // —— L3 入口快照:航向积分清零 + 拟合入口中线斜率(列/行)——
+            // —— L3 入口快照:航向积分清零 + 记录入口中线列——
             detour.dr_heading = 0.0f;
             detour.entry_mid_col = (center.middle[angle_line.far].flag == 1)
                                    ? (float)center.middle[angle_line.far].column
@@ -359,19 +377,6 @@ void detour_state_update(void)
             detour.ref_mid_col = detour.entry_mid_col;
             detour.target_col = detour_entry_seed_from_track(detour.dir);
             detour.edge_col = (uint8_t)(detour.target_col + 0.5f);
-            {
-                // 用 far 行向近端 DETOUR_DR_FIT_ROWS 行做最小二乘斜率(列对行),代表入口弯向
-                int n = 0;
-                float sx = 0, sy = 0, sxy = 0, sxx = 0;
-                for (int r = (int)angle_line.far; r < (int)angle_line.far + DETOUR_DR_FIT_ROWS && r < ROW; r++)
-                {
-                    if (center.middle[r].flag != 1) continue;
-                    float x = (float)r, y = (float)center.middle[r].column;
-                    sx += x; sy += y; sxy += x * y; sxx += x * x; n++;
-                }
-                detour.entry_mid_slope = (n >= 2 && (n * sxx - sx * sx) != 0.0f)
-                                         ? (n * sxy - sx * sy) / (n * sxx - sx * sx) : 0.0f;
-            }
         }
         else if (model_type == 3)
         {
@@ -391,6 +396,15 @@ void detour_state_update(void)
 
     case DETOUR_DETOURING:
     {
+        if (!detour.locked_once &&
+            detour.encoder_dist >= DETOUR_D_BACK &&
+            detour.lost_count >= (DETOUR_LOST_MAX / 2))
+        {
+            detour.locked_once = true;
+            printf("[DETOUR] prelock promote: dist=%d lost=%d dir=%d\n",
+                   detour.encoder_dist, detour.lost_count, detour.dir);
+        }
+
         bool both_edge_valid = (verge.left[angle_line.far].flag == 1 && verge.right[angle_line.far].flag == 1);
         float deviation = (float)fabs((float)START_MIDDLE_COLUMN - (float)center.middle[angle_line.far].column);
         // 正常退出A:里程到位 且 双边线恢复齐 且 中线偏差小
@@ -399,9 +413,13 @@ void detour_state_update(void)
         //   —— 切回段双边线常扫不齐,用「咬住的单边线 + 接近参考中线」作为可退出依据,不必死等双边线
         float ref_dev = (float)fabs(detour.target_col - detour.ref_mid_col);
         bool relaxed_exit = (detour.encoder_dist >= DETOUR_D_EXIT && detour.edge_valid && ref_dev < DETOUR_RECOVER_DEVIATION);
+        bool center_exit = (detour.encoder_dist >= DETOUR_D_EXIT &&
+                            detour.edge_valid &&
+                            (float)fabs(detour.target_col - (float)START_MIDDLE_COLUMN) <
+                            (DETOUR_RECOVER_DEVIATION * DETOUR_CENTER_EXIT_SCALE));
         // 强制退出只作为失败保护:避免掉进隔壁赛道后还把普通循迹交还出去。
         bool force_exit = (detour.encoder_dist >= DETOUR_D_FORCE_EXIT);
-        if (normal_exit || relaxed_exit)
+        if (normal_exit || relaxed_exit || center_exit)
             detour.recover_count++;
         else
             detour.recover_count = 0;
@@ -424,7 +442,6 @@ void detour_state_update(void)
             printf("[DETOUR] abort: phase=%s dist=%d target=%.1f ref=%.1f lost=%d lock=%d both=%d dev=%.1f\n",
                    detour_phase_name(), detour.encoder_dist, detour.target_col, detour.ref_mid_col,
                    detour.lost_count, detour.locked_once, both_edge_valid, deviation);
-            stop.stop_flag = 2;
             detour.state = DETOUR_NORMAL;
             detour.dir = 0;
             detour.target_col = 0;
@@ -470,11 +487,29 @@ void detour_dead_reckon_update(void)
     float entry_col = (float)START_MIDDLE_COLUMN; // 入口中线列基准(用中心近似;弯向由斜率体现)
     // 参考中线列 = 入口基准 + 车相对入口转角带来的图像列偏移
     //   车朝绕行侧转过 dr_heading 度后,原中线相对车反向移动;符号/幅度以 DETOUR_DR_COL_PER_DEG 实车标定
-    //   (entry_mid_slope 已记录入口弯向,供调试核对;当前 ref 主修由航向项承担)
     detour.ref_mid_col = entry_col - detour.dr_heading * DETOUR_DR_COL_PER_DEG;
     detour.ref_mid_col = limit_value(detour.ref_mid_col, (float)RIGHT_BOUNDARY_COLUMN, (float)LEFT_BOUNDARY_COLUMN);
 #else
-    detour.ref_mid_col = (detour.entry_mid_col > 0.0f) ? detour.entry_mid_col : (float)START_MIDDLE_COLUMN;
+    float base_ref = (detour.entry_mid_col > 0.0f) ? detour.entry_mid_col : (float)START_MIDDLE_COLUMN;
+    if (detour.encoder_dist < DETOUR_D_BACK)
+    {
+        detour.ref_mid_col = base_ref;
+    }
+    else if (center.middle[angle_line.far].flag == 1)
+    {
+        if (detour.ref_mid_col <= 0.0f)
+            detour.ref_mid_col = base_ref;
+
+        float visible_mid = (float)center.middle[angle_line.far].column;
+        float drift = visible_mid - detour.ref_mid_col;
+        if (drift > DETOUR_REF_DRIFT) detour.ref_mid_col += DETOUR_REF_DRIFT;
+        else if (drift < -DETOUR_REF_DRIFT) detour.ref_mid_col -= DETOUR_REF_DRIFT;
+        else detour.ref_mid_col = visible_mid;
+    }
+    else if (detour.ref_mid_col <= 0.0f)
+    {
+        detour.ref_mid_col = base_ref;
+    }
 #endif
 }
 
@@ -501,16 +536,20 @@ void detour_debug_print(void)
             float ref_dev = (float)fabs(detour.target_col - detour.ref_mid_col);
             bool normal_exit = (detour.encoder_dist >= DETOUR_D_EXIT && both_edge_valid && deviation < DETOUR_RECOVER_DEVIATION);
             bool relaxed_exit = (detour.encoder_dist >= DETOUR_D_EXIT && detour.edge_valid && ref_dev < DETOUR_RECOVER_DEVIATION);
+            bool center_exit = (detour.encoder_dist >= DETOUR_D_EXIT &&
+                                detour.edge_valid &&
+                                (float)fabs(detour.target_col - (float)START_MIDDLE_COLUMN) <
+                                (DETOUR_RECOVER_DEVIATION * DETOUR_CENTER_EXIT_SCALE));
             bool force_exit = (detour.encoder_dist >= DETOUR_D_FORCE_EXIT);
             float margin = detour_margin_for_log();
             float effective_target = (detour.dir == 1) ? (detour.target_col + margin) : (detour.target_col - margin);
-            printf("[DETOUR] phase=%s dir=%d dist=%d edge=%d valid=%d both=%d lost=%d lock=%d rec=%d tgt=%.1f eff=%.1f margin=%.1f ref=%.1f refdev=%.1f entry=%.1f dev=%.1f exit[n=%d r=%d f=%d] rearm=%d hdg=%.1f differ=%.1f\n",
+            printf("[DETOUR] phase=%s dir=%d dist=%d edge=%d valid=%d both=%d lost=%d lock=%d rec=%d tgt=%.1f eff=%.1f margin=%.1f ref=%.1f refdev=%.1f entry=%.1f dev=%.1f exit[n=%d r=%d c=%d f=%d] rearm=%d hdg=%.1f differ=%.1f\n",
                    detour_phase_name(), detour.dir, detour.encoder_dist, detour.edge_col, detour.edge_valid,
                    both_edge_valid, detour.lost_count, detour.locked_once, detour.recover_count,
                    detour.target_col, effective_target, margin, detour.ref_mid_col, ref_dev, detour.entry_mid_col,
-                   deviation, normal_exit, relaxed_exit, force_exit, detour.rearm_frames, detour.dr_heading, angle_line.differ_far);
+                   deviation, normal_exit, relaxed_exit, center_exit, force_exit, detour.rearm_frames, detour.dr_heading, angle_line.differ_far);
         }
-        printf("[DETOUR] dist=%d\n", detour.encoder_dist);
+        // printf("[DETOUR] dist=%d\n", detour.encoder_dist);
     }
 #endif
 }

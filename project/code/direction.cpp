@@ -353,15 +353,19 @@ void differ_outer_pid(void)
     differ_dir_outer.Ki = island_statue ? angle_island_Ki : angle_Ki;
     differ_dir_outer.Kd = island_statue ? angle_island_Kd : angle_Kd;
     differ_dir_outer.err = angle_line.differ_far;
-    differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;
     // 绕行期间不累积积分，防止BIAS偏移导致饱和
     static bool last_detour_flag;
     bool detour_flag = (detour.state == DETOUR_DETOURING);
     if (!detour_flag)
         differ_dir_outer.integral += differ_dir_outer.Ki * differ_dir_outer.err;
     if (detour_flag != last_detour_flag)
+    {
         differ_dir_outer.integral = 0.0f;
+        differ_dir_outer.last_err = 0.0f;
+        differ_dir_outer.err = 0.0f;
+    }
     last_detour_flag = detour_flag;
+    differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;
     differ_dir_outer.differential = differ_dir_outer.Kd * (differ_dir_outer.err - differ_dir_outer.last_err);
     differ_dir_outer.last_err = differ_dir_outer.err;
     differ_dir_outer.out = differ_dir_outer.proportion + differ_dir_outer.integral + differ_dir_outer.differential;
