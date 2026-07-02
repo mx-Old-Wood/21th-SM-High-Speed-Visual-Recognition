@@ -1,0 +1,70 @@
+#include "debug.h"
+
+//-------------------------------------------------------------------------------------------------------------------
+// 函数简介  图像差速调试记录
+// 参数说明  error 当前差速偏差
+// 参数说明  time  输出周期(帧数)
+// 返回参数  void
+// 备注信息  自动追踪最大/最小值，每time帧通过串口输出
+//-------------------------------------------------------------------------------------------------------------------
+void debug_information::differ_debug(float error, uint16_t time)
+{
+    static uint16_t count = 0;
+    static float max_error = -1e6f;
+    static float min_error =  1e6f;
+    if (error > max_error) max_error = error;
+    if (error < min_error) min_error = error;
+    count++;
+    if (count >= time)
+    {
+        printf("\033[35m[differ debug] err:%.2f max:%.2f min:%.2f period:%d\033[0m\r\n", error, max_error, min_error, time);
+        count = 0;
+    }
+}
+
+//-------------------------------------------------------------------------------------------------------------------
+// 函数简介  模糊PID目标速度调试记录
+// 参数说明  set_speed  模糊PID输出的目标速度
+// 参数说明  time       输出周期(帧数)
+// 参数说明  period     速度变化率计算时间窗口(ms)
+// 返回参数  void
+// 备注信息  自动追踪目标速度极值和变化率极值，每time帧通过串口输出
+//-------------------------------------------------------------------------------------------------------------------
+void debug_information::speed_debug(int16_t set_speed, uint16_t time, uint16_t period)
+{
+    // 假设调用周期固定为 5ms，环形缓冲最多存 period/5 + 1 个历史值
+    #define SPEED_BUF_SIZE  ((2000 / 5) + 1) // 最多支持 2000ms 窗口
+    static uint16_t count = 0;
+    static int16_t history[SPEED_BUF_SIZE] = {0};
+    static uint16_t buf_idx = 0;
+    static float max_speed = 0.0f;
+    static float min_speed = 1e6f;
+    static float max_accel = -1e6f;
+    static float min_accel =  1e6f;
+    float speed = (float)set_speed;
+    // 速度极值
+    if (speed > max_speed) max_speed = speed;
+    if (speed < min_speed) min_speed = speed;
+    // 速度变化率：与 period ms 前的值比较
+    uint16_t lookback = period / 5; // 调用周期固定 5ms（速度线程）
+    if (lookback > SPEED_BUF_SIZE - 1) lookback = SPEED_BUF_SIZE - 1;
+    if (count >= lookback)
+    {
+        uint16_t old_idx = (buf_idx - lookback + SPEED_BUF_SIZE) % SPEED_BUF_SIZE;
+        float old_speed = (float)history[old_idx];
+        float dt = period / 1000.0f; // ms → s
+        float accel = (speed - old_speed) / dt;
+        if (accel > max_accel) max_accel = accel;
+        if (accel < min_accel) min_accel = accel;
+    }
+    // 存入环形缓冲
+    history[buf_idx] = set_speed;
+    buf_idx = (buf_idx + 1) % SPEED_BUF_SIZE;
+    count++;
+    // 每time帧输出一次
+    if (count >= time)
+    {
+        printf("\033[36m[speed debug] set_speed max:%.0f min:%.0f  accel max:%.0f min:%.0f  period:%dms\033[0m\r\n", max_speed, min_speed, max_accel, min_accel, period);
+        count = 0;
+    }
+}

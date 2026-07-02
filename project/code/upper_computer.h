@@ -5,11 +5,11 @@
 #include <stdint.h>
 
 //=================================================== UDP 上位机初始化 =================================================
-#define USE_IMAGE_SEND              (0) // 是否使用图像发送（使用图传关闭示波器模式）
-#define UDP_SEND_MODE               (1) // 0=灰度 1=彩色 2=处理后图像
+#define USE_IMAGE_SEND              (1) // 是否使用图像发送（使用图传关闭示波器模式）
+#define UDP_SEND_MODE               (2) // 0=灰度 1=彩色 2=处理后图像
 #define USE_OSCILLOSCOPE            (0) // 是否使用示波器模式（使用示波器模式关闭图传）
 #define USE_REMOTE_CONTROL          (0) // 是否使用远程遥控
-#define USE_DATA_FEEDBACK           (0) // 是否使用数据反馈
+#define USE_DATA_FEEDBACK           (1) // 是否使用数据反馈
 
 typedef enum // 图像模式
 {

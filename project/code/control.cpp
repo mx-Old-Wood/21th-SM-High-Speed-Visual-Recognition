@@ -1,6 +1,6 @@
 #include "control.h"
 
-int16_t set_speed = 160; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 80; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -26,7 +26,7 @@ moving_filter filter_right;
 BLDC_control_struct BLDC_control = 
 {
     .start_lock = false,        // BLDC发车锁
-    .bldc_constant_pwm = 600    // BLDC常规PWM
+    .bldc_constant_pwm = 650    // BLDC常规PWM
 };
 
 //=================================================== 有刷电机控制 =================================================
@@ -150,7 +150,15 @@ void speed_calculate_dir(void)
     else
     {
         #if 1 == FZ_CONTROL_SPPEED
-        set_speed = fuzzy.fuzzy_speed_control(angle_line.differ_far, constant_speed);
+        // 环岛1阶段不使用模糊速度，直接使用 constant_speed
+        if (judge_island.left_island_type == 1 || judge_island.right_island_type == 1)
+        {
+            set_speed = (int16_t)(constant_speed * 0.9f); // 环岛1阶段减速10%
+        }
+        else
+        {
+            set_speed = fuzzy.fuzzy_speed_control(angle_line.differ_far, constant_speed);
+        }
         #endif
         // 红色色块减速 + 模型转向 + 回赛道
         bool red_block_phase = (stop.detect_RGB_red || model_control.turn_flag || model_control.return_flag);

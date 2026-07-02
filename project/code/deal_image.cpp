@@ -36,6 +36,7 @@ island judge_island =
 };
 // 元素状态变量，用于跟踪上一次的状态
 zf_driver_gpio  beep(BEEP_PATH, O_RDWR);
+uint8_t element_debug = 0; // 菜单元素测试标志
 static bool     last_cross_flag;
 static bool     last_cross_left_flag;
 static bool     last_cross_right_flag;
@@ -155,6 +156,9 @@ static void search_single_edge(uint8_t type)
             break;
         }
     }
+    // 无丢线时更新 last_point 的列（丢线路径已在 break 前设置）
+    if (last_point->column == boundary_column)
+        last_point->column = edge[last_point->row].column;
     // WANT_START_ROW 到 first_point 未扫到的行用线性补线
     if (first_point->row < (want_start_row - 3))
     {
@@ -746,47 +750,37 @@ void search_ramp(void)
         element_cooldown.ramp_cooldown--;
         return; // 冷却中，不检测坡道
     }
-    if (!judge_ramp.flag) // 进入坡道
+    if(!judge_ramp.flag) // 进入坡道
     {
-        // 检测宽度
-        uint8_t judge_times = 0;
-        bool ramp_times_condition = false;
-        for (uint8_t i = RAMP_JUDGE_START_ROW; i > RAMP_JUDGE_END_ROW; i--)
+        bool first_point_flag = (verge.left_first_point.flag == 1 && verge.right_first_point.flag == 1
+                                && verge.left_first_point.row > RAMP_FIRST_POINT && verge.right_first_point.row > RAMP_FIRST_POINT);
+        bool last_point_flag = (verge.left_last_point.row < RAMP_LAST_POINT_ROW && verge.right_last_point.row < RAMP_LAST_POINT_ROW)
+                                && verge.left_last_point.column < START_MIDDLE_COLUMN && verge.right_last_point.column > START_MIDDLE_COLUMN;
+        bool inflection_flag = (verge.left_inflection.row < RAMP_INFLECTION_ROW && verge.right_inflection.row < RAMP_INFLECTION_ROW)
+                                && (verge.left_inflection.column < START_MIDDLE_COLUMN && verge.right_inflection.column > START_MIDDLE_COLUMN);
+        int16_t left_width_diff = verge.left_last_point.column - verge.left[verge.left_first_point.row + 1].column;
+        int16_t right_width_diff = verge.right_last_point.column - verge.right[verge.right_first_point.row + 1].column;
+        bool ramp_width_condition = (abs(left_width_diff) < RAMP_STANDER_WIDTH && abs(right_width_diff) < RAMP_STANDER_WIDTH);
+        if(first_point_flag && last_point_flag && inflection_flag && ramp_width_condition)
         {
-            if (verge.left[i].flag && verge.right[i].flag)
+            uint8_t judge_times = 0;
+            for (uint8_t i = RAMP_JUDGE_START_ROW; i > RAMP_JUDGE_END_ROW; i--)
             {
-                int16_t current_width = verge.right[i].column - verge.left[i].column;
-                if (current_width - road_differ[i] > RAMP_JUDGE_WIDTH)
+                if (verge.left[i].flag && verge.right[i].flag)
                 {
-                    judge_times++;
-                    if (judge_times >= RAMP_JUDGE_TIMES)
+                    int16_t current_width = verge.right[i].column - verge.left[i].column;
+                    if (current_width - road_differ[i] > RAMP_JUDGE_WIDTH)
                     {
-                        ramp_times_condition = true;
-                        break;
+                        judge_times++;
+                        if (judge_times >= RAMP_JUDGE_TIMES)
+                        {
+                            judge_ramp.flag = true;
+                            break;
+                        }
                     }
                 }
             }
         }
-        // printf("ramp_times_condition = %d\n", ramp_times_condition);
-        if (judge_times < RAMP_JUDGE_TIMES) 
-            return;
-        // 计算起点到终点宽度
-        bool ramp_width_condition = false;
-        judge_ramp.left_width = abs(verge.left[(verge.left_last_point.row + 2)].column - verge.left[(verge.left_first_point.row - 2)].column);
-        judge_ramp.right_width = abs(verge.right[(verge.right_last_point.row + 2)].column - verge.right[(verge.right_first_point.row - 2)].column);
-        if (judge_ramp.left_width < RAMP_STANDER_WIDTH && judge_ramp.right_width < RAMP_STANDER_WIDTH)
-            ramp_width_condition = true;
-        // 判断起点、终点
-        bool ramp_point = (verge.left_first_point.row > RAMP_FIRST_POINT) && (verge.right_first_point.row > RAMP_FIRST_POINT)
-                        && (verge.left_last_point.row < RAMP_LAST_POINT) && (verge.right_last_point.row < RAMP_LAST_POINT);
-        bool ramp_center = (verge.left[verge.left_last_point.row].column < RAMP_MIDDLE_COLUMN)
-                        && (verge.right[verge.right_last_point.row].column > RAMP_MIDDLE_COLUMN);
-        if (ramp_times_condition && ramp_width_condition && ramp_point && ramp_center)
-            judge_ramp.flag = true;
-        // printf("judge_ramp.left_width = %d, judge_ramp.right_width = %d\n", judge_ramp.left_width, judge_ramp.right_width);
-        // printf("judge_times = %d\n", judge_times);
-        // printf("ramp_times_condition = %d, ramp_width_condition = %d\n", ramp_times_condition, ramp_width_condition);
-        // printf("judge_ramp.flag = %d\n", judge_ramp.flag);
     }
     else if (judge_ramp.flag) // 退出坡道
     {
@@ -805,6 +799,22 @@ void search_ramp(void)
 //=================================================== 坡道 =================================================
 
 //=================================================== 环岛 =================================================
+/**
+ * @brief  环岛尖点搜索（内部调用）
+ * @param  detect     尖点检测回调函数（find_left_sharp_point_row / find_right_sharp_point）
+ * @param  max_row    搜索最大行（远端，行号大）
+ * @param  min_row    搜索最小行（近端，行号小）
+ * @param  max_column 搜索最大列
+ * @param  min_column 搜索最小列
+ * @param  col_step   列扫描方向：-1 从右往左扫（用于左尖点），+1 从左往右扫（用于右尖点）
+ * @param  out_row    输出尖点行号
+ * @param  out_column 输出尖点列号
+ * @return true=找到尖点  false=未找到尖点
+ * @note   逐行从远端向近端扫描（max_row → min_row），每行内按 col_step 方向逐列检测像素。
+ *         一旦 detect 回调返回 true 即立刻返回该点坐标（远端优先）。
+ *         该函数为通用模板，通过 col_step 统一左右尖点搜索逻辑，避免代码重复。
+ * @author YuYu
+ */
 typedef bool (*island_sharp_fn)(int16_t, int16_t);
 static inline bool island_search_sharp_point(island_sharp_fn detect, int16_t max_row, int16_t min_row, int16_t max_column, int16_t min_column, int8_t col_step, uint8_t *out_row, uint8_t *out_column)
 {
@@ -831,6 +841,16 @@ static inline bool island_search_right_point(int16_t max_row, int16_t min_row, i
     return island_search_sharp_point(find_right_sharp_point, max_row, min_row, max_column, min_column, +1, out_row, out_column);
 }
 
+/**
+ * @brief  更新环岛边界终点（内部调用）
+ * @param  last 边界终点指针（verge.left_last_point 或 verge.right_last_point）
+ * @param  edge 边界数组（verge.left 或 verge.right）
+ * @param  row  目标行号
+ * @return void
+ * @note   将终点更新到指定行，列值从边界数组中读取并限幅。
+ *         环岛各阶段补线完成后调用，确保中线计算使用正确的终点位置。
+ * @author YuYu
+ */
 static inline void island_update_verge(boundary_element *last, boundary_element *edge, uint8_t row)
 {
     last->row = row;
@@ -838,6 +858,16 @@ static inline void island_update_verge(boundary_element *last, boundary_element 
     last->flag = 1;
 }
 
+/**
+ * @brief  清除环岛单侧边界，填充为边界列常量（内部调用）
+ * @param  edge         边界数组（verge.left 或 verge.right）
+ * @param  boundary_col 边界常量（LEFT_BOUNDARY_COLUMN 或 RIGHT_BOUNDARY_COLUMN）
+ * @return void
+ * @note   将 ROI 范围内（WANT_START_ROW → WANT_END_ROW）整条边界重置为常值并标记有效。
+ *         环岛中（type3）/ 出环岛（type4）阶段用于清除不存在的内侧边线，
+ *         让中线计算退化为单边模式，防止被错误边线干扰。
+ * @author YuYu
+ */
 static inline void island_clear_edge(boundary_element *edge, uint8_t boundary_col)
 {
     for (uint8_t row = WANT_START_ROW; row >= WANT_END_ROW; row--)
@@ -849,38 +879,37 @@ void search_left_island(void)
     if (element_cooldown.island_cooldown > 0)
     {
         element_cooldown.island_cooldown--;
-        return; // 冷却中，不检测左环岛
+        return;
     }
     float k, b;
-    // 判断左环岛
-    if (judge_island.left_island_type == 0)
+    if (judge_island.left_island_type == 0) // 判断左环岛
     {
         // 起点、丢线、结束、拐点
-        bool first_point_flag = (verge.left_first_point.flag == 1 && verge.right_first_point.flag == 1
-            && verge.left_first_point.row > ISLAND_FIRST_ROW && verge.right_first_point.row > ISLAND_FIRST_ROW);
-        bool lose_line_flag = (verge.left_lose_line.flag == 1 && verge.right_lose_line.flag == 0
-            && verge.left_lose_line.row > ISLAND_LOSE_LINE && verge.right_lose_line.row < ISLAND_LOSE_LINE);
+        bool first_point_flag = (verge.left_first_point.flag == 1 && verge.right_first_point.flag == 1 
+                                && verge.left_first_point.row > ISLAND_FIRST_ROW && verge.right_first_point.row > ISLAND_FIRST_ROW);
+        bool lose_line_flag = (verge.left_lose_line.flag == 1 && verge.right_lose_line.flag == 0 
+                                && verge.left_lose_line.row > ISLAND_LOSE_LINE && verge.right_lose_line.row < ISLAND_LOSE_LINE);
         bool last_point_flag = (verge.left_last_point.row > ISLAND_LAST_ROW && verge.right_last_point.row < ISLAND_LAST_ROW
-            && verge.left[verge.left_last_point.row].column < (START_MIDDLE_COLUMN - 5) && verge.right[verge.right_last_point.row].column > (START_MIDDLE_COLUMN - 5));
+                                && verge.left[verge.left_last_point.row].column < (START_MIDDLE_COLUMN - 5) && verge.right[verge.right_last_point.row].column > (START_MIDDLE_COLUMN - 5));
         uint8_t scan_start_col = verge.left_inflection.column;
         uint8_t scan_end_col = (uint8_t)limit_value((scan_start_col - 6), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
         bool inflection_flag = (verge.left_inflection.row > ISLAND_INFLECTION_ROW && verge.right_inflection.row < ISLAND_INFLECTION_ROW
-            && (check_left_white((verge.left_inflection.row - 2), scan_start_col, scan_end_col, ISLAND_THRESHOLD) >= ISLAND_THRESHOLD)
-            && (check_left_white((verge.left_inflection.row - 3), scan_start_col, scan_end_col, (ISLAND_THRESHOLD + 1)) >= (ISLAND_THRESHOLD + 1))
-            && (check_left_white((verge.left_inflection.row - 5), scan_start_col, scan_end_col, (ISLAND_THRESHOLD + 2)) >= (ISLAND_THRESHOLD + 2)));
+                                && (check_left_white((verge.left_inflection.row - 2), scan_start_col, scan_end_col, ISLAND_THRESHOLD) >= ISLAND_THRESHOLD)
+                                && (check_left_white((verge.left_inflection.row - 3), scan_start_col, scan_end_col, (ISLAND_THRESHOLD + 1)) >= (ISLAND_THRESHOLD + 1))
+                                && (check_left_white((verge.left_inflection.row - 5), scan_start_col, scan_end_col, (ISLAND_THRESHOLD + 2)) >= (ISLAND_THRESHOLD + 2)));
         // printf("first_point_flag = %d, lose_line_flag = %d, last_point_flag = %d, inflection_flag = %d\n", first_point_flag, lose_line_flag, last_point_flag, inflection_flag);
         if (first_point_flag && last_point_flag && lose_line_flag && inflection_flag)
         {
+            bool misjudge_flag = abs(verge.right_last_point.column - verge.right_inflection.column) < 8;
             uint8_t judge_island_column = (verge.left[verge.left_last_point.row].column - 6) < LEFT_BOUNDARY_COLUMN ? LEFT_BOUNDARY_COLUMN: (verge.left[verge.left_last_point.row].column - 6);
             uint8_t white_count = search_black_white_transition(image_buffer, verge.left_last_point.row, WANT_END_ROW, judge_island_column, 1);
             uint8_t black_count = search_black_white_transition(image_buffer, verge.left_last_point.row, WANT_END_ROW, judge_island_column, 2);
-            // printf("white_count = %d, black_count = %d\n", white_count, black_count);
-            if (white_count >= ISLAND_WHITE_COUNT && black_count >= ISLAND_BLACK_COUNT)
+            // printf("misjudge_flag = %d, white_count = %d, black_count = %d\n", misjudge_flag, white_count, black_count);
+            if (misjudge_flag && white_count >= ISLAND_WHITE_COUNT && black_count >= ISLAND_BLACK_COUNT)
                 judge_island.left_island_type = 1;
         }
     }
-    // 左环岛第一个缺口补线
-    if (judge_island.left_island_type == 1)
+    if (judge_island.left_island_type == 1) // 左环岛第一个缺口补线
     {
         if(judge_island.left_type1_flag)
         {
@@ -889,11 +918,10 @@ void search_left_island(void)
             verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, k, b, 1);
             // 退出环岛一阶段
             if (verge.left_first_point.row > (ISLAND_WANT_START_ROW - 5)
-                && verge.left_inflection.row > (ISLAND_INFLECTION_ROW + 5) && verge.left_inflection.row <= (ISLAND_INFLECTION_ROW + 25)
-                && verge.left_inflection.column < (LEFT_BOUNDARY_COLUMN + 25)
-                && abs(verge.left_inflection.row - verge.left_first_point.row) <= 28)
+                && verge.left_inflection.row > (ISLAND_INFLECTION_ROW + 8) && verge.left_inflection.row <= (ISLAND_INFLECTION_ROW + 25)
+                && verge.left_inflection.column < (LEFT_BOUNDARY_COLUMN + 33) && abs(verge.left_inflection.row - verge.left_first_point.row) <= 26)
             {
-
+                printf("[L12→L21] rfp_r = %d rfp_c = %d inf_r = %d inf_c = %d abs = %d\n", verge.left_first_point.row, verge.left_first_point.column, verge.left_inflection.row, verge.left_inflection.column, abs(verge.left_inflection.row - verge.left_first_point.row));
                 judge_island.left_island_type = 2;
                 judge_island.left_type1_flag = false;
             }
@@ -903,87 +931,116 @@ void search_left_island(void)
             k = (verge.left_inflection.column - verge.left[(verge.left_first_point.row - 2)].column) * 1.0f/(verge.left_inflection.row - (verge.left_first_point.row - 2));
             b = verge.left_inflection.column - k * verge.left_inflection.row;
             verge.linear_function_draw_line((verge.left_inflection.row + 2), ISLAND_WANT_END_ROW, k, b, 1);
-            if (verge.left_inflection.row > (ISLAND_INFLECTION_ROW + 25) && verge.left[(verge.left_first_point.row - 2)].column < (LEFT_BOUNDARY_COLUMN + 18))
+            if (verge.left_inflection.row > (ISLAND_INFLECTION_ROW + 25) && verge.left[(verge.left_first_point.row - 2)].column < (LEFT_BOUNDARY_COLUMN + 23))
+            {
+                printf("[L11→L12] inf_r = %d inf_c = %d rfp_l = %d\n", verge.left_inflection.row, verge.left_inflection.column, verge.left[verge.left_first_point.row - 2].column);
                 judge_island.left_type1_flag = true;
+            }
         }
         // 更新边界终点
         island_update_verge(&verge.left_last_point, verge.left, ISLAND_WANT_END_ROW);
     }
-    // 进入环岛
-    if (judge_island.left_island_type == 2)
+    if (judge_island.left_island_type == 2) // 进入环岛
     {
         static uint8_t lefth2_shangjiandian_row = 0;
         static uint8_t lefth2_shangjiandian_column = 0;
         static bool lefth2_shangjiandian_flag = false;
-        // 寻找尖点
-        if (!lefth2_shangjiandian_flag) // 首次或丢失尖点，用右边界附近作为搜索范围
+        if (!judge_island.in_island_flag) // 跟踪模式：搜索尖点，更新补线趋势
         {
-            int16_t max_row = limit_value(((verge.right_last_point.row + 1) + (3 * judge_island.range_row)), WANT_START_ROW, verge.right_last_point.row + 1);
-            int16_t min_row = (verge.right_last_point.row + 1);
-            int16_t min_column = limit_value((verge.right[verge.right_last_point.row + 1].column - 4 * judge_island.range_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
-            int16_t max_column = limit_value((verge.right[verge.right_last_point.row + 1].column - 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
-            lefth2_shangjiandian_flag = island_search_left_point(max_row, min_row, max_column, min_column, &lefth2_shangjiandian_row, &lefth2_shangjiandian_column);
-        }
-        else // 跟踪模式：在上一帧尖点位置附近搜索
-        {
-            int16_t max_row = limit_value((lefth2_shangjiandian_row + judge_island.range_row), WANT_START_ROW, lefth2_shangjiandian_row);
-            int16_t min_row = limit_value((lefth2_shangjiandian_row - judge_island.range_row), lefth2_shangjiandian_row, WANT_END_ROW);
-            int16_t max_column = limit_value((lefth2_shangjiandian_column + judge_island.range_column), RIGHT_BOUNDARY_COLUMN, lefth2_shangjiandian_column);
-            int16_t min_column = limit_value((lefth2_shangjiandian_column - judge_island.range_column), lefth2_shangjiandian_column, LEFT_BOUNDARY_COLUMN);
-            lefth2_shangjiandian_flag = island_search_left_point(max_row, min_row, max_column, min_column, &lefth2_shangjiandian_row, &lefth2_shangjiandian_column);
-        }
-        if (lefth2_shangjiandian_flag)
-        {
-            k = (RIGHT_BOUNDARY_COLUMN - lefth2_shangjiandian_column) * 1.0f/(WANT_START_ROW - lefth2_shangjiandian_row);
-            b = RIGHT_BOUNDARY_COLUMN - k * WANT_START_ROW;
-            if (fabs(k) < 1.36)
+            if (!lefth2_shangjiandian_flag) // 首次或丢失尖点，用右边界附近作为搜索范围
             {
-                judge_island.left_type2_k = 1.36;
-                judge_island.left_type2_b = (RIGHT_BOUNDARY_COLUMN - 8) - judge_island.left_type2_k * WANT_START_ROW;
+                int16_t max_row = (int16_t)limit_value((int16_t)find_min((int16_t)(verge.right_last_point.row + (3 * judge_island.range_row)), (int16_t)(ISLAND_WANT_END_ROW + 25)), WANT_START_ROW, WANT_END_ROW);
+                int16_t min_row = (int16_t)limit_value((int16_t)find_min(verge.right_last_point.row, ISLAND_WANT_END_ROW), WANT_START_ROW, WANT_END_ROW);
+                int16_t min_column = limit_value((int16_t)find_min((int16_t)(verge.right[verge.right_last_point.row].column - 4 * judge_island.range_column), (int16_t)(LEFT_BOUNDARY_COLUMN + 8)), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                int16_t max_column = limit_value((int16_t)find_min((int16_t)(START_MIDDLE_COLUMN + 5), verge.right[verge.right_last_point.row].column - 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                lefth2_shangjiandian_flag = island_search_left_point(max_row, min_row, max_column, min_column, &lefth2_shangjiandian_row, &lefth2_shangjiandian_column);
             }
-            else 
+            else // 在上一帧尖点位置附近搜索
             {
+                int16_t max_row = limit_value((lefth2_shangjiandian_row + judge_island.range_row), WANT_START_ROW, lefth2_shangjiandian_row);
+                int16_t min_row = limit_value((lefth2_shangjiandian_row - judge_island.range_row), lefth2_shangjiandian_row, WANT_END_ROW);
+                int16_t max_column = limit_value((lefth2_shangjiandian_column + judge_island.range_column), RIGHT_BOUNDARY_COLUMN, lefth2_shangjiandian_column);
+                int16_t min_column = limit_value((lefth2_shangjiandian_column - judge_island.range_column), lefth2_shangjiandian_column, LEFT_BOUNDARY_COLUMN);
+                lefth2_shangjiandian_flag = island_search_left_point(max_row, min_row, max_column, min_column, &lefth2_shangjiandian_row, &lefth2_shangjiandian_column);
+            }
+            // printf("lh2 sjd: flag=%d row=%d col=%d in_island=%d\n", lefth2_shangjiandian_flag, lefth2_shangjiandian_row, lefth2_shangjiandian_column, judge_island.in_island_flag);
+            if (!judge_island.left_type2_flag) // 首次，用右终点趋势作为初始补线方向
+            {
+                k = (RIGHT_BOUNDARY_COLUMN - START_MIDDLE_COLUMN) * 1.0f/(WANT_START_ROW - ISLAND_WANT_END_ROW);
+                b = RIGHT_BOUNDARY_COLUMN - k * WANT_START_ROW;
                 judge_island.left_type2_k = k;
                 judge_island.left_type2_b = b;
+                judge_island.left_type2_flag = true;
+                verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, k, b, 2);
             }
-            verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, k, b, 2);
+            else if (lefth2_shangjiandian_flag) // 找到尖点，用尖点重新算线并更新趋势
+            {
+                k = (RIGHT_BOUNDARY_COLUMN - lefth2_shangjiandian_column) * 0.9f/(WANT_START_ROW - lefth2_shangjiandian_row);
+                b = RIGHT_BOUNDARY_COLUMN - k * WANT_START_ROW;
+                judge_island.left_type2_k = k;
+                judge_island.left_type2_b = b;
+                verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, k, b, 2);
+            }
+            else // 未找到尖点，沿用之前保存的趋势线
+            {
+                verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, judge_island.left_type2_k, judge_island.left_type2_b, 2);
+            }
+            // 尖点越过中线且行号>50，后续不再寻找尖点，直接补线
+            if (lefth2_shangjiandian_flag && lefth2_shangjiandian_column < START_MIDDLE_COLUMN && lefth2_shangjiandian_row > 48)
+            {
+                printf("[L21→L22] sjd_f = %d sjd_r = %d sjd_c = %d\n", lefth2_shangjiandian_flag, lefth2_shangjiandian_row, lefth2_shangjiandian_column);
+                judge_island.in_island_flag = true;
+            }
         }
-        else
-            verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, judge_island.left_type2_k, judge_island.left_type2_b, 2);
-        // 更新边界终点
-        island_update_verge(&verge.right_last_point, verge.right, ISLAND_WANT_END_ROW);
-        if (verge.left_inflection.row < (WANT_END_ROW + 20)) // 防止过早入环
-            island_clear_edge(verge.left, LEFT_BOUNDARY_COLUMN);
-        if ((lefth2_shangjiandian_row > (WANT_START_ROW - 15) && lefth2_shangjiandian_column > (START_MIDDLE_COLUMN + 25) // (75, 105)
-            && verge.right_first_point.row > (WANT_START_ROW - 20) && fabsf(gyro_element.island) > 15.0f)
-            || (verge.right_first_point.row > (WANT_START_ROW - 10) && fabsf(gyro_element.island) > 20.0f))
+        else // 冻结模式：不再寻找尖点，直接用保存的趋势线
         {
+            verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, judge_island.left_type2_k, judge_island.left_type2_b, 2);
+        }
+        island_update_verge(&verge.right_last_point, verge.right, ISLAND_WANT_END_ROW);
+        static bool clear_lock = false;
+        if(!clear_lock && judge_island.left_type2_flag && abs(verge.left_first_point.row - verge.left_last_point.row) < 12)
+        {
+            printf("[L21→L22] rfp - rlp = %d\n", verge.left_first_point.row - verge.left_last_point.row);
+            clear_lock = true;
+        }
+        else if(clear_lock)
+            island_clear_edge(verge.left, LEFT_BOUNDARY_COLUMN);
+        if ((lefth2_shangjiandian_row > ISLAND_WANT_START_ROW && lefth2_shangjiandian_column > (START_MIDDLE_COLUMN + 30) // (75, 110)
+            && fabsf(gyro_element.island) > 30.0f)
+            || (verge.right_first_point.row != WANT_START_ROW && verge.right_first_point.row > ISLAND_WANT_START_ROW
+            && fabsf(gyro_element.island) > 45.0f))
+        {
+            printf("[L22→L3] sjd_f = %d sjd_r = %d sjd_c = %d gyro_element.island = %.3f\n", lefth2_shangjiandian_flag, lefth2_shangjiandian_row, lefth2_shangjiandian_column, gyro_element.island);
+            clear_lock = false;
             lefth2_shangjiandian_row = 0;
             lefth2_shangjiandian_column = 0;
             lefth2_shangjiandian_flag = false;
+            judge_island.left_type2_flag = false;
             judge_island.left_type2_k = 0.0;
             judge_island.left_type2_b = 0.0;
+            judge_island.in_island_flag = false;
             judge_island.left_island_type = 3;
         }
     }
-    // 环岛中
-    if (judge_island.left_island_type == 3)
+    if (judge_island.left_island_type == 3) // 环岛中
     {
         island_clear_edge(verge.left, LEFT_BOUNDARY_COLUMN);
         if ((verge.right_inflection.row > (WANT_END_ROW + 15) && verge.right_inflection.column > (START_MIDDLE_COLUMN - 15)
             && image_buffer[verge.right_inflection.row - 2][verge.right_inflection.column] == WHITE
             && image_buffer[verge.right_inflection.row - 3][verge.right_inflection.column] == WHITE
-            && fabsf(gyro_element.island) > 120.0f))
+            && fabsf(gyro_element.island) > 200.0f))
+        {
+            printf("[L3→L41] inf_r = %d inf_c = %d gyro_element.island = %.3f\n", verge.right_inflection.row, verge.right_inflection.column, gyro_element.island);
             judge_island.left_island_type = 4;
+        }
     }
-    // 出环岛
-    if (judge_island.left_island_type == 4)
+    if (judge_island.left_island_type == 4) // 出环岛
     {
         static int16_t max_row = 0;
         static int16_t min_row = 0;
         if (!judge_island.out_island_flag)
         {
-            k = (verge.right_inflection.column - RIGHT_BOUNDARY_COLUMN) * 1.8f/(verge.right_inflection.row - WANT_START_ROW);
+            k = (verge.right_inflection.column - RIGHT_BOUNDARY_COLUMN) * 1.6f/(verge.right_inflection.row - WANT_START_ROW);
             b = verge.right_inflection.column - k * verge.right_inflection.row;
             judge_island.left_type4_k = k;
             judge_island.left_type4_b = b; 
@@ -991,7 +1048,10 @@ void search_left_island(void)
             min_row = ISLAND_WANT_END_ROW;
             verge.linear_function_draw_line(max_row, min_row, k, b, 2);
             if (abs(verge.right_first_point.row - verge.right_inflection.row) < 20)
+            {
+                printf("[L41→L42] rfp_r = %d rfp_c = %d inf_r = %d inf_c = %d abs = %d\n", verge.right_first_point.row, verge.right_first_point.column, verge.right_inflection.row, verge.right_inflection.column, abs(verge.right_first_point.row - verge.right_inflection.row));
                 judge_island.out_island_flag = true;
+            }
         }
         else
             verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, judge_island.left_type4_k, judge_island.left_type4_b, 2);
@@ -1000,7 +1060,6 @@ void search_left_island(void)
             static uint8_t lefth4_shangjiandian_row = 0;
             static uint8_t lefth4_shangjiandian_column = 0;
             static bool lefth4_shangjiandian_flag = false;
-            // 寻找尖点
             if (!lefth4_shangjiandian_flag)
             {
                 int16_t max_row = limit_value((WANT_START_ROW - 30), WANT_START_ROW, (ISLAND_WANT_END_ROW - 5));
@@ -1017,10 +1076,11 @@ void search_left_island(void)
                 int16_t min_column = limit_value((lefth4_shangjiandian_column - judge_island.range_column), lefth4_shangjiandian_column, LEFT_BOUNDARY_COLUMN);
                 lefth4_shangjiandian_flag = island_search_left_point(max_row, min_row, max_column, min_column, &lefth4_shangjiandian_row, &lefth4_shangjiandian_column);
             }
-            if (judge_island.out_island_flag && verge.right_first_point.row > (ISLAND_WANT_START_ROW - 10)
+            if (judge_island.out_island_flag && verge.right_first_point.row > ISLAND_WANT_START_ROW
                 && lefth4_shangjiandian_row > ISLAND_WANT_END_ROW && lefth4_shangjiandian_column > (LEFT_BOUNDARY_COLUMN + 8) // (45, 40)
                 && lefth4_shangjiandian_column < (START_MIDDLE_COLUMN - 10))
             {
+                printf("[L42→L5] rfp_r = %d sjd_r = %d sjd_c = %d gyro_element.island = %.3f\n", verge.right_first_point.row, lefth4_shangjiandian_row, lefth4_shangjiandian_column, gyro_element.island);
                 judge_island.out_island_flag = false;
                 max_row = 0;
                 min_row = 0;
@@ -1032,13 +1092,14 @@ void search_left_island(void)
                 judge_island.left_island_type = 5;
             }
         }
-        // 更新边界终点
         island_update_verge(&verge.right_last_point, verge.right, ISLAND_WANT_END_ROW);
         island_clear_edge(verge.left, LEFT_BOUNDARY_COLUMN);
-        if (judge_island.out_island_flag && verge.right_inflection.row < (WANT_END_ROW + 25)
+        if ((judge_island.out_island_flag && verge.right_inflection.row < (WANT_END_ROW + 25)
             && verge.right_inflection.column > (LEFT_BOUNDARY_COLUMN + 8) && verge.right_inflection.column < (START_MIDDLE_COLUMN - 8)
             && abs(verge.left_inflection.column - verge.right_inflection.column) > 10)
+            || fabs(gyro_element.island) > 330.0f)
         {
+            printf("[L42→L5] inf_r = %d inf_c = %d abs = %d gyro_element.island = %.3f\n", verge.right_inflection.row, verge.right_inflection.column, abs(verge.left_inflection.column - verge.right_inflection.column), gyro_element.island);
             judge_island.out_island_flag = false;
             max_row = 0;
             min_row = 0;
@@ -1047,13 +1108,11 @@ void search_left_island(void)
             judge_island.left_island_type = 5;
         }
     }
-    // 防止再次进入环岛
-    if (judge_island.left_island_type == 5)
+    if (judge_island.left_island_type == 5) // 防止再次进入环岛
     {
         static uint8_t lefth5_shangjiandian_row = 0;
         static uint8_t lefth5_shangjiandian_column = 0;
         static bool lefth5_shangjiandian_flag = false;
-        // 寻找尖点
         if (!lefth5_shangjiandian_flag)
         {
             int16_t max_row = limit_value(((verge.right_last_point.row + 1) + (3 * judge_island.range_row)), WANT_START_ROW, verge.right_last_point.row + 1);
@@ -1082,6 +1141,7 @@ void search_left_island(void)
             && verge.left_first_point.row > ISLAND_BREAK_START_ROW && verge.right_first_point.row > ISLAND_BREAK_START_ROW
             && verge.left_lose_line.row < ISLAND_BREAK_END_ROW && verge.right_lose_line.row < ISLAND_BREAK_END_ROW)
         {
+            printf("[L5→L0] lfp_r = %d rfp_r = %d lll_r = %d rll_r = %d\n", verge.left_first_point.row, verge.right_first_point.row, verge.left_lose_line.row, verge.right_lose_line.row);
             gyro_element.island = 0;
             lefth5_shangjiandian_row = 0;
             lefth5_shangjiandian_column = 0;
@@ -1097,39 +1157,37 @@ void search_right_island(void)
     if (element_cooldown.island_cooldown > 0)
     {
         element_cooldown.island_cooldown--;
-        return; // 冷却中，不检测右环岛
+        return;
     }
     float k, b;
-    // 判断右环岛
-    if (judge_island.right_island_type == 0)
+    if (judge_island.right_island_type == 0) // 判断右环岛
     {
         // 起点、丢线、结束、拐点
         bool first_point_flag = (verge.left_first_point.flag == 1 && verge.right_first_point.flag == 1
-            && verge.left_first_point.row > ISLAND_FIRST_ROW && verge.right_first_point.row > ISLAND_FIRST_ROW);
+                                && verge.left_first_point.row > ISLAND_FIRST_ROW && verge.right_first_point.row > ISLAND_FIRST_ROW);
         bool lose_line_flag = (verge.left_lose_line.flag == 0 && verge.right_lose_line.flag == 1
-            && verge.left_lose_line.row < ISLAND_LOSE_LINE && verge.right_lose_line.row > ISLAND_LOSE_LINE);
+                                && verge.left_lose_line.row < ISLAND_LOSE_LINE && verge.right_lose_line.row > ISLAND_LOSE_LINE);
         bool last_point_flag = (verge.left_last_point.row < ISLAND_LAST_ROW && verge.right_last_point.row > ISLAND_LAST_ROW
-            && verge.left[verge.left_last_point.row].column < (START_MIDDLE_COLUMN + 5) && verge.right[verge.right_last_point.row].column > (START_MIDDLE_COLUMN + 5));
+                                && verge.left[verge.left_last_point.row].column < (START_MIDDLE_COLUMN + 5) && verge.right[verge.right_last_point.row].column > (START_MIDDLE_COLUMN + 5));
         uint8_t scan_start_col = verge.right_inflection.column;
         uint8_t scan_end_col = (uint8_t)limit_value((scan_start_col + 6), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
         bool inflection_flag = (verge.left_inflection.row < ISLAND_INFLECTION_ROW && verge.right_inflection.row > ISLAND_INFLECTION_ROW
-            && (check_right_white((verge.right_inflection.row - 2), scan_start_col, scan_end_col, ISLAND_THRESHOLD) >= ISLAND_THRESHOLD)
-            && (check_right_white((verge.right_inflection.row - 3), scan_start_col, scan_end_col, (ISLAND_THRESHOLD + 1)) >= (ISLAND_THRESHOLD + 1))
-            && (check_right_white((verge.right_inflection.row - 5), scan_start_col, scan_end_col, (ISLAND_THRESHOLD + 2)) >= (ISLAND_THRESHOLD + 2)));
+                                && (check_right_white((verge.right_inflection.row - 2), scan_start_col, scan_end_col, ISLAND_THRESHOLD) >= ISLAND_THRESHOLD)
+                                && (check_right_white((verge.right_inflection.row - 3), scan_start_col, scan_end_col, (ISLAND_THRESHOLD + 1)) >= (ISLAND_THRESHOLD + 1))
+                                && (check_right_white((verge.right_inflection.row - 5), scan_start_col, scan_end_col, (ISLAND_THRESHOLD + 2)) >= (ISLAND_THRESHOLD + 2)));
         // printf("first_point_flag = %d, lose_line_flag = %d, last_point_flag = %d, inflection_flag = %d\n", first_point_flag, lose_line_flag, last_point_flag, inflection_flag);
-        if (first_point_flag && lose_line_flag && last_point_flag && inflection_flag)
+        if (first_point_flag && last_point_flag && lose_line_flag && inflection_flag)
         {
+            bool misjudge_flag = abs(verge.left_inflection.column - verge.left_last_point.column) < 8;
             uint8_t judge_island_column = (verge.right[verge.right_last_point.row].column + 6) > RIGHT_BOUNDARY_COLUMN ? RIGHT_BOUNDARY_COLUMN : (verge.right[verge.right_last_point.row].column + 6);
             uint8_t white_count = search_black_white_transition(image_buffer, verge.right_last_point.row, WANT_END_ROW, judge_island_column, 1);
             uint8_t black_count = search_black_white_transition(image_buffer, verge.right_last_point.row, WANT_END_ROW, judge_island_column, 2);
-            // printf("white_count = %d, black_count = %d\n", white_count, black_count);
-            if (white_count >= ISLAND_WHITE_COUNT && black_count >= ISLAND_BLACK_COUNT)
+            // printf("misjudge_flag = %d, white_count = %d, black_count = %d\n", misjudge_flag, white_count, black_count);
+            if (misjudge_flag && white_count >= ISLAND_WHITE_COUNT && black_count >= ISLAND_BLACK_COUNT)
                 judge_island.right_island_type = 1;
-            // printf("right_island_type = %d", judge_island.right_island_type);
         }
     }
-    // 右环岛第一个缺口补线
-    if (judge_island.right_island_type == 1)
+    if (judge_island.right_island_type == 1) // 右环岛第一个缺口补线
     {
         if (judge_island.right_type1_flag)
         {
@@ -1138,10 +1196,10 @@ void search_right_island(void)
             verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, k, b, 2);
             // 退出环岛一阶段
             if (verge.right_first_point.row > (ISLAND_WANT_START_ROW - 5)
-                && verge.right_inflection.row > (ISLAND_INFLECTION_ROW + 5) && verge.right_inflection.row <= (ISLAND_INFLECTION_ROW + 25)
-                && verge.right_inflection.column > (RIGHT_BOUNDARY_COLUMN - 25)
-                && abs(verge.right_inflection.row - verge.right_first_point.row) <= 28)
+                && verge.right_inflection.row > (ISLAND_INFLECTION_ROW + 8) && verge.right_inflection.row <= (ISLAND_INFLECTION_ROW + 25)
+                && verge.right_inflection.column > (RIGHT_BOUNDARY_COLUMN - 33) && abs(verge.right_inflection.row - verge.right_first_point.row) <= 26)
             {
+                printf("[R12→R21] rfp_r = %d rfp_c = %d inf_r = %d inf_c = %d abs = %d\n", verge.right_first_point.row, verge.right_first_point.column, verge.right_inflection.row, verge.right_inflection.column, abs(verge.right_inflection.row - verge.right_first_point.row));
                 judge_island.right_island_type = 2;
                 judge_island.right_type1_flag = false;
             }
@@ -1151,88 +1209,117 @@ void search_right_island(void)
             k = (verge.right_inflection.column - verge.right[(verge.right_first_point.row - 2)].column) * 1.0f/(verge.right_inflection.row - (verge.right_first_point.row - 2));
             b = verge.right_inflection.column - k * verge.right_inflection.row;
             verge.linear_function_draw_line((verge.right_inflection.row + 2), ISLAND_WANT_END_ROW, k, b, 2);
-            if (verge.right_inflection.row > (ISLAND_INFLECTION_ROW + 25) && verge.right[verge.right_first_point.row - 2].column > (RIGHT_BOUNDARY_COLUMN - 18))
+            if (verge.right_inflection.row > (ISLAND_INFLECTION_ROW + 25) && verge.right[verge.right_first_point.row - 2].column > (RIGHT_BOUNDARY_COLUMN - 23))
+            {
+                printf("[R11→R12] inf_r = %d inf_c = %d rfp_l = %d\n", verge.right_inflection.row, verge.right_inflection.column, verge.right[verge.right_first_point.row - 2].column);
                 judge_island.right_type1_flag = true;
+            }
         }
         // 更新边界终点
         island_update_verge(&verge.right_last_point, verge.right, ISLAND_WANT_END_ROW);
     }
-    // 进入环岛
-    if (judge_island.right_island_type == 2)
+    if (judge_island.right_island_type == 2) // 进入环岛
     {
         static uint8_t righth2_shangjiandian_row = 0;
         static uint8_t righth2_shangjiandian_column = 0;
         static bool righth2_shangjiandian_flag = false;
-        // 寻找尖点
-        if (!righth2_shangjiandian_flag) // 首次或丢失尖点，用左边界附近作为搜索范围
+        if (!judge_island.in_island_flag) // 跟踪模式：搜索尖点，更新补线趋势
         {
-            int16_t max_row = limit_value(((verge.left_last_point.row + 1) + (3 * judge_island.range_row)), WANT_START_ROW, verge.left_last_point.row + 1);
-            int16_t min_row = verge.left_last_point.row + 1;
-            int16_t max_column = limit_value((verge.left[verge.left_last_point.row + 1].column + 4 * judge_island.range_column), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
-            int16_t min_column = limit_value((verge.left[verge.left_last_point.row + 1].column + 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
-            righth2_shangjiandian_flag = island_search_right_point(max_row, min_row, max_column, min_column, &righth2_shangjiandian_row, &righth2_shangjiandian_column);
-        }
-        else // 跟踪模式：在上一帧尖点位置附近搜索
-        {
-            int16_t max_row = limit_value((righth2_shangjiandian_row + judge_island.range_row), WANT_START_ROW, righth2_shangjiandian_row);
-            int16_t min_row = limit_value((righth2_shangjiandian_row - judge_island.range_row), righth2_shangjiandian_row, WANT_END_ROW);
-            int16_t max_column = limit_value((righth2_shangjiandian_column + judge_island.range_column), RIGHT_BOUNDARY_COLUMN, righth2_shangjiandian_column);
-            int16_t min_column = limit_value((righth2_shangjiandian_column - judge_island.range_column), righth2_shangjiandian_column, LEFT_BOUNDARY_COLUMN);
-            righth2_shangjiandian_flag = island_search_right_point(max_row, min_row, max_column, min_column, &righth2_shangjiandian_row, &righth2_shangjiandian_column);
-        }
-        if (righth2_shangjiandian_flag)
-        {
-            k = (LEFT_BOUNDARY_COLUMN - righth2_shangjiandian_column) * 1.0f/(WANT_START_ROW - (righth2_shangjiandian_row));
-            b = LEFT_BOUNDARY_COLUMN - k * WANT_START_ROW;
-            if (fabs(k) < 1.36)
+            if (!righth2_shangjiandian_flag) // 首次或丢失尖点，用左边界附近作为搜索范围
             {
-                judge_island.right_type2_k = -1.36;
-                judge_island.right_type2_b = (LEFT_BOUNDARY_COLUMN + 8) - judge_island.right_type2_k * WANT_START_ROW;
+                int16_t max_row = (int16_t)limit_value((int16_t)find_min((int16_t)(verge.left_last_point.row + (3 * judge_island.range_row)), (int16_t)(ISLAND_WANT_END_ROW + 25)), WANT_START_ROW, WANT_END_ROW);
+                int16_t min_row = (int16_t)limit_value((int16_t)find_min(verge.left_last_point.row, ISLAND_WANT_END_ROW), WANT_START_ROW, WANT_END_ROW);
+                int16_t max_column = limit_value((int16_t)find_max((int16_t)(verge.left[verge.left_last_point.row].column + 4 * judge_island.range_column), (int16_t)(RIGHT_BOUNDARY_COLUMN - 8)), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                int16_t min_column = limit_value((int16_t)find_max((int16_t)(START_MIDDLE_COLUMN - 5), verge.left[verge.left_last_point.row].column + 5), RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                righth2_shangjiandian_flag = island_search_right_point(max_row, min_row, max_column, min_column, &righth2_shangjiandian_row, &righth2_shangjiandian_column);
             }
-            else
+            else // 在上一帧尖点位置附近搜索
             {
+                int16_t max_row = limit_value((righth2_shangjiandian_row + judge_island.range_row), WANT_START_ROW, righth2_shangjiandian_row);
+                int16_t min_row = limit_value((righth2_shangjiandian_row - judge_island.range_row), righth2_shangjiandian_row, WANT_END_ROW);
+                int16_t max_column = limit_value((righth2_shangjiandian_column + judge_island.range_column), RIGHT_BOUNDARY_COLUMN, righth2_shangjiandian_column);
+                int16_t min_column = limit_value((righth2_shangjiandian_column - judge_island.range_column), righth2_shangjiandian_column, LEFT_BOUNDARY_COLUMN);
+                righth2_shangjiandian_flag = island_search_right_point(max_row, min_row, max_column, min_column, &righth2_shangjiandian_row, &righth2_shangjiandian_column);
+            }
+            // printf("rh2 sjd: flag=%d row=%d col=%d in_island=%d\n", righth2_shangjiandian_flag, righth2_shangjiandian_row, righth2_shangjiandian_column, judge_island.in_island_flag);
+            if (!judge_island.right_type2_flag) // 首次，用左终点趋势作为初始补线方向
+            {
+                k = (LEFT_BOUNDARY_COLUMN - START_MIDDLE_COLUMN) * 1.0f/(WANT_START_ROW - ISLAND_WANT_END_ROW);
+                b = LEFT_BOUNDARY_COLUMN - k * WANT_START_ROW;
                 judge_island.right_type2_k = k;
                 judge_island.right_type2_b = b;
+                judge_island.right_type2_flag = true;
+                verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, k, b, 1);
             }
-            verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, k, b, 1);
+            else if (righth2_shangjiandian_flag) // 找到尖点，用尖点重新算线并更新趋势
+            {
+                k = (LEFT_BOUNDARY_COLUMN - righth2_shangjiandian_column) * 0.9f/(WANT_START_ROW - righth2_shangjiandian_row);
+                b = LEFT_BOUNDARY_COLUMN - k * WANT_START_ROW;
+                judge_island.right_type2_k = k;
+                judge_island.right_type2_b = b;
+                verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, k, b, 1);
+            }
+            else // 未找到尖点，沿用之前保存的趋势线
+            {
+                verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, judge_island.right_type2_k, judge_island.right_type2_b, 1);
+            }
+            // 尖点越过中线且行号>48，后续不再寻找尖点，直接补线
+            if (righth2_shangjiandian_flag && righth2_shangjiandian_column > START_MIDDLE_COLUMN && righth2_shangjiandian_row > 48)
+            {
+                printf("[R21→R22] sjd_f = %d sjd_r = %d sjd_c = %d\n", righth2_shangjiandian_flag, righth2_shangjiandian_row, righth2_shangjiandian_column);
+                judge_island.in_island_flag = true;
+            }
         }
-        else
+        else // 冻结模式：不再寻找尖点，直接用保存的趋势线
+        {
             verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, judge_island.right_type2_k, judge_island.right_type2_b, 1);
+        }
         // 更新边界终点
         island_update_verge(&verge.left_last_point, verge.left, ISLAND_WANT_END_ROW);
-        if (verge.left_inflection.row < (WANT_END_ROW + 20))
-            island_clear_edge(verge.right, RIGHT_BOUNDARY_COLUMN);
-        // 退出环岛二阶段
-        if ((righth2_shangjiandian_row > (WANT_START_ROW - 15) && righth2_shangjiandian_column < (START_MIDDLE_COLUMN - 25) // (75, 55)
-            && verge.left_first_point.row > (WANT_START_ROW - 20) && fabsf(gyro_element.island) > 15.0f)
-            || (verge.left_first_point.row > (WANT_START_ROW - 10) && fabsf(gyro_element.island) > 20.0f))
+        static bool clear_lock = false;
+        if(!clear_lock && judge_island.right_type2_flag && abs(verge.right_first_point.row - verge.right_last_point.row) < 12)
         {
+            printf("[R21→R22] rfp - rlp = %d\n", verge.right_first_point.row - verge.right_last_point.row);
+            clear_lock = true;
+        }
+        else if(clear_lock)
+            island_clear_edge(verge.right, RIGHT_BOUNDARY_COLUMN);
+        if ((righth2_shangjiandian_row > ISLAND_WANT_START_ROW && righth2_shangjiandian_column < (START_MIDDLE_COLUMN - 30) // (75, 50)
+            && fabsf(gyro_element.island) > 30.0f)
+            || (verge.left_first_point.row != WANT_START_ROW && verge.left_first_point.row > ISLAND_WANT_START_ROW
+            && fabsf(gyro_element.island) > 45.0f))
+        {
+            printf("[R22→R3] sjd_f = %d sjd_r = %d sjd_c = %d gyro_element.island = %.3f\n", righth2_shangjiandian_flag, righth2_shangjiandian_row, righth2_shangjiandian_column, gyro_element.island);
+            clear_lock = false;
             righth2_shangjiandian_row = 0;
             righth2_shangjiandian_column = 0;
             righth2_shangjiandian_flag = false;
+            judge_island.right_type2_flag = false;
             judge_island.right_type2_k = 0.0;
             judge_island.right_type2_b = 0.0;
+            judge_island.in_island_flag = false;
             judge_island.right_island_type = 3;
         }
     }
-    // 环岛中
-    if (judge_island.right_island_type == 3)
+    if (judge_island.right_island_type == 3) // 环岛中
     {
         island_clear_edge(verge.right, RIGHT_BOUNDARY_COLUMN);
         if ((verge.left_inflection.row > (WANT_END_ROW + 15) && verge.left_inflection.column < (START_MIDDLE_COLUMN + 15)
             && image_buffer[verge.left_inflection.row - 2][verge.left_inflection.column] == WHITE
             && image_buffer[verge.left_inflection.row - 3][verge.left_inflection.column] == WHITE
             && fabsf(gyro_element.island) > 120.0f))
+        {
+            printf("[R3→R41] inf_r = %d inf_c = %d gyro_element.island = %.3f\n", verge.left_inflection.row, verge.left_inflection.column, gyro_element.island);
             judge_island.right_island_type = 4;
+        }
     }
-    // 出环岛
-    if (judge_island.right_island_type == 4)
+    if (judge_island.right_island_type == 4) // 出环岛
     {
         static int16_t max_row = 0;
         static int16_t min_row = 0;
         if (!judge_island.out_island_flag)
         {
-            k = (verge.left_inflection.column - LEFT_BOUNDARY_COLUMN) * 1.8f/(verge.left_inflection.row - WANT_START_ROW);
+            k = (verge.left_inflection.column - LEFT_BOUNDARY_COLUMN) * 1.6f/(verge.left_inflection.row - WANT_START_ROW);
             b = verge.left_inflection.column - k * verge.left_inflection.row;
             judge_island.right_type4_k = k;
             judge_island.right_type4_b = b;
@@ -1240,7 +1327,10 @@ void search_right_island(void)
             min_row = ISLAND_WANT_END_ROW;
             verge.linear_function_draw_line(max_row, min_row, k, b, 1);
             if (abs(verge.left_first_point.row - verge.left_inflection.row) < 20)
+            {
+                printf("[R41→R42] lfp_r = %d lfp_c = %d inf_r = %d inf_c = %d abs = %d gyro_element.island = %.3f\n", verge.left_first_point.row, verge.left_first_point.column, verge.left_inflection.row, verge.left_inflection.column, abs(verge.left_first_point.row - verge.left_inflection.row), gyro_element.island);
                 judge_island.out_island_flag = true;
+            }
         }
         else
             verge.linear_function_draw_line(WANT_START_ROW, ISLAND_WANT_END_ROW, judge_island.right_type4_k, judge_island.right_type4_b, 1);
@@ -1249,7 +1339,6 @@ void search_right_island(void)
             static uint8_t righth4_shangjiandian_row = 0;
             static uint8_t righth4_shangjiandian_column = 0;
             static bool righth4_shangjiandian_flag = false;
-            // 寻找尖点
             if (!righth4_shangjiandian_flag)
             {
                 int16_t max_row = limit_value((WANT_START_ROW - 30), WANT_START_ROW, (ISLAND_WANT_END_ROW - 5));
@@ -1266,10 +1355,11 @@ void search_right_island(void)
                 int16_t min_column = limit_value((righth4_shangjiandian_column - judge_island.range_column), righth4_shangjiandian_column, LEFT_BOUNDARY_COLUMN);
                 righth4_shangjiandian_flag = island_search_right_point(max_row, min_row, max_column, min_column, &righth4_shangjiandian_row, &righth4_shangjiandian_column);
             }
-            if (judge_island.out_island_flag && verge.left_first_point.row > (ISLAND_WANT_START_ROW - 10)
+            if (judge_island.out_island_flag && verge.left_first_point.row > ISLAND_WANT_START_ROW
                 && righth4_shangjiandian_row > ISLAND_WANT_END_ROW && righth4_shangjiandian_column < (RIGHT_BOUNDARY_COLUMN - 8) // (45, 120)
                 && righth4_shangjiandian_column > (START_MIDDLE_COLUMN + 10))
             {
+                printf("[R42→R5] lfp_r = %d sjd_r = %d sjd_c = %d\n", verge.left_first_point.row, righth4_shangjiandian_row, righth4_shangjiandian_column);
                 judge_island.out_island_flag = false;
                 max_row = 0;
                 min_row = 0;
@@ -1284,10 +1374,12 @@ void search_right_island(void)
         // 更新边界终点
         island_update_verge(&verge.left_last_point, verge.left, ISLAND_WANT_END_ROW);
         island_clear_edge(verge.right, RIGHT_BOUNDARY_COLUMN); // 清除右边界, 切换为单边扫线
-        if (judge_island.out_island_flag && verge.left_inflection.row < (WANT_END_ROW + 25)
+        if ((judge_island.out_island_flag && verge.left_inflection.row < (WANT_END_ROW + 25)
             && verge.left_inflection.column < (RIGHT_BOUNDARY_COLUMN - 8) && verge.left_inflection.column > (START_MIDDLE_COLUMN + 8)
-            && abs(verge.left_inflection.column - verge.right_inflection.column) > 10) // fabs(gyro_element.island) > 300.0f
+            && abs(verge.left_inflection.column - verge.right_inflection.column) > 10)
+            || fabs(gyro_element.island) > 330.0f)
         {
+            printf("[R42→R5] inf_r = %d inf_c = %d abs = %d gyro_element.island = %.3f\n", verge.left_inflection.row, verge.left_inflection.column, abs(verge.left_inflection.column - verge.right_inflection.column), gyro_element.island);
             judge_island.out_island_flag = false;
             max_row = 0;
             min_row = 0;
@@ -1296,13 +1388,11 @@ void search_right_island(void)
             judge_island.right_island_type = 5;
         }
     }
-    // 防止再次进入环岛
-    if (judge_island.right_island_type == 5)
+    if (judge_island.right_island_type == 5) // 防止再次进入环岛
     {
         static uint8_t righth5_shangjiandian_row = 0;
         static uint8_t righth5_shangjiandian_column = 0;
         static bool righth5_shangjiandian_flag = false;
-        // 寻找尖点
         if (!righth5_shangjiandian_flag)
         {
             int16_t max_row = limit_value(((verge.left_last_point.row + 1) + (3 * judge_island.range_row)), WANT_START_ROW, verge.left_last_point.row + 1);
@@ -1331,6 +1421,7 @@ void search_right_island(void)
             && verge.left_first_point.row > ISLAND_BREAK_START_ROW && verge.right_first_point.row > ISLAND_BREAK_START_ROW
             && verge.left_lose_line.row < ISLAND_BREAK_END_ROW && verge.right_lose_line.row < ISLAND_BREAK_END_ROW)
         {
+            printf("[R5→R0] lfp_r = %d rfp_r = %d lll_r = %d rll_r = %d\n", verge.left_first_point.row, verge.right_first_point.row, verge.left_lose_line.row, verge.right_lose_line.row);
             gyro_element.island = 0;
             righth5_shangjiandian_row = 0;
             righth5_shangjiandian_column = 0;
@@ -1353,7 +1444,7 @@ void judge_element(void)
      *   绕行期间（turn_flag / return_flag）：
      *   不判断斑马线、避障、直道、坡道
      ************************************************************/
-    if (integral_limit_flag == 1)
+    if (integral_limit_flag == 1 || element_debug == 1)
     {
         // 预计算公共条件
         bool detour_state = model_control.turn_flag || model_control.return_flag;
@@ -1369,15 +1460,15 @@ void judge_element(void)
         if (no_zebra && no_ramp && no_roadblock && no_island && !detour_state)
             search_cross_road();
         // 坡道（需斑马线未确认、十字/避障/环岛未触发且非绕行）
-        // if (no_zebra && no_cross && no_roadblock && no_island && !detour_state)
-        //     search_ramp();
+        if (no_zebra && no_cross && no_roadblock && no_island && !detour_state)
+            search_ramp();
         // 避障（需斑马线未确认、十字/坡道/环岛未触发且非绕行）
         if (no_zebra && no_cross && no_ramp && no_island && !detour_state)
             search_roadblock();
-        // // 左环岛（需斑马线未确认、十字/坡道/避障/右环岛未触发）
+        // 左环岛（需斑马线未确认、十字/坡道/避障/右环岛未触发）
         if (no_zebra && no_cross && no_ramp && no_roadblock && judge_island.right_island_type == 0)
             search_left_island();
-        // // 右环岛（需斑马线未确认、十字/坡道/避障/左环岛未触发）
+        // 右环岛（需斑马线未确认、十字/坡道/避障/左环岛未触发）
         if (no_zebra && no_cross && no_ramp && no_roadblock && judge_island.left_island_type == 0)
             search_right_island();
     }

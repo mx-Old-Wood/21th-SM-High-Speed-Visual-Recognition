@@ -72,7 +72,7 @@ float fast_sqrt(float x); // 快速平方根
 
 //=================================================== 转向环 =================================================
 #define GYROSCOPE_FILTER_ALPHA      (0.7f)      // 低通滤波系数
-#define SET_DIFFER_TYPE             (5)         // set_speed以80为基础，150前每次增加20,150后每次增加10
+#define SET_DIFFER_TYPE             (0)         // set_speed以80为基础，150前每次增加20,150后每次增加10
 #define LIMIT_TURN_MAX              (1.8f)      // 转向时最大差速
 #define INNER_FILTER_ALPHA          (0.35f)     // 陀螺仪数据滤波系数
 #define LIMIT_INNER_INTEGRAL        (0.6f)      // 角速度环积分限幅
@@ -109,7 +109,6 @@ extern float angle_Ki; // 角度环Ki
 extern float angle_Kd; // 角度环Kd
 extern float differ_Kp1[10]; // 偏差环Kp1
 extern float differ_Kp2[10]; // 偏差环Kp2
-extern float differ_Kp3[10]; // 偏差环Kp3
 extern float differ_Kd[10]; // 偏差环Kd
 
 void dir_inner_init(void); // 初始化转向环PID

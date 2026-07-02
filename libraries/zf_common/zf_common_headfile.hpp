@@ -106,6 +106,7 @@
 #include "control.h"
 #include "deal_image.h"
 #include "deal_model.h"
+#include "debug.h"
 #include "direction.h"
 #include "fuzzy_control.h"
 #include "get_image.h"

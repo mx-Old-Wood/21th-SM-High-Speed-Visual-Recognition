@@ -91,6 +91,7 @@ void thread_speed_control()
                 judge_crossroad.cross_right_flag = false;
                 judge_island.left_island_type = 0;
                 judge_island.right_island_type = 0;
+                gyro_element.island = 0.0f;
                 judge_roadblock.left_roadblock_flag = false;
                 judge_roadblock.right_roadblock_flag = false;
                 judge_ramp.flag = false;
@@ -237,7 +238,7 @@ void thread_image_control()
                     // OTSU 二值化合并
                     cv::Mat gray_wrapper(ROW, COL, CV_8UC1, gray_image_ptr);
                     float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
-                    cv::threshold(gray_wrapper, img_buf, OTSU_threshold, 255, cv::THRESH_BINARY);
+                    cv::threshold(gray_wrapper, img_buf, (OTSU_threshold - 10), 255, cv::THRESH_BINARY);
                     // 图像处理逻辑
                     if (!stop.misjudge_flag)
                         motor_control_stop();
@@ -259,7 +260,7 @@ void thread_image_control()
                                 upper_computer_send_mat(upper, rgb_bgr);
                             }
                             #elif UDP_SEND_MODE == 2 // 处理后图像 (image_buffer)
-                            display_image(); // 去掉则是显示二值化图像
+                            upper_display_image(); // 去掉则是显示二值化图像
                             upper_computer_set_custom_image(upper, image_buffer[0], COL, ROW);
                             upper_computer_send_one_frame(upper, COL, ROW, UPPER_MODE_SELF);
                             #endif
@@ -293,10 +294,25 @@ void thread_image_control()
                         }
                         #endif
                     }
+                    // debug_information::differ_debug(differ_dir_outer.err, 20);
                     // ips200.displayimage_rgb565(rgb_image_ptr, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
                     // ips200.displayimage_gray(gray_image_ptr, COL, ROW); // 显示二值化图像
                     // display_image();
-                    // ips200.displayimage_gray(image_buffer[0], COL, ROW); // 显示处理赛道后的图像
+                    // ips200.show_string(0, 180, "differ:");ips200.show_float(60, 180, angle_line.differ_far, 3, 2);
+                    // ips200.show_string(0, 200, "inf:");
+                    // ips200.show_int(60, 200, verge.left_inflection.row, 3);ips200.show_int(90, 200, verge.left_inflection.column, 3);
+                    // ips200.show_int(150, 200, verge.right_inflection.row, 3);ips200.show_int(180, 200, verge.right_inflection.column, 3);
+                    // ips200.show_string(0, 220, "fp:");
+                    // ips200.show_int(60, 220, verge.left_first_point.row, 3);ips200.show_int(90, 220, verge.left_first_point.column, 3);
+                    // ips200.show_int(150, 220, verge.right_first_point.row, 3);ips200.show_int(180, 220, verge.right_first_point.column, 3);
+                    // ips200.show_string(0, 240, "lp:");
+                    // ips200.show_int(60, 240, verge.left_last_point.row, 3);ips200.show_int(90, 240, verge.left_last_point.column, 3);
+                    // ips200.show_int(150, 240, verge.right_last_point.row, 3);ips200.show_int(180, 240, verge.right_last_point.column, 3);
+                    // ips200.show_string(0, 260, "element:");
+                    // ips200.show_string(0, 280, "stop:");ips200.show_int(60, 280, judge_zebra_line.flag, 1);
+                    // ips200.show_string(90, 280, "cross:");ips200.show_int(150, 280, judge_crossroad.cross_flag, 1);
+                    // ips200.show_string(0, 300, "ramp:");ips200.show_int(60, 300, judge_ramp.flag, 1);
+                    // ips200.show_string(90, 300, "island:");ips200.show_int(150, 300, judge_island.left_island_type, 1);ips200.show_int(210, 300, judge_island.right_island_type, 1);
                 }
                 else
                 {
