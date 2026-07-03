@@ -101,8 +101,6 @@ static void clear_element_state_for_detour(void)
     judge_roadblock.encoder_count = 0;
 
     judge_ramp.flag = false;
-    judge_ramp.left_width = 0;
-    judge_ramp.right_width = 0;
     judge_ramp.encoder_count = 0;
 
     judge_island.out_island_flag = false;
@@ -1600,7 +1598,7 @@ void judge_element(void)
         if (no_zebra && no_ramp && no_roadblock && no_island)
             search_cross_road();
         // 坡道（需斑马线未确认、十字/避障/环岛未触发且非绕行）
-        if (no_zebra && no_cross && no_roadblock && no_island && !detour_state)
+        if (no_zebra && no_cross && no_roadblock && no_island)
             search_ramp();
         // 避障（需斑马线未确认、十字/坡道/环岛未触发且非绕行）
         if (no_zebra && no_cross && no_ramp && no_island)

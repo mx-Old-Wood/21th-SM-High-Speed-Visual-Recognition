@@ -100,9 +100,11 @@ extern middle_line center;
 
 //=================================================== 偏差处理 =================================================
 #define FAR_DIFFER_MAX              (60.0)              // 60.0 远端偏差最大
+#define MODEL_FAR_DIFFER_MAX        (100.0)             // 100.0 模型(绕行)远端偏差最大
 #define BLDC_DIFFER_MAX             (30.0)              // 30.0 BLDC偏差最大
 #define AMPLIFICATION_DIFFER        (20.0)              // 20.0 放大偏差标准值,二次项增大基准值
 #define IMAGE_DIFFER_MAX            (240.0)             // 240.0 图像偏差最大
+#define MODEL_IMAGE_DIFFER_MAX      (300.0)             // 300.0 模型(绕行)图像偏差最大
 #define PID_DIFFER_MAX              (480.0)             // 480.0 PID图像偏差最大
 #define RAMP_MAX_DIFFER             (20.0)              // 坡道偏差最大值
 #define ISLAND_MIN_DIFFER           (12.0)              // 环岛偏差最小值
