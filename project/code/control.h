@@ -3,6 +3,8 @@
 
 #include "zf_common_headfile.hpp"
 
+struct sync_snapshot; // 前向声明，定义在 sync_data.h
+
 //=================================================== 有刷电机控制 =================================================
 #define SYSTEM_ACC_TIME_MAX                 (200)   // 发车加速时间(x * 5ms)
 #define OVERLOAD_PWM_THRESHOLD              (3000)  // 过载PWM阈值
@@ -98,9 +100,9 @@ struct PID_Inc // 增量式PID
 extern PID_Inc right_speed, left_speed;
 
 void motor_init(void); // 电机初始化
-void speed_control(void); // 速度控制
+void speed_control(const sync_snapshot& snap); // 速度控制
 void motor_departure(int16_t max_acc_pwm); // 发车限幅
-void speed_calculate_dir(void); // 计算速度大小和方向
+void speed_calculate_dir(const sync_snapshot& snap); // 计算速度大小和方向
 void motor_control(float out_max); // 电机控制
 void prevent_motor_rotation(void); // 防止电机疯转
 void motor_control_stop(void); // 电机控制停止

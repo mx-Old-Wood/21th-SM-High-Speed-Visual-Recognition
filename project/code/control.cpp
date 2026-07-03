@@ -1,6 +1,7 @@
 #include "control.h"
+#include "sync_data.h"
 
-int16_t set_speed = 80; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -18,6 +19,7 @@ departure_struct departure =
 motor_stop stop;
 model_control_speed model_control;
 FuzzyController fuzzy;
+FuzzyController fuzzy_island(FZ_ISLAND_MAX_SPEED, FZ_ISLAND_MIN_SPEED);
 int16_t duzhuan_count = 0; // 堵转保护计数
 PID_Inc right_speed, left_speed;
 moving_filter filter_left;
@@ -56,7 +58,7 @@ void motor_init(void)
  * @note 速度控制
  * @author YuYu
  */
-void speed_control(void)
+void speed_control(const sync_snapshot& snap)
 {
     int16_t left = encoder_dir_2.get_count();
     int16_t right = -encoder_dir_1.get_count();
@@ -70,7 +72,7 @@ void speed_control(void)
     }
     else
     {
-        speed_calculate_dir();
+        speed_calculate_dir(snap);
         left_speed.actual = (float)encoder.left;
         right_speed.actual = (float)encoder.right;
         left_speed.step();
@@ -123,7 +125,7 @@ void motor_departure(int16_t max_acc_pwm)
  * @note 设定速度控制
  * @author YuYu
  */
-void speed_calculate_dir(void)
+void speed_calculate_dir(const sync_snapshot& snap)
 {
     if (stop.stop_flag == 2 && !stop.finish_stop_flag) // 紧急状况下停车
     {
@@ -137,7 +139,7 @@ void speed_calculate_dir(void)
             stop_count = 0;
         }
     }
-    else if (judge_zebra_line.flag == 2) // 斑马线停车
+    else if (snap.judge_zebra_line_copy.flag == 2) // 斑马线停车
     {
         static int16_t zebra_line_count = 0;
         zebra_line_count++;
@@ -150,14 +152,22 @@ void speed_calculate_dir(void)
     else
     {
         #if 1 == FZ_CONTROL_SPPEED
-        // 环岛1阶段不使用模糊速度，直接使用 constant_speed
-        if (judge_island.left_island_type == 1 || judge_island.right_island_type == 1)
+        // 环岛状态跟踪：进入时重置环岛模糊，退出时重置常规模糊
         {
-            set_speed = (int16_t)(constant_speed * 0.9f); // 环岛1阶段减速10%
-        }
-        else
-        {
-            set_speed = fuzzy.fuzzy_speed_control(angle_line.differ_far, constant_speed);
+            static uint8_t prev_left_type  = 0;
+            static uint8_t prev_right_type = 0;
+            bool island_type  = (snap.judge_island_copy.left_island_type == 1 || snap.judge_island_copy.right_island_type == 1);
+            bool last_island_type = (prev_left_type == 1 || prev_right_type == 1);
+            if (island_type && !last_island_type)
+                fuzzy_island.reset();                       // 进入环岛，重置环岛模糊状态
+            else if (!island_type && last_island_type)
+                fuzzy.reset();                              // 退出环岛，重置常规模糊状态（避免状态滞后）
+            prev_left_type  = snap.judge_island_copy.left_island_type;
+            prev_right_type = snap.judge_island_copy.right_island_type;
+            if (island_type)
+                set_speed = fuzzy_island.fuzzy_speed_control(snap.angle_line_copy.differ_far, constant_speed);
+            else
+                set_speed = fuzzy.fuzzy_speed_control(snap.angle_line_copy.differ_far, constant_speed);
         }
         #endif
         // 红色色块减速 + 模型转向 + 回赛道
@@ -192,8 +202,8 @@ void speed_calculate_dir(void)
         if (model_control.return_flag)
         {
             static uint8_t stable_count = 0;
-            float deviation = (float)fabs(START_MIDDLE_COLUMN - center.middle[angle_line.far].column);
-            bool both_edge_valid = (verge.left[angle_line.far].flag == 1 && verge.right[angle_line.far].flag == 1);
+            float deviation = (float)fabs(START_MIDDLE_COLUMN - snap.center_copy.middle[snap.angle_line_copy.far].column);
+            bool both_edge_valid = (snap.verge_copy.left[snap.angle_line_copy.far].flag == 1 && snap.verge_copy.right[snap.angle_line_copy.far].flag == 1);
             if (both_edge_valid && deviation < 10.0f)
             {
                 stable_count++;

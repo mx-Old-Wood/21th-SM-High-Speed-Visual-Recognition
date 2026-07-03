@@ -1,4 +1,5 @@
 #include "zf_common_headfile.hpp"
+#include "../code/sync_data.h"
 #include <sys/mman.h>
 #include <pthread.h>
 #include <sched.h>
@@ -75,8 +76,10 @@ void thread_speed_control()
         if (system_self_lock && green_detect && BLDC_control.start_lock)
         {
             #if 0 == USE_REMOTE_CONTROL
+            // 捕获已发布的快照，本周期内所有读取保持一致
+            const sync_snapshot& snap = sync_snapshot_get_published();
             // 斑马线/十字/冲出赛道 → 停车 + 切回菜单
-            if (judge_zebra_line.flag == 2 || stop.stop_flag == 2)
+            if (snap.judge_zebra_line_copy.flag == 2 || stop.stop_flag == 2)
             {
                 drv8701e_pwm_1.set_duty(0);
                 drv8701e_pwm_2.set_duty(0);
@@ -107,10 +110,10 @@ void thread_speed_control()
             static uint8_t PIT_5ms_count = 0;
             PIT_5ms_count = (PIT_5ms_count + 1) % 4;
             if (PIT_5ms_count == 0)
-                differ_outer_pid(); // 偏差环(20ms)
+                differ_outer_pid(snap); // 偏差环(20ms)
             if (PIT_5ms_count % 2 == 0)
                 dir_inner_pid(); // 转向环(10ms)
-            speed_control(); // 速度控制(5ms)
+            speed_control(snap); // 速度控制(5ms)
             if (stop.misjudge_flag)
             {
                 static uint16_t misjudge_count = 0;
@@ -178,7 +181,8 @@ void thread_gyro()
     {
         if (system_self_lock && green_detect && BLDC_control.start_lock)
         {
-            gyroscope_get_data(); // IMU读取 + 四元数解算 + 元素积分 (6ms)
+            const sync_snapshot& snap = sync_snapshot_get_published();
+            gyroscope_get_data(snap); // IMU读取 + 四元数解算 + 元素积分 (6ms)
         }
         else
         {
@@ -244,6 +248,21 @@ void thread_image_control()
                         motor_control_stop();
                     search_image_edge();
                     center.obtain_middle_line(verge);
+                    // 发布双缓冲快照供速度/陀螺仪线程读取
+                    {
+                        int16_t feedback = 1 - global_publish_index.load(std::memory_order_relaxed);
+                        sync_snapshot& dst = global_sync_buffer[feedback];
+                        dst.verge_copy = verge;
+                        dst.center_copy = center;
+                        dst.angle_line_copy = angle_line;
+                        dst.judge_island_copy = judge_island;
+                        dst.judge_crossroad_copy = judge_crossroad;
+                        dst.judge_zebra_line_copy = judge_zebra_line;
+                        dst.judge_roadblock_copy = judge_roadblock;
+                        dst.judge_ramp_copy = judge_ramp;
+                        dst.element_cooldown_copy = element_cooldown;
+                        global_publish_index.store(feedback, std::memory_order_release);
+                    }
                     // 上位机
                     {
                         #if 1 == USE_IMAGE_SEND

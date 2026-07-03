@@ -1,25 +1,55 @@
 #include "fuzzy_control.h"
 
 //-------------------------------------------------------------------------------------------------------------------
+// 函数简介  构造函数，设置速度比例范围
+// 参数说明  max_ratio  最大速度比例
+// 参数说明  min_ratio  最小速度比例
+//-------------------------------------------------------------------------------------------------------------------
+FuzzyController::FuzzyController(float max_ratio, float min_ratio)
+    : filtered_ratio(max_ratio), hist_idx(0), hist_fill(0),
+      speed_max_ratio(max_ratio), speed_min_ratio(min_ratio)
+{
+    for (uint8_t i = 0; i < FZ_EC_WINDOW; i++)
+        err_history[i] = 0.0f;
+}
+
+//-------------------------------------------------------------------------------------------------------------------
+// 函数简介  动态调整速度比例范围
+// 参数说明  max_ratio  最大速度比例
+// 参数说明  min_ratio  最小速度比例
+//-------------------------------------------------------------------------------------------------------------------
+void FuzzyController::set_speed_ratio(float max_ratio, float min_ratio)
+{
+    speed_max_ratio = max_ratio;
+    speed_min_ratio = min_ratio;
+}
+
+//-------------------------------------------------------------------------------------------------------------------
+// 函数简介  重置历史状态（切换赛道元素时调用，避免跨元素的状态污染）
+//-------------------------------------------------------------------------------------------------------------------
+void FuzzyController::reset(void)
+{
+    filtered_ratio = speed_max_ratio;
+    hist_idx = 0;
+    hist_fill = 0;
+    for (uint8_t i = 0; i < FZ_EC_WINDOW; i++)
+        err_history[i] = 0.0f;
+}
+
+//-------------------------------------------------------------------------------------------------------------------
 // 函数简介  速度映射控制（E + EC 加权 + 非对称步进限幅）
 // 参数说明  err        偏差（正/负均视为偏离，内部取绝对值）
 // 参数说明  base_speed 基准速度（通常为 constant_speed）
-// 返回参数  int16_t 滤波后的目标速度 ∈ [0.85×base_speed, 1.15×base_speed]
+// 返回参数  int16_t 滤波后的目标速度 ∈ [min_ratio×base_speed, max_ratio×base_speed]
 // 备注信息  danger = abs_err + (ec>0 ? EC_WEIGHT×ec : 0)
 //           进弯：err↑ Δ>0 → danger 最高 → 急减速
 //           弯中：err 大 Δ≈0 → danger 中 → 维持慢速
 //           出弯：err↓ Δ<0 → danger 降低 → 缓加速
 //           直道：err≈0 Δ≈0 → danger 最低 → 极速
-//           调用示例：set_speed = FuzzyController::fuzzy_speed_control(differ, constant_speed);
+//           调用示例：set_speed = fuzzy.fuzzy_speed_control(differ, constant_speed);
 //-------------------------------------------------------------------------------------------------------------------
 int16_t FuzzyController::fuzzy_speed_control(float err, int16_t base_speed)
 {
-    // 持久状态
-    static float   filtered_ratio = FZ_SPEED_MAX_RATIO;
-    static float   err_history[FZ_EC_WINDOW] = {0};
-    static uint8_t hist_idx  = 0;
-    static uint8_t hist_fill = 0;
-
     // 1. 误差钳位
     float abs_err = fabs(err);
     abs_err = (abs_err > FZ_ERROR_MAX) ? FZ_ERROR_MAX : abs_err;
@@ -45,7 +75,7 @@ int16_t FuzzyController::fuzzy_speed_control(float err, int16_t base_speed)
 
     // 4. 线性映射 danger → 速度比例
     float danger_ratio = danger / FZ_ERROR_MAX;                                          // 0.0 → 1.0
-    float raw_ratio = FZ_SPEED_MAX_RATIO - danger_ratio * (FZ_SPEED_MAX_RATIO - FZ_SPEED_MIN_RATIO);
+    float raw_ratio = speed_max_ratio - danger_ratio * (speed_max_ratio - speed_min_ratio);
 
     // 5. 非对称步进限幅：减速（1.0/帧，120ms到底），加速（0.125/帧，~1s恢复）
     float current_speed = filtered_ratio * (float)base_speed;
