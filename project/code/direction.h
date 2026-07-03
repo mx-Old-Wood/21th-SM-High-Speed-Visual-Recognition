@@ -3,6 +3,8 @@
 
 #include "zf_common_headfile.hpp"
 
+struct sync_snapshot; // 前向声明，定义在 sync_data.h
+
 //=================================================== 陀螺仪 =================================================
 #define GYROSCOPE_INIT_COUNT        (500)        // 初始化速度采样次数
 #define ACC_STANDARD_DATA           (12.0)       // 角加速度计标准数据
@@ -61,10 +63,10 @@ struct gyro_deal_element // 陀螺仪处理元素结构体
 extern struct gyro_deal_element gyro_element;
 
 void gyroscope_init(void); // 初始化陀螺仪
-void gyroscope_get_data(void); // 获取陀螺仪数据
+void gyroscope_get_data(const sync_snapshot& snap); // 获取陀螺仪数据
 void gyroscope_update(float gx, float gy, float gz, float ax, float ay, float az); // 四元数解算
 void gyro_get_angle(void); // 获取陀螺仪角度
-void gyroscope_deal_element(void); // 处理陀螺仪数据
+void gyroscope_deal_element(const sync_snapshot& snap); // 处理陀螺仪数据
 float fast_sqrt(float x); // 快速平方根
 //=================================================== 陀螺仪 =================================================
 
@@ -107,13 +109,12 @@ extern float angle_Ki; // 角度环Ki
 extern float angle_Kd; // 角度环Kd
 extern float differ_Kp1[10]; // 偏差环Kp1
 extern float differ_Kp2[10]; // 偏差环Kp2
-extern float differ_Kp3[10]; // 偏差环Kp3
 extern float differ_Kd[10]; // 偏差环Kd
 
 void dir_inner_init(void); // 初始化转向环PID
 void dir_inner_pid(void); // 转向环PID
 void differ_outer_init(void); // 初始化偏差环PID
-void differ_outer_pid(void); // 偏差环PID
+void differ_outer_pid(const sync_snapshot& snap); // 偏差环PID
 //=================================================== 转向环 =================================================
 
 //=================================================== 滤波 =================================================

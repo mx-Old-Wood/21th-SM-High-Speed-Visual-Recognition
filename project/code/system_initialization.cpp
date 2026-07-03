@@ -170,7 +170,7 @@ void TCP_send_data(void)
     }
     else if (3 == USE_TCP_SERVER)
     {
-        display_image();
+        upper_display_image();
         memcpy(image_buffer_tcp[0], image_buffer, COL * ROW);
         seekfree_assistant_camera_send();
     }

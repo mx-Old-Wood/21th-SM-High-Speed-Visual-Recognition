@@ -143,7 +143,6 @@ void UI_menu_init(void)
         {
             image_loop->creat_UI_menu_parameter("Kp1", &differ_Kp1[SET_DIFFER_TYPE], float_data);
             image_loop->creat_UI_menu_parameter("Kp2", &differ_Kp2[SET_DIFFER_TYPE], float_data);
-            image_loop->creat_UI_menu_parameter("Kp3", &differ_Kp3[SET_DIFFER_TYPE], float_data);
             image_loop->creat_UI_menu_parameter("Kd", &differ_Kd[SET_DIFFER_TYPE], float_data);
         }
         if (angle_loop != nullptr) // Angle Loop 目录
@@ -202,8 +201,6 @@ void UI_menu_init(void)
         if (ramp != nullptr) // Ramp 目录
         {
             ramp->creat_UI_menu_parameter("Flag", &judge_ramp.flag, bool_data);
-            ramp->creat_UI_menu_parameter("Left Width", &judge_ramp.left_width, uint8_data);
-            ramp->creat_UI_menu_parameter("Right Width", &judge_ramp.right_width, uint8_data);
         }
         if (island != nullptr) // Island 目录
         {
@@ -350,10 +347,21 @@ void UI_menu_display(void)
                     cv::Mat gray_wrapper(ROW, COL, CV_8UC1, gray_image_ptr);
                     float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
                     cv::threshold(gray_wrapper, img_buf, OTSU_threshold, 255, cv::THRESH_BINARY);
+                    element_debug = 1;
                     search_image_edge();
+                    element_debug = 0;
                     center.obtain_middle_line(verge);
                     display_image();
-                    ips200.displayimage_gray(image_buffer[0], COL, ROW);
+                    ips200.show_string(0, 180, "differ:");ips200.show_float(60, 180, angle_line.differ_far, 3, 2);
+                    ips200.show_string(0, 200, "inf:");
+                    ips200.show_int(60, 200, verge.left_inflection.row, 3);ips200.show_int(90, 200, verge.left_inflection.column, 3);
+                    ips200.show_int(150, 200, verge.right_inflection.row, 3);ips200.show_int(180, 200, verge.right_inflection.column, 3);
+                    ips200.show_string(0, 220, "fp:");
+                    ips200.show_int(60, 220, verge.left_first_point.row, 3);ips200.show_int(90, 220, verge.left_first_point.column, 3);
+                    ips200.show_int(150, 220, verge.right_first_point.row, 3);ips200.show_int(180, 220, verge.right_first_point.column, 3);
+                    ips200.show_string(0, 240, "lp:");
+                    ips200.show_int(60, 240, verge.left_last_point.row, 3);ips200.show_int(90, 240, verge.left_last_point.column, 3);
+                    ips200.show_int(150, 240, verge.right_last_point.row, 3);ips200.show_int(180, 240, verge.right_last_point.column, 3);
                 }
                 else if (strcmp(menu_action_name, "Model Detect") == 0 && rgb_image_ptr != nullptr && gray_image_ptr != nullptr)
                 {
@@ -815,7 +823,7 @@ void UI_menu_display(void)
  */
 void UI_menu::creat_UI_menu(UI_menu *nownode, const char name[], void *data, menu_type type)
 {
-    if (type != menu_folder) // 文件夹才能添加子项
+    if (this->type != menu_folder) // 只有文件夹才能添加子项
         return;
     // 初始化子菜单项（构造函数已零初始化，仅需设非零字段）
     nownode->name = name;

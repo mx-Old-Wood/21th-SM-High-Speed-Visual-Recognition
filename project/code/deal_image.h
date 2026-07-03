@@ -7,7 +7,7 @@
 #define RANGE_COLUMN                (4)         // 寻找预测列的阈值
 #define LOSE_THRESHOLD              (2)         // 丢线阈值
 #define FAR_SEARCH_ROW              (70)
-#define NEAR_SEARCH_ROW             (40)
+#define NEAR_SEARCH_ROW             (50)
 
 extern uint8_t want_start_row;
 extern uint8_t want_end_row;
@@ -46,8 +46,7 @@ struct crossroad // 十字路口
     int16_t left_blank_height;
     int16_t right_blank_height;
 
-    crossroad() : cross_flag(false), cross_left_flag(false), cross_right_flag(false),
-                  left_blank_height(0), right_blank_height(0) {}
+    crossroad() : cross_flag(false), cross_left_flag(false), cross_right_flag(false), left_blank_height(0), right_blank_height(0) {}
 };
 extern crossroad judge_crossroad;
 
@@ -91,8 +90,7 @@ struct roadblock // 避障
     uint8_t right_line;
     int32_t encoder_count;
 
-    roadblock() : left_roadblock_flag(false), right_roadblock_flag(false),
-                  left_line(0), right_line(0), encoder_count(0) {}
+    roadblock() : left_roadblock_flag(false), right_roadblock_flag(false), left_line(0), right_line(0), encoder_count(0) {}
 };
 extern roadblock judge_roadblock;
 
@@ -100,25 +98,23 @@ void search_roadblock(void); // 搜索避障
 //=================================================== 避障 =================================================
 
 //=================================================== 坡道 =================================================
-#define RAMP_JUDGE_START_ROW        (80)        // 判断坡道的起始行
+#define RAMP_FIRST_POINT            (80)        // 坡道起点位置
+#define RAMP_LAST_POINT_ROW         (50)        // 坡道终点位置
+#define RAMP_INFLECTION_ROW         (50)        // 坡道拐点位置
+#define RAMP_STANDER_WIDTH          (26)        // 单边边线的标准阈值
+#define RAMP_JUDGE_START_ROW        (70)        // 判断坡道的起始行
 #define RAMP_JUDGE_END_ROW          (50)        // 判断坡道的结束行
 #define RAMP_JUDGE_WIDTH            (6)         // (赛道宽度 - 直道宽度)的阈值
-#define RAMP_JUDGE_TIMES            ((RAMP_JUDGE_START_ROW - RAMP_JUDGE_END_ROW)/3)     // 判断坡道的次数
-#define RAMP_STANDER_WIDTH          (26)         // 单边边线的标准阈值
-#define RAMP_FIRST_POINT            (WANT_START_ROW - 5)        // 坡道起点位置
-#define RAMP_LAST_POINT             (WANT_END_ROW + 10)         // 坡道终点位置
-#define RAMP_MIDDLE_COLUMN          (START_MIDDLE_COLUMN)       // 坡道中间列
+#define RAMP_JUDGE_TIMES            (10)        // 判断坡道的次数
 #define RAMP_DIFFER_ROW             (75)        // 坡道计算误差行
-#define RAMP_DISTANCE               (8000)      // 计算退出坡道的距离 0.8m
+#define RAMP_DISTANCE               (10000)     // 计算退出坡道的距离
 
 struct ramp // 坡道
 {
     bool flag;              // 坡道标志位
-    uint8_t left_width;     // 左边边界x变化列
-    uint8_t right_width;    // 右边边界x变化列
     int32_t encoder_count;  // 编码器计数积分
 
-    ramp() : flag(false), left_width(0), right_width(0), encoder_count(0) {}
+    ramp() : flag(false), encoder_count(0) {}
 };
 extern ramp judge_ramp;
 extern uint8_t road_differ[120];
@@ -134,7 +130,7 @@ void search_ramp(void); // 搜索坡道
 #define ISLAND_THRESHOLD            (2)         // 环岛白色像素阈值
 #define ISLAND_WHITE_COUNT          (8)         // 判断环岛的白色像素数
 #define ISLAND_BLACK_COUNT          (4)         // 判断环岛的黑色像素数
-#define ISLAND_WANT_START_ROW       (85)        // 环岛起点行
+#define ISLAND_WANT_START_ROW       (75)        // 环岛起点行
 #define ISLAND_WANT_END_ROW         (45)        // 环岛结束行
 #define ISLAND_BREAK_START_ROW      (75)        // 退出环岛开始行
 #define ISLAND_BREAK_END_ROW        (55)        // 退出环岛结束行
@@ -143,15 +139,18 @@ struct island // 环岛
 {
     uint8_t range_row;
     uint8_t range_column;
+    bool in_island_flag;
     bool out_island_flag;
     uint8_t left_island_type;
     bool left_type1_flag;
+    bool left_type2_flag;
     float left_type2_k;
     float left_type2_b;
     float left_type4_k;
     float left_type4_b;
     uint8_t right_island_type;
     bool right_type1_flag;
+    bool right_type2_flag;
     float right_type2_k;
     float right_type2_b;
     float right_type4_k;
@@ -167,6 +166,7 @@ void search_right_island(void); // 搜索右环岛
 #define BEEP_PATH                  ZF_GPIO_BEEP     // 蜂鸣器引脚
 
 extern zf_driver_gpio beep; // 蜂鸣器
+extern uint8_t element_debug; // 菜单元素测试标志（跳过发车条件限制）
 
 void judge_element(void); // 判断元素
 void element_reminder(void); // 元素提醒

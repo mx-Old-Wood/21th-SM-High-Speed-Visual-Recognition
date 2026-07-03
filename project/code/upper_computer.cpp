@@ -173,7 +173,7 @@ int8_t upper_computer_initial(void)
         return -1;
     }
     // UDP 发送 socket
-    if (global_upper_computer->udp.init("172.21.166.249", 8080) != 0)
+    if (global_upper_computer->udp.init("192.168.43.7", 8080) != 0)
     {
         printf("[upper] udp send socket init failed\n");
         upper_computer_destroy(global_upper_computer);
@@ -181,7 +181,7 @@ int8_t upper_computer_initial(void)
         return -1;
     }
     global_upper_computer->udp_ok = 1;
-    printf("[upper] udp send socket ok, target: 172.21.166.249:8080\n");
+    printf("[upper] udp send socket ok, target: 192.168.43.7:8080\n");
     // 指令接收 socket
     global_upper_computer->cmd_sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (global_upper_computer->cmd_sock < 0)
@@ -561,8 +561,8 @@ void send_feedback_data(upper_computer_t *upper)
     float values[] =
     {
         cur_speed,           max_speed,            min_speed,
-        (float)angle_line.BLDC, (float)angle_line.far, (float)angle_line.near, // 前瞻控制行
-        angle_line.differ_BLDC, angle_line.differ_far, angle_line.differ_near, // 前瞻偏差
+        (float)angle_line.BLDC, (float)angle_line.far,0, // 前瞻控制行
+        angle_line.differ_BLDC, angle_line.differ_far,0, // 前瞻偏差
         0, 0, // 直道
         (float)judge_crossroad.cross_left_flag, (float)judge_crossroad.cross_right_flag, (float)judge_crossroad.cross_flag, // 十字路口
         (float)judge_island.left_island_type, (float)judge_island.right_island_type, // 环岛

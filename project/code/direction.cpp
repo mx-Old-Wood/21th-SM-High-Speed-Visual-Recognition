@@ -1,4 +1,5 @@
 #include "direction.h"
+#include "sync_data.h"
 
 // gyroscope
 zf_device_imu imu_dev; // 定义陀螺仪的设备对象
@@ -15,22 +16,21 @@ float param_Ki = 0.004; // 0.004
 gyro_deal_element gyro_element = {};
 // POS PID
 PID_Pos gyro_dir_inner, differ_dir_outer;
-// 角速度环 set_speed = 80时gyro_Kp = 1.24，gyro_Ki = 0.005，gyro_Kd = 1.2
+// 角速度环 set_speed = 80
 float gyro_Kp = 1.28f;
 float gyro_Ki = 0.005f;
 float gyro_Kd = 1.6f;
-// 角度环 set_speed = 80时 angle_Kp = 1.8, angle_Ki = 0.0，angle_Kd = 1.0
-float angle_Kp = 5.2f;
+// 角度环 set_speed = 80
+float angle_Kp = 6.4f;
 float angle_Ki = 0.0f;
-float angle_Kd = 0.0f;
-float angle_island_Kp = 7.2f;
-float angle_island_Ki = 0.0;
-float angle_island_Kd = 0.0;
+float angle_Kd = 1.6f;
+float angle_island_Kp = 7.0f;
 // 偏差环
-float differ_Kp1[] = {0.0, 0.0, 0.0, 0.1, 0.1, 0.3, 0.0, 0.0, 0.0, 0.0};
-float differ_Kp2[] = {1.0, 1.2, 1.4, 1.5, 1.6, 1.9, 1.0, 1.0, 1.0, 1.0};
-float differ_Kp3[] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}; // 近端
-float differ_Kd[]  = {0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+// ==================  80  100  120  140  150  160  170  180  190  200 ================== //
+// ================== 500  500  500  500  600  650  170  180  190  200 ================== //
+float differ_Kp1[] = {0.0, 0.0, 0.0, 0.0, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0};
+float differ_Kp2[] = {1.0, 1.2, 1.4, 1.6, 1.5, 1.6, 1.7, 1.0, 1.0, 1.0};
+float differ_Kd[]  = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 // 滤波
 low_pass_filter gyro_yaw_filter;
 
@@ -108,7 +108,7 @@ static inline float gyro_calibrate(float raw, float offset, float scale, float d
  * @return 校准后的值
  * @author YuYu
  */
-void gyroscope_get_data(void)
+void gyroscope_get_data(const sync_snapshot& snap)
 {
     gyro.angular_acceleration.roll  = gyro_calibrate(imu_dev.get_acc_x(), gyro.init_velocity.acc_roll,  ACC_SCALE_FACTOR, ACC_STANDARD_DATA);
     gyro.angular_acceleration.pitch = gyro_calibrate(imu_dev.get_acc_y(), gyro.init_velocity.acc_pitch, ACC_SCALE_FACTOR, ACC_STANDARD_DATA);
@@ -129,7 +129,7 @@ void gyroscope_get_data(void)
     gyro_quaternion.gyro_roll  = gyro.angular_velocity.roll  * MY_PI / 180.0f;
     gyro_quaternion.gyro_pitch = gyro.angular_velocity.pitch * MY_PI / 180.0f;
     gyro_quaternion.gyro_yaw   = gyro.angular_velocity.yaw   * MY_PI / 180.0f;
-    gyroscope_deal_element();
+    gyroscope_deal_element(snap);
 }
 
 /**
@@ -230,10 +230,10 @@ void gyro_get_angle(void)
  * @note 处理陀螺仪数据，包括元素积分
  * @author YuYu
  */
-void gyroscope_deal_element(void)
+void gyroscope_deal_element(const sync_snapshot& snap)
 {
     // 环岛积分
-    if (judge_island.left_island_type != 0 || judge_island.right_island_type != 0)
+    if (snap.judge_island_copy.left_island_type != 0 || snap.judge_island_copy.right_island_type != 0)
     {
         gyro_get_angle();
         static float last_yaw;
@@ -345,19 +345,27 @@ void differ_outer_init(void)
  * @note 偏差环PID，根据图像偏差计算角度
  * @author YuYu
  */
-void differ_outer_pid(void)
+void differ_outer_pid(const sync_snapshot& snap)
 {
-    // 环岛1/2/3阶段切换为岛内 PID 参数
-    bool island_statue = (judge_island.left_island_type != 0 || judge_island.right_island_type != 0);
+    bool island_statue = (snap.judge_island_copy.left_island_type != 0 || snap.judge_island_copy.right_island_type != 0);
     differ_dir_outer.Kp = island_statue ? angle_island_Kp : angle_Kp;
-    differ_dir_outer.Ki = island_statue ? angle_island_Ki : angle_Ki;
-    differ_dir_outer.Kd = island_statue ? angle_island_Kd : angle_Kd;
-    differ_dir_outer.err = angle_line.differ_far;
+    differ_dir_outer.err = snap.angle_line_copy.differ_far;
+    differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;
     // 绕行期间不累积积分，防止BIAS偏移导致饱和
     static bool last_detour_flag;
     bool detour_flag = (detour.state == DETOUR_DETOURING);
     if (!detour_flag)
-        differ_dir_outer.integral += differ_dir_outer.Ki * differ_dir_outer.err;
+    {
+        // 偏差过零时清零积分，防止出弯后残留偏置
+        if ((differ_dir_outer.err > 0) != (differ_dir_outer.last_err > 0))
+            differ_dir_outer.integral = 0.0f;
+        else
+        {
+            differ_dir_outer.integral += differ_dir_outer.Ki * differ_dir_outer.err;
+            // 积分衰减，阻止出弯残留
+            differ_dir_outer.integral *= 0.95f;
+        }
+    }
     if (detour_flag != last_detour_flag)
     {
         differ_dir_outer.integral = 0.0f;
@@ -365,8 +373,7 @@ void differ_outer_pid(void)
         differ_dir_outer.err = 0.0f;
     }
     last_detour_flag = detour_flag;
-    differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;
-    differ_dir_outer.differential = differ_dir_outer.Kd * (differ_dir_outer.err - differ_dir_outer.last_err);
+    differ_dir_outer.differential = differ_dir_outer.Kd * snap.angle_line_copy.raw_delta;
     differ_dir_outer.last_err = differ_dir_outer.err;
     differ_dir_outer.out = differ_dir_outer.proportion + differ_dir_outer.integral + differ_dir_outer.differential;
     differ_dir_outer.actual_out = limit_value(differ_dir_outer.out, differ_dir_outer.limit_actual_out, -differ_dir_outer.limit_actual_out);

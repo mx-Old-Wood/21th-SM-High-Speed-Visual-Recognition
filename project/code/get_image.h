@@ -14,7 +14,8 @@
 extern uint8_t image_buffer[ROW][COL];      // 图像缓冲区
 
 
-void display_image(void); // 显示图像
+void upper_display_image(void); // 上位机显示图像
+void display_image(void); // 屏幕显示图像
 //=================================================== 原始图像 =================================================
 
 //=================================================== 识别色块区域 =================================================
@@ -29,17 +30,18 @@ void display_image(void); // 显示图像
 //=================================================== 识别色块区域 =================================================
 
 //=================================================== 图像处理 =================================================
-#define MAX_DELTA_COLUMN            (3)                 // 连续边界最大变化列
+#define MAX_DELTA_COLUMN            (5)                 // 连续边界最大变化列
 #define LEFT_BOUNDARY_COLUMN        (32)                // 左边界列
 #define RIGHT_BOUNDARY_COLUMN       (128)               // 右边界列
-#define WANT_START_ROW              (100)               // 起始行
+#define WANT_START_ROW              (90)                // 起始行
 #define WANT_END_ROW                (40)                // 结束行
-#define CHANGE_COLUMN               (3)                 // 变化列
+#define CHANGE_COLUMN               (5)                 // 变化列
 #define CBH_THRESHOLD               (6)                 // CBH阈值
 #define LONGEST_END_ROW             (ROW/2)             // 最长白列的结束行
 #define START_MIDDLE_COLUMN         (COL/2)             // 中间列
 #define MAX_OFFSET_ROW              (40)                // 中线达到最大偏移列需要的丢线行
 #define MAX_OFFSET_COLUMN           (20)                // 中线最大偏移列
+#define OFFSET_STEP_ROW             (3)                 // 丢线后每N行偏移1列
 
 struct boundary_element // 边界元素
 {
@@ -97,34 +99,31 @@ extern middle_line center;
 //=================================================== 图像处理 =================================================
 
 //=================================================== 偏差处理 =================================================
-#define FAR_DIFFER_MAX              (40.0)              // 60.0 远端偏差最大
-#define MODEL_FAR_DIFFER_MAX        (100.0)             // 60.0 模型远端偏差最大
-#define NEAR_DIFFER_MAX             (20.0)              // 20.0 近端偏差最大
-#define BLDC_DIFFER_MAX             (40.0)              // 20.0 BLDC偏差最大
-#define AMPLIFICATION_DIFFER        (30.0)              // 30.0 放大偏差标准值,二次项增大基准值
-#define IMAGE_DIFFER_MAX            (240.0)             // 180.0 图像偏差最大
-#define MODEL_IMAGE_DIFFER_MAX      (300.0)             // 260.0 模型图像偏差最大
-#define PID_DIFFER_MAX              (600.0)             // 500.0 PID图像偏差最大
+#define FAR_DIFFER_MAX              (60.0)              // 60.0 远端偏差最大
+#define BLDC_DIFFER_MAX             (30.0)              // 30.0 BLDC偏差最大
+#define AMPLIFICATION_DIFFER        (20.0)              // 20.0 放大偏差标准值,二次项增大基准值
+#define IMAGE_DIFFER_MAX            (240.0)             // 240.0 图像偏差最大
+#define PID_DIFFER_MAX              (480.0)             // 480.0 PID图像偏差最大
 #define RAMP_MAX_DIFFER             (20.0)              // 坡道偏差最大值
+#define ISLAND_MIN_DIFFER           (12.0)              // 环岛偏差最小值
+#define FAR_DIFFER_FILTER           (0.8)               // 远端滤波系数       
 
 struct image_differ // 图像偏差
 {
     uint8_t far;                // 远端偏差行
-    uint8_t near;               // 近端偏差行
     uint8_t BLDC;               // BLDC偏差行
     float differ_far;           // 远端偏差
-    float differ_near;          // 近端偏差
     float differ_BLDC;          // BLDC偏差
     float differ_decision;      // 决策偏差
     float last_differ_far;      // 上一次远端偏差
-    float last_differ_near;     // 上一次近端偏差
     float last_differ_BLDC;     // 上一次BLDC偏差
+    float raw_delta;            // 滤波前原始差分（供微分先行D项使用）
+    float last_raw_differ;      // 上一次原始偏差
 };
 extern image_differ angle_line;
 
 void deal_image_differ(void); // 处理图像偏差
 void calculate_far_differ(void); // 计算远端偏差
-void calculate_near_differ(void); // 计算近端偏差
 void calculate_BLDC_differ(void); // 计算BLDC偏差
 //=================================================== 偏差处理 =================================================
 
