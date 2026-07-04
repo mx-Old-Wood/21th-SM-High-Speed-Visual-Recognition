@@ -170,6 +170,9 @@ void speed_calculate_dir(const sync_snapshot& snap)
                 set_speed = fuzzy.fuzzy_speed_control(snap.angle_line_copy.differ_far, constant_speed);
         }
         #endif
+        // 坡道减速
+        if (snap.judge_ramp_copy.flag)
+            set_speed = (int16_t)(constant_speed * RAMP_DECREASE_SPEED);
         // 红色色块减速 + 模型转向 + 回赛道
         bool red_block_phase = (stop.detect_RGB_red || model_control.turn_flag || model_control.return_flag);
         if(red_block_phase)
@@ -362,7 +365,7 @@ void pid_inc_init(void)
 {
     left_speed.Kp = 36.0f;                          // p参数 18.0 20.0 26.0
     left_speed.Ki = 3.2f;                           // i参数 3.0  7.5  4.8
-    left_speed.Kd = 0.0f;                           // d参数 6.0  19.0 0.0
+    left_speed.Kd = 12.0f;                          // d参数 6.0  19.0 0.0
     left_speed.pin = 0.0;                           // 前馈 2.0
     left_speed.err = 0.0;                           // 偏差值
     left_speed.last_err = 0.0;                      // 定义上一个偏差值
@@ -378,7 +381,7 @@ void pid_inc_init(void)
 
     right_speed.Kp = 36.0f;                         // p参数 15.0 17.0 23.0
     right_speed.Ki = 3.2f;                          // i参数 3.5  7.5  4.1
-    right_speed.Kd = 0.0f;                          // d参数 10.0 20.0 0.0
+    right_speed.Kd = 12.0f;                         // d参数 10.0 20.0 0.0
     right_speed.pin = 0.0;                          // 前馈 2.0
     right_speed.err = 0.0;                          // 偏差值
     right_speed.last_err = 0.0;                     // 定义上一个偏差值

@@ -12,6 +12,7 @@ struct sync_snapshot; // 前向声明，定义在 sync_data.h
 #define FILTER_SIZE                         (4)     // 滤波窗口大小
 #define DETECT_DECREASE_SPEED               (0.2f)  // 红色色块减速速度系数
 #define TURN_SPEED                          (0.9f)  // 转弯速度系数
+#define RAMP_DECREASE_SPEED                 (0.8f)  // 坡道减速速度系数
 #define ERROR_INTEGRAL                      (40)    // 积分分离
 
 extern int16_t set_speed;

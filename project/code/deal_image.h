@@ -107,7 +107,7 @@ void search_roadblock(void); // 搜索避障
 #define RAMP_JUDGE_WIDTH            (6)         // (赛道宽度 - 直道宽度)的阈值
 #define RAMP_JUDGE_TIMES            (10)        // 判断坡道的次数
 #define RAMP_DIFFER_ROW             (75)        // 坡道计算误差行
-#define RAMP_DISTANCE               (10000)     // 计算退出坡道的距离
+#define RAMP_DISTANCE               (8000)      // 计算退出坡道的距离
 
 struct ramp // 坡道
 {

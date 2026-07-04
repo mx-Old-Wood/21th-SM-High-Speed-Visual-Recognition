@@ -745,11 +745,6 @@ void search_roadblock(void)
 //=================================================== 坡道 =================================================
 void search_ramp(void)
 {
-    if (element_cooldown.ramp_cooldown > 0)
-    {
-        element_cooldown.ramp_cooldown--;
-        return; // 冷却中，不检测坡道
-    }
     if(!judge_ramp.flag) // 进入坡道
     {
         bool first_point_flag = (verge.left_first_point.flag == 1 && verge.right_first_point.flag == 1
@@ -791,7 +786,7 @@ void search_ramp(void)
         {
             judge_ramp.flag = false;
             judge_ramp.encoder_count = 0;
-            element_cooldown.ramp_cooldown = 100; // 完成坡道后设置冷却时间
+            element_cooldown.ramp_cooldown = 50; // 完成坡道后设置冷却时间
         }
         // printf("judge_ramp.encoder_count = %d\n", judge_ramp.encoder_count);
     }
@@ -1446,6 +1441,12 @@ void judge_element(void)
      ************************************************************/
     if (integral_limit_flag == 1 || element_debug == 1)
     {
+        // 坡道冷却期间不判断任何元素
+        if (element_cooldown.ramp_cooldown > 0)
+        {
+            element_cooldown.ramp_cooldown--;
+            return;
+        }
         // 预计算公共条件
         bool detour_state = model_control.turn_flag || model_control.return_flag;
         bool no_zebra     = judge_zebra_line.flag != 2;

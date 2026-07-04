@@ -366,41 +366,53 @@ void thread_model()
     {
         if (system_self_lock && green_detect && BLDC_control.start_lock)
         {
-            // static uint8_t red_lost_cnt = 0;
-            // // 红色色块检测：未检测到时每2帧检测一次，检测到后或转向阶段每帧都检测
-            // if (stop.detect_RGB_red == true || model_control.turn_flag == true)
-            // {
-            //     detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
-            //     // 检测到合格色块 → 进行模型推理
-            //     if (stop.detect_RGB_red == true && model_type == 0 && red_block_area > DEAL_MODEL_AREA && red_block_area < MAX_MODEL_AREA)
-            //     {
-            //         if (Active_classifier.captureFrame())
-            //         {
-            //             Active_classifier.runInference();
-            //             detect_model();
-            //         }
-            //     }
-            //     // 转向阶段红块消失 → 连续12帧(300ms)确认后进入回赛道阶段
-            //     // (一旦turn开始，红块短暂回显不重置计数)
-            //     if (model_control.turn_flag == true && stop.detect_RGB_red == false)
-            //     {
-            //         if (++red_lost_cnt >= 24)
-            //         {
-            //             model_control.turn_flag = false;
-            //             model_control.return_flag = true;
-            //             red_lost_cnt = 0;
-            //         }
-            //     }
-            //     else if (model_control.turn_flag == false)
-            //     {
-            //         red_lost_cnt = 0;  // 只在非turn阶段重置
-            //     }
-            // }
-            // else if (++red_detect_count >= 2)
-            // {
-            //     red_detect_count = 0;
-            //     detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
-            // }
+            static uint8_t red_lost_cnt = 0;
+            // 避障期间跳过红色色块检测：赛道边线红色避障会被 detect_red_block 误识别为色块
+            bool roadblock_active = (judge_roadblock.left_roadblock_flag || judge_roadblock.right_roadblock_flag);
+            if (roadblock_active)
+            {
+                if (stop.detect_RGB_red)
+                    stop.detect_RGB_red = false;  // 清除误触发
+                red_detect_count = 0;
+                red_lost_cnt = 0;
+            }
+            else
+            {
+            // 红色色块检测：未检测到时每2帧检测一次，检测到后或转向阶段每帧都检测
+            if (stop.detect_RGB_red == true || model_control.turn_flag == true)
+            {
+                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+                // 检测到合格色块 → 进行模型推理
+                if (stop.detect_RGB_red == true && model_type == 0 && red_block_area > DEAL_MODEL_AREA && red_block_area < MAX_MODEL_AREA)
+                {
+                    if (Active_classifier.captureFrame())
+                    {
+                        Active_classifier.runInference();
+                        detect_model();
+                    }
+                }
+                // 转向阶段红块消失 → 连续12帧(300ms)确认后进入回赛道阶段
+                // (一旦turn开始，红块短暂回显不重置计数)
+                if (model_control.turn_flag == true && stop.detect_RGB_red == false)
+                {
+                    if (++red_lost_cnt >= 24)
+                    {
+                        model_control.turn_flag = false;
+                        model_control.return_flag = true;
+                        red_lost_cnt = 0;
+                    }
+                }
+                else if (model_control.turn_flag == false)
+                {
+                    red_lost_cnt = 0;  // 只在非turn阶段重置
+                }
+            }
+            else if (++red_detect_count >= 2)
+            {
+                red_detect_count = 0;
+                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+            }
+            } // end roadblock_active
         }
         else
         {
