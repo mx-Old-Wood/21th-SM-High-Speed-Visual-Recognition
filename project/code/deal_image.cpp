@@ -1005,7 +1005,7 @@ void search_left_island(void)
                 && verge.left_inflection.row > (ISLAND_INFLECTION_ROW + 8) && verge.left_inflection.row <= (ISLAND_INFLECTION_ROW + 25)
                 && verge.left_inflection.column < (LEFT_BOUNDARY_COLUMN + 33) && abs(verge.left_inflection.row - verge.left_first_point.row) <= 26)
             {
-                printf("[L12→L21] rfp_r = %d rfp_c = %d inf_r = %d inf_c = %d abs = %d\n", verge.left_first_point.row, verge.left_first_point.column, verge.left_inflection.row, verge.left_inflection.column, abs(verge.left_inflection.row - verge.left_first_point.row));
+                // printf("[L12→L21] rfp_r = %d rfp_c = %d inf_r = %d inf_c = %d abs = %d\n", verge.left_first_point.row, verge.left_first_point.column, verge.left_inflection.row, verge.left_inflection.column, abs(verge.left_inflection.row - verge.left_first_point.row));
                 judge_island.left_island_type = 2;
                 judge_island.left_type1_flag = false;
             }
@@ -1017,7 +1017,7 @@ void search_left_island(void)
             verge.linear_function_draw_line((verge.left_inflection.row + 2), ISLAND_WANT_END_ROW, k, b, 1);
             if (verge.left_inflection.row > (ISLAND_INFLECTION_ROW + 25) && verge.left[(verge.left_first_point.row - 2)].column < (LEFT_BOUNDARY_COLUMN + 23))
             {
-                printf("[L11→L12] inf_r = %d inf_c = %d rfp_l = %d\n", verge.left_inflection.row, verge.left_inflection.column, verge.left[verge.left_first_point.row - 2].column);
+                // printf("[L11→L12] inf_r = %d inf_c = %d rfp_l = %d\n", verge.left_inflection.row, verge.left_inflection.column, verge.left[verge.left_first_point.row - 2].column);
                 judge_island.left_type1_flag = true;
             }
         }
@@ -1114,7 +1114,7 @@ void search_left_island(void)
             && image_buffer[verge.right_inflection.row - 3][verge.right_inflection.column] == WHITE
             && fabsf(gyro_element.island) > 200.0f))
         {
-            printf("[L3→L41] inf_r = %d inf_c = %d gyro_element.island = %.3f\n", verge.right_inflection.row, verge.right_inflection.column, gyro_element.island);
+            // printf("[L3→L41] inf_r = %d inf_c = %d gyro_element.island = %.3f\n", verge.right_inflection.row, verge.right_inflection.column, gyro_element.island);
             judge_island.left_island_type = 4;
         }
     }
@@ -1133,7 +1133,7 @@ void search_left_island(void)
             verge.linear_function_draw_line(max_row, min_row, k, b, 2);
             if (abs(verge.right_first_point.row - verge.right_inflection.row) < 20)
             {
-                printf("[L41→L42] rfp_r = %d rfp_c = %d inf_r = %d inf_c = %d abs = %d\n", verge.right_first_point.row, verge.right_first_point.column, verge.right_inflection.row, verge.right_inflection.column, abs(verge.right_first_point.row - verge.right_inflection.row));
+                // printf("[L41→L42] rfp_r = %d rfp_c = %d inf_r = %d inf_c = %d abs = %d\n", verge.right_first_point.row, verge.right_first_point.column, verge.right_inflection.row, verge.right_inflection.column, abs(verge.right_first_point.row - verge.right_inflection.row));
                 judge_island.out_island_flag = true;
             }
         }
@@ -1164,7 +1164,7 @@ void search_left_island(void)
                 && lefth4_shangjiandian_row > ISLAND_WANT_END_ROW && lefth4_shangjiandian_column > (LEFT_BOUNDARY_COLUMN + 8) // (45, 40)
                 && lefth4_shangjiandian_column < (START_MIDDLE_COLUMN - 10))
             {
-                printf("[L42→L5] rfp_r = %d sjd_r = %d sjd_c = %d gyro_element.island = %.3f\n", verge.right_first_point.row, lefth4_shangjiandian_row, lefth4_shangjiandian_column, gyro_element.island);
+                // printf("[L42→L5] rfp_r = %d sjd_r = %d sjd_c = %d gyro_element.island = %.3f\n", verge.right_first_point.row, lefth4_shangjiandian_row, lefth4_shangjiandian_column, gyro_element.island);
                 judge_island.out_island_flag = false;
                 max_row = 0;
                 min_row = 0;
@@ -1183,7 +1183,7 @@ void search_left_island(void)
             && abs(verge.left_inflection.column - verge.right_inflection.column) > 10)
             || fabs(gyro_element.island) > 330.0f)
         {
-            printf("[L42→L5] inf_r = %d inf_c = %d abs = %d gyro_element.island = %.3f\n", verge.right_inflection.row, verge.right_inflection.column, abs(verge.left_inflection.column - verge.right_inflection.column), gyro_element.island);
+            // printf("[L42→L5] inf_r = %d inf_c = %d abs = %d gyro_element.island = %.3f\n", verge.right_inflection.row, verge.right_inflection.column, abs(verge.left_inflection.column - verge.right_inflection.column), gyro_element.island);
             judge_island.out_island_flag = false;
             max_row = 0;
             min_row = 0;
@@ -1283,7 +1283,7 @@ void search_right_island(void)
                 && verge.right_inflection.row > (ISLAND_INFLECTION_ROW + 8) && verge.right_inflection.row <= (ISLAND_INFLECTION_ROW + 25)
                 && verge.right_inflection.column > (RIGHT_BOUNDARY_COLUMN - 33) && abs(verge.right_inflection.row - verge.right_first_point.row) <= 26)
             {
-                printf("[R12→R21] rfp_r = %d rfp_c = %d inf_r = %d inf_c = %d abs = %d\n", verge.right_first_point.row, verge.right_first_point.column, verge.right_inflection.row, verge.right_inflection.column, abs(verge.right_inflection.row - verge.right_first_point.row));
+                // printf("[R12→R21] rfp_r = %d rfp_c = %d inf_r = %d inf_c = %d abs = %d\n", verge.right_first_point.row, verge.right_first_point.column, verge.right_inflection.row, verge.right_inflection.column, abs(verge.right_inflection.row - verge.right_first_point.row));
                 judge_island.right_island_type = 2;
                 judge_island.right_type1_flag = false;
             }
@@ -1295,7 +1295,7 @@ void search_right_island(void)
             verge.linear_function_draw_line((verge.right_inflection.row + 2), ISLAND_WANT_END_ROW, k, b, 2);
             if (verge.right_inflection.row > (ISLAND_INFLECTION_ROW + 25) && verge.right[verge.right_first_point.row - 2].column > (RIGHT_BOUNDARY_COLUMN - 23))
             {
-                printf("[R11→R12] inf_r = %d inf_c = %d rfp_l = %d\n", verge.right_inflection.row, verge.right_inflection.column, verge.right[verge.right_first_point.row - 2].column);
+                // printf("[R11→R12] inf_r = %d inf_c = %d rfp_l = %d\n", verge.right_inflection.row, verge.right_inflection.column, verge.right[verge.right_first_point.row - 2].column);
                 judge_island.right_type1_flag = true;
             }
         }
@@ -1350,7 +1350,7 @@ void search_right_island(void)
             // 尖点越过中线且行号>48，后续不再寻找尖点，直接补线
             if (righth2_shangjiandian_flag && righth2_shangjiandian_column < (LEFT_BOUNDARY_COLUMN + 38) && righth2_shangjiandian_row > 48)
             {
-                printf("[R21→R22] sjd_f = %d sjd_r = %d sjd_c = %d\n", righth2_shangjiandian_flag, righth2_shangjiandian_row, righth2_shangjiandian_column);
+                // printf("[R21→R22] sjd_f = %d sjd_r = %d sjd_c = %d\n", righth2_shangjiandian_flag, righth2_shangjiandian_row, righth2_shangjiandian_column);
                 judge_island.in_island_flag = true;
             }
         }
@@ -1363,7 +1363,7 @@ void search_right_island(void)
         static bool clear_lock = false;
         if(!clear_lock && judge_island.right_type2_flag && abs(verge.right_first_point.row - verge.right_last_point.row) < 12)
         {
-            printf("[R21→R22] rfp - rlp = %d\n", verge.right_first_point.row - verge.right_last_point.row);
+            // printf("[R21→R22] rfp - rlp = %d\n", verge.right_first_point.row - verge.right_last_point.row);
             clear_lock = true;
         }
         else if(clear_lock)
@@ -1373,7 +1373,7 @@ void search_right_island(void)
             || (verge.left_first_point.row != WANT_START_ROW && verge.left_first_point.row > ISLAND_WANT_START_ROW
             && fabsf(gyro_element.island) > 45.0f))
         {
-            printf("[R22→R3] sjd_f = %d sjd_r = %d sjd_c = %d gyro_element.island = %.3f\n", righth2_shangjiandian_flag, righth2_shangjiandian_row, righth2_shangjiandian_column, gyro_element.island);
+            // printf("[R22→R3] sjd_f = %d sjd_r = %d sjd_c = %d gyro_element.island = %.3f\n", righth2_shangjiandian_flag, righth2_shangjiandian_row, righth2_shangjiandian_column, gyro_element.island);
             clear_lock = false;
             righth2_shangjiandian_row = 0;
             righth2_shangjiandian_column = 0;
@@ -1393,7 +1393,7 @@ void search_right_island(void)
             && image_buffer[verge.left_inflection.row - 3][verge.left_inflection.column] == WHITE
             && fabsf(gyro_element.island) > 200.0f))
         {
-            printf("[R3→R41] inf_r = %d inf_c = %d gyro_element.island = %.3f\n", verge.left_inflection.row, verge.left_inflection.column, gyro_element.island);
+            // printf("[R3→R41] inf_r = %d inf_c = %d gyro_element.island = %.3f\n", verge.left_inflection.row, verge.left_inflection.column, gyro_element.island);
             judge_island.right_island_type = 4;
         }
     }
@@ -1412,7 +1412,7 @@ void search_right_island(void)
             verge.linear_function_draw_line(max_row, min_row, k, b, 1);
             if (abs(verge.left_first_point.row - verge.left_inflection.row) < 20)
             {
-                printf("[R41→R42] lfp_r = %d lfp_c = %d inf_r = %d inf_c = %d abs = %d gyro_element.island = %.3f\n", verge.left_first_point.row, verge.left_first_point.column, verge.left_inflection.row, verge.left_inflection.column, abs(verge.left_first_point.row - verge.left_inflection.row), gyro_element.island);
+                // printf("[R41→R42] lfp_r = %d lfp_c = %d inf_r = %d inf_c = %d abs = %d gyro_element.island = %.3f\n", verge.left_first_point.row, verge.left_first_point.column, verge.left_inflection.row, verge.left_inflection.column, abs(verge.left_first_point.row - verge.left_inflection.row), gyro_element.island);
                 judge_island.out_island_flag = true;
             }
         }
@@ -1443,7 +1443,7 @@ void search_right_island(void)
                 && righth4_shangjiandian_row > ISLAND_WANT_END_ROW && righth4_shangjiandian_column < (RIGHT_BOUNDARY_COLUMN - 8) // (45, 120)
                 && righth4_shangjiandian_column > (START_MIDDLE_COLUMN + 10))
             {
-                printf("[R42→R5] lfp_r = %d sjd_r = %d sjd_c = %d\n", verge.left_first_point.row, righth4_shangjiandian_row, righth4_shangjiandian_column);
+                // printf("[R42→R5] lfp_r = %d sjd_r = %d sjd_c = %d\n", verge.left_first_point.row, righth4_shangjiandian_row, righth4_shangjiandian_column);
                 judge_island.out_island_flag = false;
                 max_row = 0;
                 min_row = 0;
@@ -1463,7 +1463,7 @@ void search_right_island(void)
             && abs(verge.left_inflection.column - verge.right_inflection.column) > 10)
             || fabs(gyro_element.island) > 330.0f)
         {
-            printf("[R42→R5] inf_r = %d inf_c = %d abs = %d gyro_element.island = %.3f\n", verge.left_inflection.row, verge.left_inflection.column, abs(verge.left_inflection.column - verge.right_inflection.column), gyro_element.island);
+            // printf("[R42→R5] inf_r = %d inf_c = %d abs = %d gyro_element.island = %.3f\n", verge.left_inflection.row, verge.left_inflection.column, abs(verge.left_inflection.column - verge.right_inflection.column), gyro_element.island);
             judge_island.out_island_flag = false;
             max_row = 0;
             min_row = 0;
