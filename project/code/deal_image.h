@@ -11,19 +11,25 @@
 
 extern uint8_t want_start_row;
 extern uint8_t want_end_row;
-struct cooldown // 元素冷却
+struct cooldown_t // 元素冷却
 {
     uint8_t roadblock_cooldown;
     uint8_t ramp_cooldown;
     uint8_t island_cooldown;
 
-    cooldown() : roadblock_cooldown(0), ramp_cooldown(0), island_cooldown(0) {}
+    cooldown_t() : roadblock_cooldown(0), ramp_cooldown(0), island_cooldown(0) {}
 };
-extern cooldown element_cooldown;
+extern cooldown_t cooldown;
+enum error_type_t
+{
+    TRACE = 0,
+    ELEMENT = 1
+};
+extern error_type_t error_type;
 
 void search_edge_init(void); // 初始化搜索边界
 void search_image_edge(void); // 搜索边界
-void search_line_error(void); // 搜索线错误
+void search_line_error(error_type_t error_type); // 搜索线错误
 //=================================================== 基础循迹 =================================================
 
 //=================================================== 十字 =================================================
@@ -38,7 +44,7 @@ void search_line_error(void); // 搜索线错误
 #define CROSS_RANG_ROW              (5)         // 十字调整行
 #define CROSS_RANG_COL              (10)        // 十字调整列
 
-struct crossroad // 十字路口
+struct crossroad_t // 十字路口
 {
     bool cross_flag;
     bool cross_left_flag;
@@ -46,9 +52,9 @@ struct crossroad // 十字路口
     int16_t left_blank_height;
     int16_t right_blank_height;
 
-    crossroad() : cross_flag(false), cross_left_flag(false), cross_right_flag(false), left_blank_height(0), right_blank_height(0) {}
+    crossroad_t() : cross_flag(false), cross_left_flag(false), cross_right_flag(false), left_blank_height(0), right_blank_height(0) {}
 };
-extern crossroad judge_crossroad;
+extern crossroad_t crossroad;
 
 void search_cross_road(void); // 搜索十字路口
 //=================================================== 十字 =================================================
@@ -62,13 +68,13 @@ void search_cross_road(void); // 搜索十字路口
 #define ZEBRA_MAX_TIMES             (9)         // 判断斑马线最大个数
 #define ZEBRA_MIN_TIMES             (4)         // 判断斑马线最小个数
 
-struct zebra_line // 斑马线
+struct zebra_line_t // 斑马线
 {
     uint8_t flag;
 
-    zebra_line() : flag(0) {}
+    zebra_line_t() : flag(0) {}
 };
-extern zebra_line judge_zebra_line;
+extern zebra_line_t zebra_line;
 
 void search_zebra_line(void); // 搜索斑马线
 //=================================================== 斑马线 =================================================
@@ -82,7 +88,7 @@ void search_zebra_line(void); // 搜索斑马线
 #define OBSTACLE_END_ROW            (40)        // 避障结束行
 #define OBSTACLE_DISTANCE           (3800)      // 计算退出避障的距离 20cm
 
-struct roadblock // 避障
+struct roadblock_t // 避障
 {
     bool left_roadblock_flag;
     bool right_roadblock_flag;
@@ -90,9 +96,9 @@ struct roadblock // 避障
     uint8_t right_line;
     int32_t encoder_count;
 
-    roadblock() : left_roadblock_flag(false), right_roadblock_flag(false), left_line(0), right_line(0), encoder_count(0) {}
+    roadblock_t() : left_roadblock_flag(false), right_roadblock_flag(false), left_line(0), right_line(0), encoder_count(0) {}
 };
-extern roadblock judge_roadblock;
+extern roadblock_t roadblock;
 
 void search_roadblock(void); // 搜索避障
 //=================================================== 避障 =================================================
@@ -109,17 +115,18 @@ void search_roadblock(void); // 搜索避障
 #define RAMP_DIFFER_ROW             (75)        // 坡道计算误差行
 #define RAMP_DISTANCE               (8000)      // 计算退出坡道的距离
 
-struct ramp // 坡道
+struct ramp_t // 坡道
 {
     bool flag;              // 坡道标志位
     int32_t encoder_count;  // 编码器计数积分
+    uint8_t road_differ[120]; // 赛道宽度查找表
 
-    ramp() : flag(false), encoder_count(0) {}
+    ramp_t() : flag(false), encoder_count(0) {}
 };
-extern ramp judge_ramp;
-extern uint8_t road_differ[120];
+extern ramp_t ramp;
 
 void search_ramp(void); // 搜索坡道
+void ramp_init(void);   // 初始化坡道
 //=================================================== 坡道 =================================================
 
 //=================================================== 环岛 =================================================
@@ -135,28 +142,26 @@ void search_ramp(void); // 搜索坡道
 #define ISLAND_BREAK_START_ROW      (75)        // 退出环岛开始行
 #define ISLAND_BREAK_END_ROW        (55)        // 退出环岛结束行
 
-struct island // 环岛
+struct island_sort_t // 环岛状态
+{
+    uint8_t island_type;
+    bool type1_flag;
+    bool type2_flag;
+    float type2_k;
+    float type2_b;
+    float type4_k;
+    float type4_b;
+};
+struct island_t // 环岛
 {
     uint8_t range_row;
     uint8_t range_column;
     bool in_island_flag;
     bool out_island_flag;
-    uint8_t left_island_type;
-    bool left_type1_flag;
-    bool left_type2_flag;
-    float left_type2_k;
-    float left_type2_b;
-    float left_type4_k;
-    float left_type4_b;
-    uint8_t right_island_type;
-    bool right_type1_flag;
-    bool right_type2_flag;
-    float right_type2_k;
-    float right_type2_b;
-    float right_type4_k;
-    float right_type4_b;
+    island_sort_t left;
+    island_sort_t right;
 };
-extern island judge_island;
+extern island_t island;
 
 void search_left_island(void); // 搜索左环岛
 void search_right_island(void); // 搜索右环岛

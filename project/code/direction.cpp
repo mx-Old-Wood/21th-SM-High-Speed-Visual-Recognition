@@ -26,11 +26,14 @@ float angle_Ki = 0.0f;
 float angle_Kd = 1.6f;
 float angle_island_Kp = 7.0f;
 // 偏差环
-// ==================  80  100  120  140  150  160  170  180  190  200 ================== //
-// ================== 500  500  500  500  600  650  170  180  190  200 ================== //
-float differ_Kp1[] = {0.0, 0.0, 0.0, 0.1, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0};
-float differ_Kp2[] = {1.0, 1.2, 1.4, 1.5, 1.5, 1.6, 1.7, 1.0, 1.0, 1.0};
-float differ_Kd[]  = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+// ==================  80  100  120  140  150  160   170  180   190   200 ================== //
+// ================== 500  500  500  500  500  600   600  650   700   750 ================== //
+float differ_Kp1[] = {0.0, 0.0, 0.0, 0.1, 0.2, 0.2, 0.25, 0.3, 0.35,  0.4};
+float differ_Kp2[] = {1.0, 1.2, 1.4, 1.5, 1.6, 1.5, 1.55, 1.6, 1.65,  1.7};
+float differ_Kd[]  = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0,  0.0, 0.0,  0.0,  0.0};
+float island_Kp1[] = {0.0, 0.0, 0.0, 0.1, 0.2, 0.3, 0.35, 0.4,  0.4, 0.45};
+float island_Kp2[] = {1.0, 1.2, 1.4, 1.5, 1.6, 1.5, 1.55, 1.6, 1.65,  1.7};
+float island_Kd[]  = {1.0, 0.0, 0.0, 0.0, 0.0, 0.0,  0.0, 0.0,  0.0,  0.0};
 // 滤波
 low_pass_filter gyro_yaw_filter;
 
@@ -233,7 +236,7 @@ void gyro_get_angle(void)
 void gyroscope_deal_element(const sync_snapshot& snap)
 {
     // 环岛积分
-    if (snap.judge_island_copy.left_island_type != 0 || snap.judge_island_copy.right_island_type != 0)
+    if (snap.island_copy.left.island_type != 0 || snap.island_copy.right.island_type != 0)
     {
         gyro_get_angle();
         static float last_yaw;
@@ -352,7 +355,7 @@ void differ_outer_init(void)
  */
 void differ_outer_pid(const sync_snapshot& snap)
 {
-    bool island_statue = (snap.judge_island_copy.left_island_type != 0 || snap.judge_island_copy.right_island_type != 0);
+    bool island_statue = (snap.island_copy.left.island_type != 0 || snap.island_copy.right.island_type != 0);
     differ_dir_outer.Kp = island_statue ? angle_island_Kp : angle_Kp;
     differ_dir_outer.err = snap.angle_line_copy.differ_far;
     differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;

@@ -564,11 +564,11 @@ void send_feedback_data(upper_computer_t *upper)
         (float)angle_line.BLDC, (float)angle_line.far,0, // 前瞻控制行
         angle_line.differ_BLDC, angle_line.differ_far,0, // 前瞻偏差
         0, 0, // 直道
-        (float)judge_crossroad.cross_left_flag, (float)judge_crossroad.cross_right_flag, (float)judge_crossroad.cross_flag, // 十字路口
-        (float)judge_island.left_island_type, (float)judge_island.right_island_type, // 环岛
-        (float)judge_ramp.flag, // 坡道
-        (float)judge_roadblock.left_roadblock_flag, (float)judge_roadblock.right_roadblock_flag, // 障碍
-        (float)judge_zebra_line.flag, // 斑马线
+        (float)crossroad.cross_left_flag, (float)crossroad.cross_right_flag, (float)crossroad.cross_flag, // 十字路口
+        (float)island.left.island_type, (float)island.right.island_type, // 环岛
+        (float)ramp.flag, // 坡道
+        (float)roadblock.left_roadblock_flag, (float)roadblock.right_roadblock_flag, // 障碍
+        (float)zebra_line.flag, // 斑马线
         (float)verge.left_first_point.row, (float)verge.left[verge.left_first_point.row].column, (float)verge.left_first_point.flag, // 左起点
         (float)verge.right_first_point.row, (float)verge.right[verge.right_first_point.row].column, (float)verge.right_first_point.flag, // 右起点
         (float)verge.left_last_point.row, (float)verge.left_last_point.column, (float)verge.left_last_point.flag, // 左终点

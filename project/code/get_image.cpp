@@ -684,10 +684,10 @@ void deal_image_differ(void)
     // calculate decision differ
     angle_line.differ_decision = angle_line.differ_far;
     // image differ PID
-    bool island_type = (judge_island.left_island_type != 0 || judge_island.right_island_type != 0);
-    float image_differ_err = (island_type ? 0.0f : differ_Kp1[SET_DIFFER_TYPE] * (angle_line.differ_far * fabs(angle_line.differ_far))/AMPLIFICATION_DIFFER)
-                           + differ_Kp2[SET_DIFFER_TYPE] * angle_line.differ_far
-                           + differ_Kd[SET_DIFFER_TYPE] * (angle_line.differ_far - angle_line.last_differ_far);
+    bool island_type = (island.left.island_type != 0 || island.right.island_type != 0);
+    float image_differ_err = (island_type ? island_Kp1[SET_DIFFER_TYPE] : differ_Kp1[SET_DIFFER_TYPE]) * (angle_line.differ_far * fabs(angle_line.differ_far))/AMPLIFICATION_DIFFER
+                           + (island_type ? island_Kp2[SET_DIFFER_TYPE] : differ_Kp2[SET_DIFFER_TYPE]) * angle_line.differ_far
+                           + (island_type ? island_Kd[SET_DIFFER_TYPE] : differ_Kd[SET_DIFFER_TYPE]) * (angle_line.differ_far - angle_line.last_differ_far);
     angle_line.differ_far = limit_value(image_differ_err, IMAGE_DIFFER_MAX, -IMAGE_DIFFER_MAX);
 }
 
@@ -708,7 +708,7 @@ void calculate_far_differ(void)
     #else
         uint8_t far_line = far_prospect[SET_DIFFER_TYPE];
     #endif
-    if (judge_ramp.flag) // 坡道
+    if (ramp.flag) // 坡道
     {
         angle_line.differ_far = START_MIDDLE_COLUMN - center.middle[RAMP_DIFFER_ROW].column;
         angle_line.differ_far = limit_value(angle_line.differ_far, RAMP_MAX_DIFFER, -RAMP_MAX_DIFFER);
@@ -753,9 +753,9 @@ void calculate_far_differ(void)
         angle_line.raw_delta = now_differ - angle_line.last_raw_differ; // 滤波前提取原始差分（微分先行）
         angle_line.last_raw_differ = now_differ;
         angle_line.differ_far = FAR_DIFFER_FILTER * now_differ + (1 - FAR_DIFFER_FILTER) * angle_line.last_differ_far; // 互补滤波
-        if (judge_island.left_island_type == 2 || judge_island.left_island_type == 3 || judge_island.left_island_type == 4)
+        if (island.left.island_type == 2 || island.left.island_type == 3 || island.left.island_type == 4)
             angle_line.differ_far = angle_line.differ_far > ISLAND_MIN_DIFFER ? angle_line.differ_far : ISLAND_MIN_DIFFER;
-        else if (judge_island.right_island_type == 2 || judge_island.right_island_type == 3 || judge_island.right_island_type == 4)
+        else if (island.right.island_type == 2 || island.right.island_type == 3 || island.right.island_type == 4)
             angle_line.differ_far = angle_line.differ_far < -ISLAND_MIN_DIFFER ? angle_line.differ_far : -ISLAND_MIN_DIFFER;
         angle_line.differ_far = limit_value(angle_line.differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
         angle_line.last_differ_far = angle_line.differ_far;

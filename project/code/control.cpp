@@ -1,7 +1,7 @@
 #include "control.h"
 #include "sync_data.h"
 
-int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 80; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -112,7 +112,7 @@ void motor_departure(int16_t max_acc_pwm)
         time_count = 0;
         integral_limit_flag = 1;        // 退出发车限幅
         stop.stop_flag = 1;             // 退出发车误判
-        judge_zebra_line.flag = 1;      // 退出斑马线发车误判
+        zebra_line.flag = 1;      // 退出斑马线发车误判
         left_speed.integral = 0.0;      // 清零积分项,防止发车阶段积分累积
         right_speed.integral = 0.0;
     }
@@ -139,7 +139,7 @@ void speed_calculate_dir(const sync_snapshot& snap)
             stop_count = 0;
         }
     }
-    else if (snap.judge_zebra_line_copy.flag == 2) // 斑马线停车
+    else if (snap.zebra_line_copy.flag == 2) // 斑马线停车
     {
         static int16_t zebra_line_count = 0;
         zebra_line_count++;
@@ -156,14 +156,14 @@ void speed_calculate_dir(const sync_snapshot& snap)
         {
             static uint8_t prev_left_type  = 0;
             static uint8_t prev_right_type = 0;
-            bool island_type  = (snap.judge_island_copy.left_island_type == 1 || snap.judge_island_copy.right_island_type == 1);
-            bool last_island_type = (prev_left_type == 1 || prev_right_type == 1);
+            bool island_type  = (snap.island_copy.left.island_type != 0 || snap.island_copy.right.island_type != 0);
+            bool last_island_type = (prev_left_type != 0 || prev_right_type != 0);
             if (island_type && !last_island_type)
                 fuzzy_island.reset();                       // 进入环岛，重置环岛模糊状态
             else if (!island_type && last_island_type)
                 fuzzy.reset();                              // 退出环岛，重置常规模糊状态（避免状态滞后）
-            prev_left_type  = snap.judge_island_copy.left_island_type;
-            prev_right_type = snap.judge_island_copy.right_island_type;
+            prev_left_type  = snap.island_copy.left.island_type;
+            prev_right_type = snap.island_copy.right.island_type;
             if (island_type)
                 set_speed = fuzzy_island.fuzzy_speed_control(snap.angle_line_copy.differ_far, constant_speed);
             else
@@ -171,7 +171,7 @@ void speed_calculate_dir(const sync_snapshot& snap)
         }
         #endif
         // 坡道减速
-        if (snap.judge_ramp_copy.flag)
+        if (snap.ramp_copy.flag)
             set_speed = (int16_t)(constant_speed * RAMP_DECREASE_SPEED);
         // 红色色块减速 + 模型转向 + 回赛道
         bool red_block_phase = (stop.detect_RGB_red || model_control.turn_flag || model_control.return_flag);

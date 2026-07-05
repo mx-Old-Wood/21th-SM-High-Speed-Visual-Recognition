@@ -144,6 +144,9 @@ void UI_menu_init(void)
             image_loop->creat_UI_menu_parameter("Kp1", &differ_Kp1[SET_DIFFER_TYPE], float_data);
             image_loop->creat_UI_menu_parameter("Kp2", &differ_Kp2[SET_DIFFER_TYPE], float_data);
             image_loop->creat_UI_menu_parameter("Kd", &differ_Kd[SET_DIFFER_TYPE], float_data);
+            image_loop->creat_UI_menu_parameter("Island Kp1", &island_Kp1[SET_DIFFER_TYPE], float_data);
+            image_loop->creat_UI_menu_parameter("Island Kp2", &island_Kp2[SET_DIFFER_TYPE], float_data);
+            image_loop->creat_UI_menu_parameter("Island Kd", &island_Kd[SET_DIFFER_TYPE], float_data);
         }
         if (angle_loop != nullptr) // Angle Loop 目录
         {
@@ -177,13 +180,13 @@ void UI_menu_init(void)
         UI_menu *island = repository_fourth->creat_UI_menu_folder("Island");
         if (zebra_line != nullptr) // Zebra Line 目录
         {
-            zebra_line->creat_UI_menu_parameter("Flag", &judge_zebra_line.flag, uint8_data);
+            zebra_line->creat_UI_menu_parameter("Flag", &::zebra_line.flag, uint8_data);
         }
         if (cross_road != nullptr) // Cross Road 目录
         {
-            cross_road->creat_UI_menu_parameter("Flag", &judge_crossroad.cross_flag, bool_data);
-            cross_road->creat_UI_menu_parameter("Cross Left Flag", &judge_crossroad.cross_left_flag, bool_data);
-            cross_road->creat_UI_menu_parameter("Cross Right Flag", &judge_crossroad.cross_right_flag, bool_data);
+            cross_road->creat_UI_menu_parameter("Flag", &crossroad.cross_flag, bool_data);
+            cross_road->creat_UI_menu_parameter("Cross Left Flag", &crossroad.cross_left_flag, bool_data);
+            cross_road->creat_UI_menu_parameter("Cross Right Flag", &crossroad.cross_right_flag, bool_data);
         }
         if (obstacle != nullptr) // Obstacle 目录
         {
@@ -191,16 +194,16 @@ void UI_menu_init(void)
             UI_menu *right_obstacle = obstacle->creat_UI_menu_folder("Right Obstacle");
             if (left_obstacle != nullptr)
             {
-                left_obstacle->creat_UI_menu_parameter("Flag", &judge_roadblock.left_roadblock_flag, bool_data);
+                left_obstacle->creat_UI_menu_parameter("Flag", &roadblock.left_roadblock_flag, bool_data);
             }
             if (right_obstacle != nullptr)
             {
-                right_obstacle->creat_UI_menu_parameter("Flag", &judge_roadblock.right_roadblock_flag, bool_data);
+                right_obstacle->creat_UI_menu_parameter("Flag", &roadblock.right_roadblock_flag, bool_data);
             }
         }
         if (ramp != nullptr) // Ramp 目录
         {
-            ramp->creat_UI_menu_parameter("Flag", &judge_ramp.flag, bool_data);
+            ramp->creat_UI_menu_parameter("Flag", &::ramp.flag, bool_data);
         }
         if (island != nullptr) // Island 目录
         {
@@ -208,11 +211,11 @@ void UI_menu_init(void)
             UI_menu *right_island = island->creat_UI_menu_folder("Right Island");
             if (left_island != nullptr)
             {
-                left_island->creat_UI_menu_parameter("Left Type", &judge_island.left_island_type, uint8_data);
+                left_island->creat_UI_menu_parameter("Left Type", &::island.left.island_type, uint8_data);
             }
             if (right_island != nullptr)
             {
-                right_island->creat_UI_menu_parameter("Right Type", &judge_island.right_island_type, uint8_data);
+                right_island->creat_UI_menu_parameter("Right Type", &::island.right.island_type, uint8_data);
             }
         }
     }
