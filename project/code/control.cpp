@@ -1,7 +1,7 @@
 #include "control.h"
 #include "sync_data.h"
 
-int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 80; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -174,7 +174,7 @@ void speed_calculate_dir(const sync_snapshot& snap)
         }
         #endif
         // 绕行阶段速度/差速:由显式状态机驱动
-        bool detour_active = (detour.state == DETOUR_DETOURING);
+        bool detour_active = detour_is_active();
         bool slow_active   = (detour.state == DETOUR_SLOW_DOWN);
         if (detour_active || slow_active)
         {

@@ -380,7 +380,7 @@ void thread_model()
             int16_t red_min_col = DETECT_MIN_COLUMN;
             int16_t red_max_col = DETECT_MAX_COLUMN;
 
-            if (detour.state == DETOUR_DETOURING)
+            if (detour_is_active())
             {
                 // 绕行阶段：扩大检测区域到图像边界，以准确判断红色块是否真正消失
                 red_max_row = DETOUR_DETECT_MAX_ROW;
@@ -403,7 +403,7 @@ void thread_model()
                 }
             }
             // 红色色块检测：未检测到时每2帧检测一次，检测到后或转向阶段每帧都检测
-            if (stop.detect_RGB_red == true || detour.state == DETOUR_DETOURING)
+            if (stop.detect_RGB_red == true || detour_is_active())
             {
                 detect_red_block(red_min_row, red_max_row, red_min_col, red_max_col);
                 // 检测到合格色块 → 进行模型推理

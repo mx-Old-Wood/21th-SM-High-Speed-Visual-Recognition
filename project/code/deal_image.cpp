@@ -1577,10 +1577,10 @@ void judge_element(void)
      *   斑马线 -> 十字路口 -> 坡道 -> 避障 -> 环岛 -> 直道
      *   已有元素判断时不进行其余元素判断，降低元素判断之间的干扰，直道除外(十字补线之后可以当作直道)
      *
-     *   绕行期间（detour.state == DETOUR_DETOURING）：
+     *   绕行期间（detour_is_active()）：
      *   不判断斑马线、避障、直道、坡道
      ************************************************************/
-    if (detour.state == DETOUR_DETOURING)
+    if (detour_is_active())
         return;
 
     if (integral_limit_flag == 1 || element_debug == 1)
