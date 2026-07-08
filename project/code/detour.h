@@ -26,10 +26,10 @@ enum DetourScene
 
 enum DetourSubPhase
 {
-    DETOUR_SUB_CUT_OUT = 0,         // 切出避障侧
-    DETOUR_SUB_COUNTER_YAW,         // 切出后反向压航向,避免继续外甩到邻道
-    DETOUR_SUB_PARALLEL_HOLD,       // 咬住原赛道范围附近短暂平行
-    DETOUR_SUB_RETURN               // 障碍通过后回收
+    DETOUR_SUB_CUT_OUT_FAST = 0,    // 快速切出到障碍外侧
+    DETOUR_SUB_FRONT_CLEAR_HOLD,    // 车头清障后压住外甩,但不允许回到障碍前方
+    DETOUR_SUB_SIDE_PARALLEL,       // 车身清障后短暂平行稳定
+    DETOUR_SUB_RETURN_HOME          // 障碍通过后回收
 };
 
 //=================================================== 标定宏 =================================================
@@ -40,6 +40,7 @@ enum DetourSubPhase
 #define DETOUR_D_EXIT               (6720)  // 退出里程(脉冲) ~30cm
 #define DETOUR_D_FORCE_EXIT         (10528) // 强制退出里程:超此里程无条件退出,防双边线恢复不了卡死 ~47cm
 #define DETOUR_D_YAW_FORCE_EXIT     (14500) // 弯道/回压绕行延后强制退出,避免模板过早耗尽
+#define DETOUR_D_RETURN_FORCE_EXIT  (18000) // 回收中姿态未回正时继续给回收距离,避免刚回拉就强退
 // —— 横向 ——
 #define DETOUR_RUN_BRIDGE           (2)     // 白行程内允许桥接的最大黑像素数(椒盐容错)
 #define DETOUR_RUN_MIN_LEN          (4)     // 合格白行程最小长度(列),过滤碎段
@@ -75,9 +76,14 @@ enum DetourSubPhase
 #define DETOUR_HAIRPIN_RED_CLEARANCE   (16)    // 发卡外弯红块安全边界,避免贴障碍过近
 #define DETOUR_CROSS_RED_CLEARANCE     (16)    // 十字外弯红块安全边界,减少撞图
 #define DETOUR_RED_GUARD_LOST_FRAMES   (40)    // 红框短时丢检后继续锁存的帧数
+#define DETOUR_FRONT_CLEAR_MIN_DIST    (1800)  // 车头清障最小里程,此前只允许继续切出
+#define DETOUR_FRONT_CLEAR_LOST_FRAMES (2)     // 红块短丢且里程足够时认为车头已绕过前沿
+#define DETOUR_FRONT_CLEAR_HEADING     (18.0f) // 外偏到该航向且里程足够时进入车头清障保持
 #define DETOUR_RED_PASS_LOST_FRAMES    (6)     // 红块丢失到该帧数后认为障碍已通过
 #define DETOUR_RED_PASS_MIN_DIST       (5600)  // 至少到该里程后才允许判定障碍已通过
 #define DETOUR_RED_PASS_FORCE_DIST     (11200) // 长距离仍未稳定丢红时,结合姿态允许兜底判通过
+#define DETOUR_BODY_CLEAR_HEADING_MAX  (38.0f) // 航向过大时不确认车身清障,避免过早大回收
+#define DETOUR_BODY_CLEAR_FORCE_DIST   (6800)  // 长距离兜底允许确认清障,避免卡死保持段
 #define DETOUR_RED_GUARD_CURVE_GAIN    (0.4f)  // 外弯越陡,禁入区越保守
 #define DETOUR_RED_GUARD_CURVE_MAX     (8)     // 弯道禁入区最大额外扩张列数
 #define DETOUR_GUARD_WHITE_SCAN_ROWS   (14)    // 禁入目标白域验证近端扫描行数
@@ -110,6 +116,31 @@ enum DetourSubPhase
 // —— 误差平滑 ——
 #define DETOUR_FILTER_ALPHA         (0.5f)  // 目标列低通新值权重
 #define DETOUR_MAX_DELTA            (8.0f)  // 目标列单帧最大跳变(列)
+#define DETOUR_PRE_BODY_EDGE_STEP   (4.0f)  // 车身未清障前,边线目标单帧步进,避免切出角度突变
+#define DETOUR_PRE_BODY_EDGE_STEP_SPEED_GAIN (0.5f) // 高速下边线目标步进增益
+#define DETOUR_PRE_BODY_EDGE_STEP_MAX (7.0f) // 车身未清障前边线目标最大步进
+#define DETOUR_PRE_BODY_OUT_START   (8.0f)  // 车身未清障前起始允许外偏,防入口目标一步打满
+#define DETOUR_PRE_BODY_OUT_RAMP    (10.0f) // 车身未清障前随里程逐步放开的外偏增量
+#define DETOUR_PRE_BODY_OUT_RAMP_DIST (3600) // 外偏包络放开到最大所需里程
+#define DETOUR_PRE_BODY_OUT_MAX     (18.0f) // 车身未清障前最终允许外偏上限
+#define DETOUR_PRE_BODY_HEADING_LIMIT (28.0f) // 车身未清障前超过该外偏航向后禁止继续外甩
+#define DETOUR_PRE_BODY_HEADING_OUT (7.0f)  // 航向过大时保留的最大外偏
+#define DETOUR_PRE_BODY_HEADING_FREEZE (28.0f) // 车身未清障时达到该航向后冻结继续外偏
+#define DETOUR_PRE_BODY_HEADING_RETURN (42.0f) // 车身未清障时达到该航向后允许轻微回正
+#define DETOUR_PRE_BODY_HEADING_RETURN_STEP (9.0f) // 未清障航向过大时每帧回正步进
+#define DETOUR_PRE_BODY_HEADING_RETURN_STEP_MAX (16.0f) // 高速未清障回正最大步进
+#define DETOUR_PRE_BODY_RETURN_MARGIN  (7.0f) // 未清障回正时距离入口中线的最小外侧余量
+#define DETOUR_RETURN_HEADING_LIMIT    (36.0f) // 回收阶段航向大于该值时限制跨中线大回收
+#define DETOUR_RETURN_HEADING_BAND     (8.0f)  // 大航向回收初始目标限制在入口附近该范围
+#define DETOUR_RETURN_HEADING_BAND_GAIN (8.0f) // 大航向回收每段距离释放的入口范围
+#define DETOUR_RETURN_HEADING_BAND_DIST (1000) // 大航向回收范围释放距离
+#define DETOUR_RETURN_HEADING_BAND_MAX (30.0f) // 大航向回收目标最大入口范围
+#define DETOUR_NEAR_PRE_BODY_OUT_START (15.0f) // 近障碍入场时起始外偏,避免车头正撞
+#define DETOUR_NEAR_PRE_BODY_OUT_RAMP  (8.0f)  // 近障碍入场时外偏放开增量
+#define DETOUR_NEAR_PRE_BODY_OUT_RAMP_DIST (1800) // 近障碍外偏快速放开里程
+#define DETOUR_NEAR_PRE_BODY_OUT_MAX   (24.0f) // 近障碍入场时车身未清障最大外偏
+#define DETOUR_NEAR_PRE_BODY_HEADING_OUT (15.0f) // 近障碍航向偏大时仍保留的外偏
+#define DETOUR_NEAR_PRE_BODY_RETURN_MARGIN (9.0f) // 近障碍未清障回正时保留的最小外侧余量
 // —— L2 丢线兜底缓漂 ——
 #define DETOUR_RECOVER_LOST_TRIGGER (2)     // 连续丢线到该帧数后,提前进入切回搜索/兜底
 #define DETOUR_RECOVER_CENTER_BAND  (12.0f) // 目标已接近中线时,提前进入切回搜索/兜底
@@ -131,7 +162,6 @@ enum DetourSubPhase
 #define DETOUR_BRANCH_SCORE_CURVE   (5)     // 弱外弯进入发卡/十字分支所需的最少白域分支分
 #define DETOUR_CROSS_RETURN_ROWS    (18)    // 十字切回时下半区搜索行数
 #define DETOUR_CROSS_RETURN_MIN_ROWS (3)    // 十字切回局部赛道最少命中行数
-#define DETOUR_CROSS_RETURN_STEP    (10.0f) // 十字切回目标单帧最大步进
 #define DETOUR_CROSS_LONG_WHITE_ROWS (30)   // 十字切回丢线时,下半区最长白列搜索高度
 #define DETOUR_CROSS_LONG_WHITE_MIN_LEN (9) // 最长白列最小连续白长度,过滤孤立信标
 #define DETOUR_CROSS_LONG_WHITE_BOTTOM_ROWS (7) // 需要连接到近端的行数范围
@@ -140,7 +170,7 @@ enum DetourSubPhase
 #define DETOUR_CROSS_LONG_WHITE_BRANCH_ROWS (5) // 最长白列兜底必须有分支证据,防直道误触发
 #define DETOUR_CROSS_LONG_WHITE_LATCH_FRAMES (12) // 最长白列短时丢失后锁存帧数
 #define DETOUR_HAIRPIN_BRANCH_AREA_MIN (250.0f) // 大红块+分支白域时按发卡处理,防误归直道
-#define DETOUR_NEAR_RED_BOTTOM_ROW    (64)    // 红块已到近端时跳过预瞄,避免车头先碰障碍
+#define DETOUR_NEAR_RED_BOTTOM_ROW    (60)    // 红块已到近端时跳过预瞄,避免车头先碰障碍
 #define DETOUR_NEAR_RED_CLEAR_DIST    (4200)  // 近障碍入场时,该里程前优先保证切出间隙
 #define DETOUR_NEAR_RED_EXTRA_CLEARANCE (8)   // 近障碍入场额外红块安全边界
 #define DETOUR_NEAR_RED_SPEED_FACTOR  (0.32f) // 近障碍切出速度系数上限
@@ -151,7 +181,6 @@ enum DetourSubPhase
 #define DETOUR_YAW_RETURN_RATIO      (0.80f) // 外弯切回前,反向压回绕出角度的比例
 #define DETOUR_YAW_RETURN_MIN        (5.0f)  // 反向压角最小目标角度
 #define DETOUR_YAW_RETURN_MAX        (30.0f) // 反向压角最大目标角度
-#define DETOUR_YAW_RETURN_DIFF       (18.0f) // 反向压角期间固定图像误差
 #define DETOUR_YAW_RETURN_MAX_DIST   (5200)  // 反向压角最大里程,防止长时间盲压
 #define DETOUR_YAW_RETURN_INWARD_STEP (8.0f) // 回压激活时每帧至少给出的内侧回收目标步长
 #define DETOUR_YAW_RETURN_HEADING_TRIGGER (12.0f) // 误判直道但航向已外偏到该角度时,强制反向压角
@@ -178,8 +207,6 @@ enum DetourSubPhase
 #define DETOUR_FORCE_RETURN_BIAS_MAX (24.0f) // 强制回收内侧偏移上限
 #define DETOUR_FORCE_RETURN_STEP     (8.0f)  // 强制回收目标单帧步进
 #define DETOUR_FORCE_RETURN_STEP_MAX (16.0f) // 强制回收目标单帧步进上限
-#define DETOUR_COUNTER_YAW_START_HEADING (18.0f) // 切出后外偏到该角度,提前进入反打
-#define DETOUR_COUNTER_YAW_START_HEADING_MIN (12.0f) // 高速自适应后最小反打触发角
 #define DETOUR_COUNTER_YAW_DONE_HEADING  (10.0f) // 外偏航向回到该角度内,反打完成
 #define DETOUR_COUNTER_YAW_DONE_HEADING_MIN (7.0f) // 高速自适应后最小完成角
 #define DETOUR_COUNTER_YAW_MIN_DIST      (900)    // 反打最短持续里程,避免刚触发就退出
@@ -188,6 +215,8 @@ enum DetourSubPhase
 #define DETOUR_COUNTER_YAW_BIAS_MAX      (30.0f)  // 高速/大航向反打最大内侧偏移
 #define DETOUR_COUNTER_YAW_STEP          (14.0f)  // 反打目标单帧最大步进
 #define DETOUR_COUNTER_YAW_STEP_MAX      (30.0f)  // 高速反打最大步进
+#define DETOUR_CLEAR_COUNTER_STEP        (8.0f)   // 车身未清障时目标单帧变化步进
+#define DETOUR_CLEAR_COUNTER_STEP_MAX    (14.0f)  // 高速清障反打最大步进
 #define DETOUR_PARALLEL_HOLD_DIST        (1600)   // 反打完成后平行保持里程
 #define DETOUR_PARALLEL_HOLD_BIAS        (6.0f)   // 平行保持相对入口中线的小内侧偏移
 #define DETOUR_PARALLEL_HOLD_BIAS_MAX    (12.0f)  // 高速平行保持最大内侧偏移
@@ -211,7 +240,6 @@ enum DetourSubPhase
 #define DETOUR_FORCE_RETURN_BIAS_HEADING_GAIN (0.35f) // 外偏每度增加的强制回收偏移
 #define DETOUR_FORCE_RETURN_BIAS_LOST_GAIN (0.25f) // 丢线每帧增加的强制回收偏移
 #define DETOUR_FORCE_RETURN_STEP_SPEED_GAIN (2.0f) // 每档增加强制回收步进
-#define DETOUR_COUNTER_YAW_HEADING_SPEED_GAIN (1.5f) // 每档提前反打触发角
 #define DETOUR_COUNTER_YAW_DONE_SPEED_GAIN (0.8f) // 每档降低反打完成角
 #define DETOUR_COUNTER_YAW_BIAS_SPEED_GAIN (2.0f) // 每档增加反打内侧偏移
 #define DETOUR_COUNTER_YAW_BIAS_HEADING_GAIN (0.35f) // 外偏每度增加反打内侧偏移
@@ -279,7 +307,8 @@ struct DetourCtrl
     bool     hold_yaw_zero_active;  // HOLD 丢线时航向回零辅助是否介入
     bool     force_return_active;   // 丢线/外偏风险下强制向原赛道回收
     bool     red_guard_valid;       // 绕行中锁存的红块禁入区是否有效
-    bool     red_passed;            // 障碍是否已确认通过,用于切换安全侧/回收阶段
+    bool     front_clear;           // 车头是否已绕过障碍前沿,允许轻量反打压航向
+    bool     body_clear;            // 障碍是否已确认通过,用于切换安全侧/回收阶段
     int16_t  red_guard_left;        // 锁存红块左边界(半分辨率列)
     int16_t  red_guard_right;       // 锁存红块右边界(半分辨率列)
     uint8_t  red_guard_lost;        // 红框连续丢检帧数
@@ -304,14 +333,14 @@ struct DetourCtrl
         : state(DETOUR_NORMAL), dir(0), encoder_dist(0), slowdown_frames(0),
           target_col(0), edge_col(0), edge_valid(false), lost_count(0), recover_count(0), locked_once(false), wait_red_clear(false), rearm_frames(0),
           dr_heading(0), entry_mid_col(0), ref_mid_col(0),
-          scene(DETOUR_SCENE_STRAIGHT), sub_phase(DETOUR_SUB_CUT_OUT), sub_phase_start_dist(0), parallel_target_col(0),
+          scene(DETOUR_SCENE_STRAIGHT), sub_phase(DETOUR_SUB_CUT_OUT_FAST), sub_phase_start_dist(0), parallel_target_col(0),
           entry_curve_score(0), entry_white_center(0),
           entry_branch_rows(0), entry_branch_score(0), entry_element_cross(false), entry_cross_blank(0),
           entry_near_red(false), entry_red_bottom(0),
           pre_aim_target_diff(0), pre_aim_yaw_target(0), pre_aim_cmd_diff(0), pre_aim_yaw(0), pre_aim_exit_reason(0),
           out_yaw_peak(0), yaw_return_start(0), yaw_return_target(0), yaw_return_start_dist(0),
           yaw_return_active(false), yaw_return_done(false), straight_heading_guard_active(false), hold_yaw_zero_active(false), force_return_active(false),
-          red_guard_valid(false), red_passed(false), red_guard_left(0), red_guard_right(0), red_guard_lost(0),
+          red_guard_valid(false), front_clear(false), body_clear(false), red_guard_left(0), red_guard_right(0), red_guard_lost(0),
           red_guard_clamped(false), red_guard_before(0),
           red_guard_white_ok(false), red_guard_white_rows(0), red_guard_white_target(0),
           red_guard_outer_limited(false), red_guard_outer_before(0), red_guard_conflict(false),

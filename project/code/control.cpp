@@ -2,7 +2,7 @@
 #include "sync_data.h"
 #include "detour.h"
 
-int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -183,21 +183,52 @@ void speed_calculate_dir(const sync_snapshot& snap)
         // 绕行阶段速度/差速:由显式状态机驱动
         bool detour_active = detour_is_active();
         bool slow_active   = (detour.state == DETOUR_SLOW_DOWN);
+        static float detour_speed_factor_smooth = DETECT_DECREASE_SPEED;
         if (detour_active || slow_active)
         {
-            // DETOURING 用转弯速度系数;SLOW_DOWN 用减速系数
-            float speed_factor = detour_active ? detour_speed_factor(TURN_SPEED) : DETECT_DECREASE_SPEED;
+            float target_speed_factor = detour_active ? detour_speed_factor(TURN_SPEED) : DETECT_DECREASE_SPEED;
+            float step = (target_speed_factor > detour_speed_factor_smooth)
+                         ? DETOUR_SPEED_FACTOR_RISE_STEP
+                         : DETOUR_SPEED_FACTOR_FALL_STEP;
+            float factor_diff = target_speed_factor - detour_speed_factor_smooth;
+            if (factor_diff > step)
+                detour_speed_factor_smooth += step;
+            else if (factor_diff < -step)
+                detour_speed_factor_smooth -= step;
+            else
+                detour_speed_factor_smooth = target_speed_factor;
+            float speed_factor = detour_speed_factor_smooth;
             float left_pulse  = set_speed * speed_factor;
             float right_pulse = set_speed * speed_factor;
-            // 绕行期间差速钳位到 set_speed * speed_factor,内轮最低到 0
+            float steer_factor = speed_factor;
+            if (detour_active && steer_factor < DETOUR_STEER_FACTOR_MIN)
+                steer_factor = DETOUR_STEER_FACTOR_MIN;
+
+            // 绕行期间前进速度与差速权限分离:压低前进速度时仍保留横移能力。
             float speed_differ_out = gyro_dir_inner.actual_out;
-            float max_speed_differ_out = set_speed * speed_factor;
+            float max_speed_differ_out = set_speed * steer_factor;
             speed_differ_out = limit_value(speed_differ_out, max_speed_differ_out, -max_speed_differ_out);
-            left_speed.set  = (speed_differ_out > 0) ? left_pulse - speed_differ_out : left_pulse;
-            right_speed.set = (speed_differ_out < 0) ? right_pulse + speed_differ_out : right_pulse;
+            if (speed_differ_out > 0)
+            {
+                left_speed.set = left_pulse - speed_differ_out;
+                right_speed.set = (speed_differ_out > right_pulse) ? speed_differ_out : right_pulse;
+            }
+            else if (speed_differ_out < 0)
+            {
+                left_speed.set = ((-speed_differ_out) > left_pulse) ? (-speed_differ_out) : left_pulse;
+                right_speed.set = right_pulse + speed_differ_out;
+            }
+            else
+            {
+                left_speed.set = left_pulse;
+                right_speed.set = right_pulse;
+            }
+            if (left_speed.set < 0) left_speed.set = 0;
+            if (right_speed.set < 0) right_speed.set = 0;
         }
         else
         {
+            detour_speed_factor_smooth = DETECT_DECREASE_SPEED;
             left_speed.set  = (gyro_dir_inner.actual_out > 0) ? set_speed - gyro_dir_inner.actual_out : set_speed;
             right_speed.set = (gyro_dir_inner.actual_out < 0) ? set_speed + gyro_dir_inner.actual_out : set_speed;
         }
