@@ -2,15 +2,12 @@
 
 // 色块检查
 uint8_t model_coord_flag = 0; // 0:未获取坐标 1:已获取坐标
-float red_block_area = 0.0f; // 红色色块面积
-int16_t bottom_left_x = 0, bottom_left_y = 0, red_block_w = 0, red_block_h = 0;
 FindBlockResult Red;
 RedTimingStats g_red_timing;
 RedRuntimeState g_red_runtime;
 // 模型识别
 volatile uint8_t model_type = 0; // Weapon(left):1;Supplies(right):2;Vehicle:3  volatile: 跨核共享
-uint8_t last_model_type = 0;
-int8_t model_output[5] = {-1, -1, -1, -1, -1}; // 模型输出缓冲区（根据实际模型输出调整）
+volatile uint8_t last_model_type = 0;
 const char* class_labels[] = {"Supplies", "Vehicle", "Weapon"}; // 需要与train.py提示顺序一致
 
 //=================================================== 色块识别 =================================================
@@ -907,12 +904,6 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         zero_quad(g_red_roi_locked_quad);
     };
 
-    if(model_control.turn_flag == true || model_control.return_flag == true)
-    {
-        reset_red_detection_state();
-        update_detect_time();
-        return false;
-    }
     bool find_block = false;
     if (rgb_image_ptr == nullptr)
     {
@@ -1025,20 +1016,20 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             int16_t gray_r = r / 2;
             int16_t left_bound = col_min;
             int16_t right_bound = col_max;
-            if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 1)
+            if(boundary.left[gray_r].flag == 1 && boundary.right[gray_r].flag == 1)
             {
-                left_bound = (verge.left[gray_r].column * 2) + 5;
-                right_bound = (verge.right[gray_r].column * 2) - 5;
+                left_bound = (boundary.left[gray_r].column * 2) + 5;
+                right_bound = (boundary.right[gray_r].column * 2) - 5;
             }
-            else if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 0)
+            else if(boundary.left[gray_r].flag == 1 && boundary.right[gray_r].flag == 0)
             {
-                left_bound = (verge.left[gray_r].column * 2) + 5;
-                right_bound = (verge.right[verge.right_last_point.row + 5].column * 2) - 5;
+                left_bound = (boundary.left[gray_r].column * 2) + 5;
+                right_bound = (boundary.right[boundary.right_last_point.row + 5].column * 2) - 5;
             }
-            else if(verge.left[gray_r].flag == 0 && verge.right[gray_r].flag == 1)
+            else if(boundary.left[gray_r].flag == 0 && boundary.right[gray_r].flag == 1)
             {
-                left_bound = (verge.left[verge.left_last_point.row + 5].column * 2) + 5;
-                right_bound = (verge.right[gray_r].column * 2) - 5;
+                left_bound = (boundary.left[boundary.left_last_point.row + 5].column * 2) + 5;
+                right_bound = (boundary.right[gray_r].column * 2) - 5;
             }
             left_bound = std::max(left_bound, col_min);
             right_bound = std::min(right_bound, col_max);
@@ -1816,8 +1807,7 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
                 copy_quad(red_debug_refined_quad, raw_quad);
                 best_rect = Red.rotated_box.boundingRect();
                 best_rect &= cv::Rect(0, 0, roi_w, roi_h);
-                red_block_area = pre_candidate.contour_area;
-                Red.area = red_block_area;
+                Red.area = pre_candidate.contour_area;
                 Red.bounding_box = best_rect;
                 best_panel_valid = false;
                 best_panel_score = 0.0f;
@@ -1934,17 +1924,13 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             model_coord_flag = 1;
             model_control.block_x = (uint8_t)(best_cx/2); // y 轴坐标
             model_control.block_y = (uint8_t)(best_absolute_y/2); // x 轴坐标
-            model_control.middle_end_row = center.middle_end_row + 5;
-            model_control.middle_end_column = center.middle[center.middle_end_row + 5].column - START_MIDDLE_COLUMN;
+            model_control.middle_end_row = middle_line.middle_end_row + 5;
+            model_control.middle_end_column = middle_line.middle[middle_line.middle_end_row + 5].column - START_MIDDLE_COLUMN;
             printf("[SUCCESS] Red Block Found!\r\n");
             printf("\033[1;33m[DEBUG]\033[0m red block: (row = %d, column = %d)   end point = (row = %d, column = %d) \n", model_control.block_y, model_control.block_x, model_control.middle_end_row, model_control.middle_end_column);
         }
         if(find_block)
         {
-            bottom_left_x = best_rect.x + col_min;
-            bottom_left_y = best_rect.y + row_min + best_rect.height;
-            red_block_w = best_rect.width;
-            red_block_h = best_rect.height;
             stop.detect_RGB_red = true;
             Red.bounding_box = cv::Rect(best_rect.x + col_min, best_rect.y + row_min,
                                         best_rect.width, best_rect.height);
@@ -2051,11 +2037,13 @@ float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int1
 //=================================================== 色块识别 =================================================
 
 //=================================================== 模型识别 =================================================
-uint8_t model_index_categorize(void)
+uint8_t model_index_categorize(int class_index)
 {
+    if (class_index < 0)
+        return 0;
     uint8_t type = 0;
-    #if (MODEL_SELECTION == 2 &&NCNN_OUTPUT_CLASS_NUM == 3)
-    switch (Active_classifier.getPredictionIndex())
+    #if (MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 3)
+    switch (class_index)
     {
         case Weapon:        //武器
             type = 1;
@@ -2070,7 +2058,7 @@ uint8_t model_index_categorize(void)
             break;
     }
     #elif (MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 6)
-    switch (Active_classifier.getPredictionIndex())
+    switch (class_index)
     {
         case Firearms:      //武器-枪械
             type = 1;
@@ -2104,66 +2092,90 @@ uint8_t model_index_categorize(void)
  * @note 搜索模型，返回其类型
  * @author YuYu、毛线
  */
+#if MODEL_TESTING == 0
 static bool model_finish_flag = false;
+#endif
 
 void detect_model(void)
 {
     // 模型识别
-    static uint8_t i = 0;
+    #if MODEL_TESTING == 1
+    static int16_t i = 0;
+    i++;
+    if(i >= 2)
+    {
+        model_type = 2;
+        printf("model type: %d\n", model_type);
+    }
+    if(i >= 4) // 假设0.03s识别完模型
+    {
+        // classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
+        i = 0;
+    }
+    #else
+    static float accum_score[NCNN_OUTPUT_CLASS_NUM] = {0.0f};
+    static int   frame_count = 0;
+
+    constexpr float SingleShotConf  = 0.90f;    // 单帧高置信直出
+    constexpr float AccumThreshold  = 1.20f;    // 累积阈值：2×0.6 / 3×0.4
+    constexpr int   MaxFrames       = 4;        // 兜底帧数
+
     float confidence = Active_classifier.getPredictionConfidence();
     if(confidence >= CONFIDENCE_THRESHOLD)
     {
-        model_output[i] = Active_classifier.getPredictionIndex();
+        accum_score[Active_classifier.getPredictionIndex()] += confidence;
     }
-    else
-    {
-        model_output[i] = -1; // 低于阈值，丢弃本次预测
-    }
-    i = (i + 1) % 5;
-    // 5帧窗口多数投票：统计各类别出现次数
-    int count[NCNN_OUTPUT_CLASS_NUM] = {0};
-    int valid_frames = 0;
-    for(int j = 0; j < 5; j++)
-    {
-        if(model_output[j] >= 0)
-        {
-            count[model_output[j]]++;
-            valid_frames++;
-        }
-    }
-    int best_class = -1, best_cnt = 0;
+    frame_count++;                               // 每帧都计数，保证低置信度场景也能在4帧内兜底退出
+
+    int best_class = -1;
+    float best_score = 0.0f;
     for(int j = 0; j < NCNN_OUTPUT_CLASS_NUM; j++)
     {
-        if(count[j] > best_cnt)
+        if(accum_score[j] > best_score)
         {
-            best_cnt = count[j];
+            best_score = accum_score[j];
             best_class = j;
         }
     }
-    // 强力共识(≥3票) 或 窗口满5帧且有≥2票 → 输出结果
-    if(!model_finish_flag && (best_cnt >= 3 || (valid_frames >= 5 && best_cnt >= 2)))
+
+    bool single_shot = (confidence >= SingleShotConf);          // 单帧高分
+    bool accum_hit = (best_score >= AccumThreshold);            // 累积达标
+    bool timed_out = (frame_count >= MaxFrames);                // 超时兜底
+    if (!model_finish_flag && (single_shot || accum_hit))
     {
-        model_type = model_index_categorize();
+        model_type = model_index_categorize(best_class);
         model_finish_flag = true;
-        printf("model output: %s (%.2f) | votes: %d/%d | model type: %d\n",
-               Active_classifier.getPredictionLabel(), confidence, best_cnt, valid_frames, model_type);
+        printf("model output(early): %s (%.2f) | score: %.2f/%df | model type: %d\n",
+               Active_classifier.getPredictionLabel(), confidence,
+               best_score, frame_count, model_type);
     }
-    else if(!model_finish_flag && valid_frames >= 5 && best_cnt < 2) // 5帧满但无2票一致
+    else if (!model_finish_flag && timed_out)
     {
-        model_type = 3; // 识别失败默认载具
+        if (best_class >= 0)
+        {
+            model_type = model_index_categorize(best_class);
+            printf("model output(timeout): best=%d score=%.2f/%df | model type: %d\n",
+                   best_class, best_score, frame_count, model_type);
+        }
+        else
+        {
+            model_type = 3;  // 无有效预测，默认载具直行
+            printf("model output failed (no valid pred in %df); model type: %d (default Vehicle)\n",
+                   frame_count, model_type);
+        }
         model_finish_flag = true;
-        printf("model output failed (best=%d cnt=%d/%d); model type: %d (default Vehicle)\n",
-               best_class, best_cnt, valid_frames, model_type);
     }
+
     if(model_finish_flag == true)
     {
-        i = 0;
-        Active_classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
-        memset(model_output, -1, sizeof(model_output));
+        frame_count = 0;
+        memset(accum_score, 0, sizeof(accum_score));
+        Active_classifier.resetMajorityFilter();
         model_finish_flag = false;
     }
+    #endif
 }
-  
+
 /**
  * @brief 初始化多数投票滤波器
  * @param window_size 滑动窗口大小
@@ -2642,6 +2654,364 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
 }
 //=================================================== 模型识别 =================================================
 
+//=================================================== tensorflow =================================================
+/**
+ * @brief 初始化TFLite相机分类器
+ * @param void
+ * @return void
+ * @note 初始化TFLite相机分类器，加载模型并配置解释器
+ * @author 毛线
+ */
+TFLiteCameraClassifier::TFLiteCameraClassifier()
+    : model_(nullptr),
+      resolver_(),
+      interpreter_(nullptr),          // 初始化为空指针
+      frame_count_(0),
+      first_frame_logged_(false),
+      last_inference_time_us_(0),
+      max_index_(-1),
+      max_confidence_(0.0f),
+      is_quantized_(false),
+      input_scale_(1.0f),
+      input_zero_point_(0),
+      output_scale_(1.0f),
+      output_zero_point_(0),
+      majority_filter_(nullptr)
+{
+
+}
+
+/**
+ * @brief 释放TFLite相机分类器资源
+ * @param void
+ * @return void
+ * @note 释放TFLite相机分类器占用的内存资源
+ * @author 毛线
+ */
+TFLiteCameraClassifier::~TFLiteCameraClassifier()
+{
+    delete interpreter_;  // 释放内存
+    if (majority_filter_)
+    {
+        majority_vote_free(majority_filter_);
+        majority_filter_ = nullptr;
+    }
+}
+
+/**
+ * @brief 初始化TFLite相机分类器
+ * @param uvc 摄像头对象指针
+ * @return bool 是否初始化成功
+ * @note 初始化TFLite相机分类器，加载模型并配置解释器
+ * @author 毛线
+ */
+bool TFLiteCameraClassifier::init(zf_device_uvc* uvc)
+{
+    uvc_ptr_ = uvc;   // 保存指针
+    if (uvc_ptr_ == nullptr)
+    {
+        return false;
+    }
+    RegisterDebugLogCallback(debug_log_printf_callback);
+    tflite::InitializeTarget();
+    model_ = tflite::GetModel(loong_cnn_model_simple_tflite);
+    if (model_->version() != TFLITE_SCHEMA_VERSION)
+    {
+        printf("TFLITE: 模型版本不匹配！\n");
+        return false;
+    }
+    majority_filter_ = majority_vote_init(MAJORITY_FILTER_SIZE, TFLITE_OUTPUT_CLASS_NUM);
+    if (!majority_filter_)
+    {
+        printf("TFLITE: 多数投票滤波器初始化失败\n");
+        return false;
+    }
+    // 添加算子
+    resolver_.AddConv2D();
+    resolver_.AddDepthwiseConv2D();
+    resolver_.AddMaxPool2D();
+    resolver_.AddFullyConnected();
+    resolver_.AddRelu6();
+    resolver_.AddSoftmax();
+    resolver_.AddReshape();
+    resolver_.AddShape();
+    resolver_.AddSlice();
+    resolver_.AddQuantize();
+    resolver_.AddDequantize();
+    resolver_.AddCast();
+    resolver_.AddSqueeze();
+    resolver_.AddExpandDims();
+    resolver_.AddConcatenation();
+    resolver_.AddTranspose();
+    resolver_.AddStridedSlice();
+    resolver_.AddPack();
+    resolver_.AddMean();
+    // 创建解释器
+    interpreter_ = new tflite::MicroInterpreter(model_, resolver_, tensor_arena_, TENSOR_ARENA_SIZE);
+    if (interpreter_ == nullptr)
+    {
+        printf("TFLITE: 解释器创建失败！\n");
+        return false;
+    }
+    if (interpreter_->AllocateTensors() != kTfLiteOk)
+    {
+        printf("TFLITE: 分配张量失败, 张量空间太小!\n");
+        return false;
+    }
+    // 检测输入张量类型，保存量化参数
+    TfLiteTensor* input_tensor = interpreter_->input(0);
+    TfLiteTensor* output_tensor = interpreter_->output(0);
+    if (input_tensor->type == kTfLiteInt8) 
+    {
+        is_quantized_ = true;
+        input_scale_ = input_tensor->params.scale;
+        input_zero_point_ = input_tensor->params.zero_point;
+        output_scale_ = output_tensor->params.scale;
+        output_zero_point_ = output_tensor->params.zero_point;
+        printf("TFLITE: 模型量化: int8, input scale=%.6f zp=%d, output scale=%.6f zp=%d\n",
+               input_scale_, input_zero_point_, output_scale_, output_zero_point_);
+    } else {
+        is_quantized_ = false;
+        printf("TFLITE: 模型量化: float32\n");
+    }
+    printf("===== TFLITE模型初始化成功 =====\n");
+    return true;
+}
+
+/**
+ * @brief 捕获一帧图像
+ * @param void
+ * @return bool 是否捕获成功
+ * @note 从摄像头捕获一帧图像，返回是否成功
+ * @author 毛线
+ */
+bool TFLiteCameraClassifier::captureFrame()
+{
+    if (uvc_ptr_ == nullptr)
+    {
+        return false;
+    }
+
+#if CAMERA_MODEL_USE_BGR_DIRECT
+    // 纯 BGR 路径: 绕过 BGR565 精度损失 (8bit/通道 → 8bit/通道, 无损)
+    if (camera.get_frame_bgr(src_img_) != 0)
+    {
+        printf("TFLITE第%d帧:图像为空 (BGR直通)\n", frame_count_ + 1);
+        return false;
+    }
+#else
+    // BGR565 路径: BGR565(5-6-5bit) → BGR(8bit) 精度损失 (兼容旧逻辑)
+    if (rgb_image_ptr == nullptr)
+    {
+        return false;
+    }
+
+    cv::Mat rgb565_img(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, rgb_image_ptr);
+    cv::cvtColor(rgb565_img, src_img_, cv::COLOR_BGR5652BGR);
+    if (src_img_.empty())
+    {
+        printf("TFLITE第%d帧:图像为空\n", frame_count_ + 1);
+        return false;
+    }
+#endif
+    // 提取ROI区域
+    if (!get_model_roi(src_img_, roi_img_, roi_rect_, false, &warped_symbol_img_))
+    {
+        return false;
+    }
+    frame_count_++;
+    return true;
+}
+
+bool TFLiteCameraClassifier::save_current_roi_jpg(const char *path, int quality) const
+{
+#if ENABLE_MODEL_OUTPUT_JPG == 0 || ENABLE_MODEL_ROI_JPG == 0
+    (void)path;
+    (void)quality;
+    printf("[MODEL ROI] 保存已禁用: ENABLE_MODEL_OUTPUT_JPG=%d ENABLE_MODEL_ROI_JPG=%d\n",
+           ENABLE_MODEL_OUTPUT_JPG, ENABLE_MODEL_ROI_JPG);
+    return false;
+#else
+    if (roi_img_.empty())
+    {
+        printf("[MODEL ROI] 保存失败: 当前 ROI 图像为空\n");
+        return false;
+    }
+
+    const std::string save_path =
+        (path != nullptr && path[0] != '\0') ? std::string(path) : build_default_model_roi_path("model_roi", frame_count_);
+    return save_model_jpg(roi_img_, save_path, quality, "MODEL ROI");
+#endif
+}
+
+bool TFLiteCameraClassifier::save_current_training_pack_jpgs(const char *path_prefix, int quality) const
+{
+#if ENABLE_MODEL_OUTPUT_JPG == 0 || ENABLE_MODEL_PACK_JPG == 0
+    (void)path_prefix;
+    (void)quality;
+    printf("[MODEL PACK] 保存已禁用: ENABLE_MODEL_OUTPUT_JPG=%d ENABLE_MODEL_PACK_JPG=%d\n",
+           ENABLE_MODEL_OUTPUT_JPG, ENABLE_MODEL_PACK_JPG);
+    return false;
+#else
+    if (src_img_.empty())
+    {
+        printf("[MODEL PACK] 保存失败: 当前原图为空\n");
+        return false;
+    }
+    if (warped_symbol_img_.empty())
+    {
+        printf("[MODEL PACK] 保存失败: 当前透视中间图为空\n");
+        return false;
+    }
+    if (roi_img_.empty())
+    {
+        printf("[MODEL PACK] 保存失败: 当前 ROI 图像为空\n");
+        return false;
+    }
+
+    const std::string base_path =
+        (path_prefix != nullptr && path_prefix[0] != '\0') ? std::string(path_prefix)
+                                                           : build_default_model_pack_base_path(frame_count_);
+    const bool src_ok = save_model_jpg(src_img_, base_path + "_src.jpg", quality, "MODEL PACK SRC");
+    const bool warp_ok = save_model_jpg(warped_symbol_img_, base_path + "_warp.jpg", quality, "MODEL PACK WARP");
+    const bool roi_ok = save_model_jpg(roi_img_, base_path + "_roi.jpg", quality, "MODEL PACK ROI");
+    return src_ok && warp_ok && roi_ok;
+#endif
+}
+
+/**
+ * @brief 预处理图像
+ * @param void
+ * @return bool 是否预处理成功
+ * @note 对图像进行缩放、归一化和颜色转换，准备输入模型
+ * @author 毛线
+ */
+bool TFLiteCameraClassifier::preprocessImage()
+{
+    resize(roi_img_, resized_img_, cv::Size(TFLITE_INPUT_WIDTH, TFLITE_INPUT_HEIGHT), cv::INTER_LINEAR);
+    resized_img_.convertTo(float_img_, CV_32FC3, 1.0);  // 若需归一化改为 1.0/255.0
+    cvtColor(float_img_, float_img_, cv::COLOR_BGR2RGB);
+    if (!float_img_.isContinuous())
+    {
+        float_img_ = float_img_.clone();
+    }
+    if (ENABLE_FIRST_FRAME_DEBUG && !first_frame_logged_ && frame_count_ == 1)
+    {
+        printf("\n===== TFLITE第1帧预处理日志 =====\n");
+        printf("原始尺寸：%d x %d\n", src_img_.cols, src_img_.rows);
+        printf("原始图像数据类型：%s\n", src_img_.type() == CV_8UC3 ? "CV_8UC3 (8位BGR)" : "未知类型");
+        printf("ROI 矩形:x=%d, y=%d, w=%d, h=%d\n", roi_rect_.x, roi_rect_.y, roi_rect_.width, roi_rect_.height);
+        printf("ROI 图像尺寸：%d x %d\n", roi_img_.cols, roi_img_.rows);
+        printf("ROI 图像数据类型：%s\n", roi_img_.type() == CV_8UC3 ? "CV_8UC3 (8位BGR)" : "未知类型");
+        printf("缩放后尺寸：%d x %d\n", resized_img_.cols, resized_img_.rows);
+        printf("缩放后图像数据类型：%s\n", resized_img_.type() == CV_8UC3 ? "CV_8UC3 (8位BGR)" : "未知类型");
+        printf("输入数据大小：%zu 字节\n", float_img_.total() * float_img_.elemSize());
+        first_frame_logged_ = true;
+    }
+    return true;
+}
+
+/**
+ * @brief 运行推理
+ * @param void
+ * @return bool 是否推理成功
+ * @note 运行模型推理，返回是否成功
+ * @author 毛线
+ */
+bool TFLiteCameraClassifier::runInference()
+{
+    if (!interpreter_ || src_img_.empty() || roi_img_.empty())
+    {
+        return false;
+    }
+    if (!preprocessImage())
+    {
+        return false;
+    }
+    if (is_quantized_) {
+        int8_t* input_data = interpreter_->input(0)->data.int8;
+        float* float_data = float_img_.ptr<float>(0);
+        for (int i = 0; i < TFLITE_INPUT_SIZE; ++i) {
+            float val = roundf(float_data[i] / input_scale_ + input_zero_point_);
+            val = std::max(-128.0f, std::min(127.0f, val));
+            input_data[i] = static_cast<int8_t>(val);
+        }
+    } else {
+        float* input_data = interpreter_->input(0)->data.f;
+        memcpy(input_data, float_img_.ptr<float>(0), TFLITE_INPUT_SIZE * sizeof(float));
+    }
+    auto start = std::chrono::high_resolution_clock::now();
+    interpreter_->Invoke();
+    auto end = std::chrono::high_resolution_clock::now();
+    last_inference_time_us_ = std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
+    parseOutput();
+    if (frame_count_ % LOG_PRINT_FREQUENCY == 0 )
+    {
+        printf("\033[1;32m[TFLITE第%d帧] %s (%.4f) | 耗时 %lld us\033[0m\n",frame_count_, class_labels[max_index_], max_confidence_, last_inference_time_us_);
+        printf("ROI 矩形:x=%d, y=%d, w=%d, h=%d\n", roi_rect_.x, roi_rect_.y, roi_rect_.width, roi_rect_.height);
+        printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", Red.bounding_box.x, Red.bounding_box.y + Red.bounding_box.height, Red.bounding_box.width, Red.bounding_box.height);
+    }
+    return true;
+}
+
+/**
+ * @brief 解析推理输出
+ * @param void
+ * @return void
+ * @note 解析模型推理输出，提取类别ID和置信度
+ * @author 毛线
+ */
+void TFLiteCameraClassifier::parseOutput()
+{
+    float dequant_output[TFLITE_OUTPUT_CLASS_NUM];
+    float* output;
+    if (is_quantized_) {
+        int8_t* int8_output = interpreter_->output(0)->data.int8;
+        for (int i = 0; i < TFLITE_OUTPUT_CLASS_NUM; ++i) {
+            dequant_output[i] = (int8_output[i] - output_zero_point_) * output_scale_;
+        }
+        output = dequant_output;
+    } else {
+        output = interpreter_->output(0)->data.f;
+    }
+    int current_class = 0;
+    float current_confidence = output[0];
+    max_index_ = 0;
+    max_confidence_ = output[0];
+    for (int16_t i = 1; i < TFLITE_OUTPUT_CLASS_NUM; ++i)
+    {
+        if (output[i] > current_confidence)
+        {
+            current_confidence = output[i];
+            current_class = i;
+        }
+    }
+    int16_t filtered_class = majority_vote_update(majority_filter_, current_class);
+    max_index_ = filtered_class;
+    max_confidence_ = output[filtered_class];
+}
+
+/**
+ * @brief 重置多数投票滤波器
+ * @param void
+ * @return void
+ * @note 重置多数投票滤波器，清除窗口内的统计信息
+ * @author 毛线
+ */
+void TFLiteCameraClassifier::resetMajorityFilter()
+{
+    if (majority_filter_)
+    {
+        // 清空计数数组
+        memset(majority_filter_->counts, 0, majority_filter_->max_classes * sizeof(int16_t));
+        // 清空历史数组
+        memset(majority_filter_->history, 0, majority_filter_->window_size * sizeof(int16_t));
+        // 重置指针
+        majority_filter_->head = 0;
+        majority_filter_->filled = 0;
+    }
+}
+//=================================================== tensorflow =================================================
 
 //=================================================== NCNN =================================================
 /**
@@ -2897,7 +3267,7 @@ bool NCNNCameraClassifier::runInference()
         printf("\033[1;32m[NCNN第%d帧] %s (%.4f) | 耗时 %lld us\033[0m\n",
                frame_count_, getPredictionLabel(), max_confidence_, last_inference_time_us_);
         printf("ROI 矩形:x=%d, y=%d, w=%d, h=%d\n", roi_rect_.x, roi_rect_.y, roi_rect_.width, roi_rect_.height);
-        printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", bottom_left_x, bottom_left_y, red_block_w, red_block_h);
+        printf("红色块: 左下(%d,%d) 长：%d 宽：%d\n", Red.bounding_box.x, Red.bounding_box.y + Red.bounding_box.height, Red.bounding_box.width, Red.bounding_box.height);
     }
     return true;
 }

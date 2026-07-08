@@ -122,8 +122,8 @@ void UI_menu_init(void)
     if (repository_first != nullptr) // Constant Parameter 目录
     {
         repository_first->creat_UI_menu_parameter("Set Speed", &set_speed, int16_data);
-        repository_first->creat_UI_menu_parameter("BLDC Line", &angle_line.BLDC, uint8_data);
-        repository_first->creat_UI_menu_parameter("Far Line", &angle_line.far, uint8_data);
+        repository_first->creat_UI_menu_parameter("BLDC Line", &differ.BLDC, uint8_data);
+        repository_first->creat_UI_menu_parameter("Far Line", &differ.far, uint8_data);
     }
     if (repository_second != nullptr) // Image Parameter 目录
     {
@@ -180,30 +180,19 @@ void UI_menu_init(void)
         UI_menu *island = repository_fourth->creat_UI_menu_folder("Island");
         if (zebra_line != nullptr) // Zebra Line 目录
         {
-            zebra_line->creat_UI_menu_parameter("Flag", &::zebra_line.flag, uint8_data);
+            zebra_line->creat_UI_menu_parameter("Type", &::zebra_line.type, uint8_data);
         }
         if (cross_road != nullptr) // Cross Road 目录
         {
-            cross_road->creat_UI_menu_parameter("Flag", &crossroad.cross_flag, bool_data);
-            cross_road->creat_UI_menu_parameter("Cross Left Flag", &crossroad.cross_left_flag, bool_data);
-            cross_road->creat_UI_menu_parameter("Cross Right Flag", &crossroad.cross_right_flag, bool_data);
-        }
-        if (obstacle != nullptr) // Obstacle 目录
-        {
-            UI_menu *left_obstacle = obstacle->creat_UI_menu_folder("Left Obstacle");
-            UI_menu *right_obstacle = obstacle->creat_UI_menu_folder("Right Obstacle");
-            if (left_obstacle != nullptr)
-            {
-                left_obstacle->creat_UI_menu_parameter("Flag", &roadblock.left_roadblock_flag, bool_data);
-            }
-            if (right_obstacle != nullptr)
-            {
-                right_obstacle->creat_UI_menu_parameter("Flag", &roadblock.right_roadblock_flag, bool_data);
-            }
+            cross_road->creat_UI_menu_parameter("Type", &::crossroad.type, uint8_data);
         }
         if (ramp != nullptr) // Ramp 目录
         {
-            ramp->creat_UI_menu_parameter("Flag", &::ramp.flag, bool_data);
+            ramp->creat_UI_menu_parameter("Type", &::ramp.type, uint8_data);
+        }
+        if (obstacle != nullptr) // Obstacle 目录
+        {
+            obstacle->creat_UI_menu_parameter("Type", &::roadblock.type, uint8_data);
         }
         if (island != nullptr) // Island 目录
         {
@@ -211,11 +200,11 @@ void UI_menu_init(void)
             UI_menu *right_island = island->creat_UI_menu_folder("Right Island");
             if (left_island != nullptr)
             {
-                left_island->creat_UI_menu_parameter("Left Type", &::island.left.island_type, uint8_data);
+                left_island->creat_UI_menu_parameter("Left Type", &::island.left.type, uint8_data);
             }
             if (right_island != nullptr)
             {
-                right_island->creat_UI_menu_parameter("Right Type", &::island.right.island_type, uint8_data);
+                right_island->creat_UI_menu_parameter("Right Type", &::island.right.type, uint8_data);
             }
         }
     }
@@ -319,7 +308,7 @@ void UI_menu_display(void)
         }
         if (menu_action_name != nullptr) // 图像显示模式
         {
-            if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) == 0 && (rgb_image_ptr != nullptr || gray_image_ptr != nullptr))
+            if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) >= 1 && (rgb_image_ptr != nullptr || gray_image_ptr != nullptr))
             {
                 uint8_t binary_img[ROW * COL];
                 if (strcmp(menu_action_name, "Color Image") == 0 && rgb_image_ptr != nullptr)
@@ -353,31 +342,29 @@ void UI_menu_display(void)
                     element_debug = 1;
                     search_image_edge();
                     element_debug = 0;
-                    center.obtain_middle_line(verge);
+                    middle_line.obtain_middle_line(boundary);
                     display_image();
-                    ips200.show_string(0, 180, "differ:");ips200.show_float(60, 180, angle_line.differ_far, 3, 2);
+                    ips200.show_string(0, 180, "differ:");ips200.show_float(60, 180, differ.differ_far, 3, 2);
                     ips200.show_string(0, 200, "inf:");
-                    ips200.show_int(60, 200, verge.left_inflection.row, 3);ips200.show_int(90, 200, verge.left_inflection.column, 3);
-                    ips200.show_int(150, 200, verge.right_inflection.row, 3);ips200.show_int(180, 200, verge.right_inflection.column, 3);
+                    ips200.show_int(60, 200, boundary.left_inflection.row, 3);ips200.show_int(90, 200, boundary.left_inflection.column, 3);
+                    ips200.show_int(150, 200, boundary.right_inflection.row, 3);ips200.show_int(180, 200, boundary.right_inflection.column, 3);
                     ips200.show_string(0, 220, "fp:");
-                    ips200.show_int(60, 220, verge.left_first_point.row, 3);ips200.show_int(90, 220, verge.left_first_point.column, 3);
-                    ips200.show_int(150, 220, verge.right_first_point.row, 3);ips200.show_int(180, 220, verge.right_first_point.column, 3);
+                    ips200.show_int(60, 220, boundary.left_first_point.row, 3);ips200.show_int(90, 220, boundary.left_first_point.column, 3);
+                    ips200.show_int(150, 220, boundary.right_first_point.row, 3);ips200.show_int(180, 220, boundary.right_first_point.column, 3);
                     ips200.show_string(0, 240, "lp:");
-                    ips200.show_int(60, 240, verge.left_last_point.row, 3);ips200.show_int(90, 240, verge.left_last_point.column, 3);
-                    ips200.show_int(150, 240, verge.right_last_point.row, 3);ips200.show_int(180, 240, verge.right_last_point.column, 3);
+                    ips200.show_int(60, 240, boundary.left_last_point.row, 3);ips200.show_int(90, 240, boundary.left_last_point.column, 3);
+                    ips200.show_int(150, 240, boundary.right_last_point.row, 3);ips200.show_int(180, 240, boundary.right_last_point.column, 3);
                 }
                 else if (strcmp(menu_action_name, "Model Detect") == 0 && rgb_image_ptr != nullptr && gray_image_ptr != nullptr)
                 {
                     bool roi_valid = false;
                     bool roi_debug_valid = false;
                     bool saved_detect = stop.detect_RGB_red;
-                    int16_t saved_blx = bottom_left_x, saved_bly = bottom_left_y;
-                    int16_t saved_brw = red_block_w, saved_brh = red_block_h;
-                    float saved_area = red_block_area;
+                    cv::Rect saved_bounding_box = Red.bounding_box;
+                    float saved_area = Red.area;
                     uint8_t saved_coord_flag = model_coord_flag;
                     uint8_t saved_block_x = model_control.block_x;
                     uint8_t saved_block_y = model_control.block_y;
-                    bool saved_return_flag = model_control.return_flag;
                     static cv::Mat debug_roi_img;
                     static cv::Rect debug_roi_rect;
                     cv::Mat rgb565_menu(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, (void*)rgb_image_ptr);
@@ -392,15 +379,14 @@ void UI_menu_display(void)
                     float OTSU_threshold = cv::threshold(menu_binary, menu_binary, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
                     cv::threshold(menu_binary, menu_binary, OTSU_threshold, 255, cv::THRESH_BINARY);
                     search_image_edge();
-                    center.obtain_middle_line(verge);
+                    middle_line.obtain_middle_line(boundary);
 
-                    model_control.return_flag = false;
                     bool detected = detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
                     if(detected)
                     {
                         roi_debug_valid = get_model_roi(bgr_menu, debug_roi_img, debug_roi_rect, true);
                     }
-                    if(detected && red_block_area > DEAL_MODEL_AREA && Active_classifier.captureFrame())
+                    if(detected && Red.area > DEAL_MODEL_AREA && Active_classifier.captureFrame())
                     {
                         Active_classifier.runInference();
                         roi_valid = true;
@@ -488,26 +474,20 @@ void UI_menu_display(void)
                     }
 
                     stop.detect_RGB_red = saved_detect;
-                    bottom_left_x = saved_blx;
-                    bottom_left_y = saved_bly;
-                    red_block_w = saved_brw;
-                    red_block_h = saved_brh;
-                    red_block_area = saved_area;
+                    Red.bounding_box = saved_bounding_box;
+                    Red.area = saved_area;
                     model_coord_flag = saved_coord_flag;
                     model_control.block_x = saved_block_x;
                     model_control.block_y = saved_block_y;
-                    model_control.return_flag = saved_return_flag;
                 }
                 else if(strcmp(menu_action_name, "Red Block Debug") == 0 && rgb_image_ptr != NULL && gray_image_ptr != NULL)
                 {
                     bool saved_detect = stop.detect_RGB_red;
-                    int16_t saved_blx = bottom_left_x, saved_bly = bottom_left_y;
-                    int16_t saved_brw = red_block_w, saved_brh = red_block_h;
-                    float saved_area = red_block_area;
+                    cv::Rect saved_bounding_box = Red.bounding_box;
+                    float saved_area = Red.area;
                     uint8_t saved_coord_flag = model_coord_flag;
                     uint8_t saved_block_x = model_control.block_x;
                     uint8_t saved_block_y = model_control.block_y;
-                    bool saved_return_flag = model_control.return_flag;
                     cv::Mat rgb565_menu(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, (void*)rgb_image_ptr);
                     static cv::Mat bgr_menu;
                     static cv::Mat bgr_menu_clean;
@@ -525,9 +505,8 @@ void UI_menu_display(void)
                     float OTSU_threshold = cv::threshold(menu_binary, menu_binary, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
                     cv::threshold(menu_binary, menu_binary, OTSU_threshold, 255, cv::THRESH_BINARY);
                     search_image_edge();
-                    center.obtain_middle_line(verge);
+                    middle_line.obtain_middle_line(boundary);
 
-                    model_control.return_flag = false;
                     bool detected = detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
                     const cv::Scalar debug_purple(255, 0, 255);
                     const cv::Scalar debug_purple_text(255, 160, 255);
@@ -749,15 +728,11 @@ void UI_menu_display(void)
                     }
 
                     stop.detect_RGB_red = saved_detect;
-                    bottom_left_x = saved_blx;
-                    bottom_left_y = saved_bly;
-                    red_block_w = saved_brw;
-                    red_block_h = saved_brh;
-                    red_block_area = saved_area;
+                    Red.bounding_box = saved_bounding_box;
+                    Red.area = saved_area;
                     model_coord_flag = saved_coord_flag;
                     model_control.block_x = saved_block_x;
                     model_control.block_y = saved_block_y;
-                    model_control.return_flag = saved_return_flag;
                 }
             }
             uint8_t key = key_scan();
