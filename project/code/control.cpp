@@ -1,7 +1,7 @@
 #include "control.h"
 #include "sync_data.h"
 
-int16_t set_speed = 80; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -179,7 +179,7 @@ void speed_calculate_dir(const sync_snapshot& snap)
         if (detour_active || slow_active)
         {
             // DETOURING 用转弯速度系数;SLOW_DOWN 用减速系数
-            float speed_factor = detour_active ? TURN_SPEED : DETECT_DECREASE_SPEED;
+            float speed_factor = detour_active ? detour_speed_factor(TURN_SPEED) : DETECT_DECREASE_SPEED;
             float left_pulse  = set_speed * speed_factor;
             float right_pulse = set_speed * speed_factor;
             // 绕行期间差速钳位到 set_speed * speed_factor,内轮最低到 0
