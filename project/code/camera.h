@@ -2,14 +2,14 @@
 #define __CAMERA_HPP__
 
 //=================================================== Camera 尺寸配置 =================================================
-#define CAMERA_USE_MJPG            0             // 采集格式: 0=YUY2  1=MJPG
-#define CAMERA_WIDTH               320           // 分辨率宽度
-#define CAMERA_HEIGHT              240           // 分辨率高度
-#define CAMERA_FPS                 60            // 帧率
-#define CAMERA_PATH               "/dev/video0"  // 设备节点路径
-#define CAMERA_JPG_SAVE_DIR       "/home/root"   // 默认JPG保存目录（龙芯板卡）
-#define CAMERA_WARMUP_FRAMES        4             // 初始化后丢弃的预热帧数
-#define CAMERA_DQBUF_TIMEOUT_MS   200            // DQBUF 等待超时，避免摄像头异常时永久阻塞
+#define CAMERA_USE_MJPG             0               // 采集格式: 0=YUY2  1=MJPG
+#define CAMERA_WIDTH                320             // 分辨率宽度
+#define CAMERA_HEIGHT               240             // 分辨率高度
+#define CAMERA_FPS                  60              // 帧率
+#define CAMERA_PATH                 "/dev/video0"   // 设备节点路径
+#define CAMERA_JPG_SAVE_DIR         "/home/root"    // 默认JPG保存目录（龙芯板卡）
+#define CAMERA_WARMUP_FRAMES        4               // 初始化后丢弃的预热帧数
+#define CAMERA_DQBUF_TIMEOUT_MS     200             // DQBUF 等待超时，避免摄像头异常时永久阻塞
 
 //=================================================== 系统头文件 =======================================================
 #include "zf_common_headfile.hpp"
