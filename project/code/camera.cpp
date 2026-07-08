@@ -1,4 +1,6 @@
 #include "camera.h"
+#include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -8,6 +10,8 @@
 #include <sys/mman.h>
 #include <sys/ioctl.h>
 #include <fcntl.h>
+#include <poll.h>
+#include <unistd.h>
 
 Camera camera; // 摄像头全局对象
 uint16_t* rgb_image_ptr = nullptr;  // 定义RGB图像数据指针，用于存放摄像头采集到的RGB图像首地址
@@ -78,6 +82,25 @@ Camera::~Camera()
 //====================================================================================================================
 
 //-------------------------------------------------------------------------------------------------------------------
+// 回滚 request_buffers() 中已经 mmap 的缓冲区
+//-------------------------------------------------------------------------------------------------------------------
+void Camera::rollback_buffers(size_t mapped_count)
+{
+    mapped_count = std::min(mapped_count, buffers_.size());
+    for (size_t j = 0; j < mapped_count; j++)
+    {
+        if (buffers_[j].data != nullptr && buffers_[j].data != MAP_FAILED)
+        {
+            munmap(buffers_[j].data, buffers_[j].size);
+            buffers_[j].data = nullptr;
+            buffers_[j].size = 0;
+        }
+    }
+    buffers_.clear();
+    buf_exist_ = false;
+}
+
+//-------------------------------------------------------------------------------------------------------------------
 // 请求 V4L2 缓冲区并 mmap 到用户空间（零拷贝）
 // 参数: count - 缓冲区数量（建议 >= 2）
 // 返回: 0=成功  -1=失败
@@ -114,17 +137,7 @@ int Camera::request_buffers(int count)
         if (ioctl(fd_, VIDIOC_QUERYBUF, &buf) == -1)
         {
             std::cerr << "\033[31m[Camera] 查询 V4L2 缓冲区失败 (index=" << i << ")\033[0m" << std::endl;
-            // 回滚已映射的缓冲区
-            for (uint32_t j = 0; j < i; j++)
-            {
-                if (buffers_[j].data != nullptr && buffers_[j].data != MAP_FAILED)
-                {
-                    munmap(buffers_[j].data, buffers_[j].size);
-                    buffers_[j].data = nullptr;
-                }
-            }
-            buffers_.clear();
-            buf_exist_ = false;
+            rollback_buffers(i);
             return -1;
         }
 
@@ -137,17 +150,7 @@ int Camera::request_buffers(int count)
         if (buffers_[i].data == MAP_FAILED)
         {
             std::cerr << "\033[31m[Camera] mmap 映射 V4L2 缓冲区失败 (index=" << i << ")\033[0m" << std::endl;
-            // 回滚已映射的缓冲区
-            for (uint32_t j = 0; j < i; j++)
-            {
-                if (buffers_[j].data != nullptr && buffers_[j].data != MAP_FAILED)
-                {
-                    munmap(buffers_[j].data, buffers_[j].size);
-                    buffers_[j].data = nullptr;
-                }
-            }
-            buffers_.clear();
-            buf_exist_ = false;
+            rollback_buffers(i + 1);
             return -1;
         }
 
@@ -155,23 +158,7 @@ int Camera::request_buffers(int count)
         if (ioctl(fd_, VIDIOC_QBUF, &buf) == -1)
         {
             std::cerr << "\033[31m[Camera] 初始入队 V4L2 缓冲区失败 (index=" << i << ")\033[0m" << std::endl;
-            // QBUF 失败时当前 buffer 也要 munmap
-            if (buffers_[i].data != nullptr && buffers_[i].data != MAP_FAILED)
-            {
-                munmap(buffers_[i].data, buffers_[i].size);
-                buffers_[i].data = nullptr;
-            }
-            // 回滚前面已映射的
-            for (uint32_t j = 0; j < i; j++)
-            {
-                if (buffers_[j].data != nullptr && buffers_[j].data != MAP_FAILED)
-                {
-                    munmap(buffers_[j].data, buffers_[j].size);
-                    buffers_[j].data = nullptr;
-                }
-            }
-            buffers_.clear();
-            buf_exist_ = false;
+            rollback_buffers(i + 1);
             return -1;
         }
     }
@@ -276,6 +263,55 @@ int Camera::get_v4l2_ctrl(uint32_t cid)
 //====================================================================================================================
 
 //-------------------------------------------------------------------------------------------------------------------
+// 等待 V4L2 帧可读，避免 VIDIOC_DQBUF 在摄像头异常时永久阻塞
+// 调用前需持有 mtx 锁；成功返回 0，失败/超时返回 -1
+//-------------------------------------------------------------------------------------------------------------------
+int Camera::wait_frame_ready_locked(int timeout_ms)
+{
+    if (fd_ < 0)
+    {
+        return -1;
+    }
+
+    struct pollfd pfd = {};
+    pfd.fd = fd_;
+    pfd.events = POLLIN | POLLPRI;
+
+    while (true)
+    {
+        int ret = poll(&pfd, 1, timeout_ms);
+        if (ret > 0)
+        {
+            if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))
+            {
+                std::cerr << "\033[31m[Camera] V4L2 poll 异常: revents=" << pfd.revents << "\033[0m" << std::endl;
+                return -1;
+            }
+            if (pfd.revents & (POLLIN | POLLPRI))
+            {
+                return 0;
+            }
+            std::cerr << "\033[31m[Camera] V4L2 poll 返回未知事件: revents=" << pfd.revents << "\033[0m" << std::endl;
+            return -1;
+        }
+
+        if (ret == 0)
+        {
+            std::cerr << "\033[31m[Camera] 等待图像帧超时 (" << timeout_ms << " ms)\033[0m" << std::endl;
+            return -1;
+        }
+
+        if (errno == EINTR)
+        {
+            continue;
+        }
+
+        std::cerr << "\033[31m[Camera] V4L2 poll 失败: " << strerror(errno) << "\033[0m" << std::endl;
+        return -1;
+    }
+}
+
+//-------------------------------------------------------------------------------------------------------------------
 // 采图解码公共逻辑
 // DQBUF → 解码为BGR → QBUF，结果写入 frame_bgr
 // 调用前需持有 mtx 锁；成功返回 0，失败返回 -1
@@ -285,6 +321,11 @@ int Camera::fetch_frame_locked()
     struct v4l2_buffer buf = {};
     buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
     buf.memory = V4L2_MEMORY_MMAP;
+
+    if (wait_frame_ready_locked(CAMERA_DQBUF_TIMEOUT_MS) != 0)
+    {
+        return -1;
+    }
 
     if (ioctl(fd_, VIDIOC_DQBUF, &buf) == -1)
     {
@@ -299,11 +340,8 @@ int Camera::fetch_frame_locked()
         cv::Mat yuy2_img(CAMERA_HEIGHT, CAMERA_WIDTH, CV_8UC2, buffers_[buf.index].data);
         cv::cvtColor(yuy2_img, frame_bgr, cv::COLOR_YUV2BGR_YUY2);
 #else
-        std::vector<uchar> jpeg_data(
-            static_cast<uchar*>(buffers_[buf.index].data),
-            static_cast<uchar*>(buffers_[buf.index].data) + buf.bytesused
-        );
-        frame_bgr = cv::imdecode(jpeg_data, cv::IMREAD_COLOR);
+        cv::Mat jpeg_buf(1, static_cast<int>(buf.bytesused), CV_8UC1, buffers_[buf.index].data);
+        frame_bgr = cv::imdecode(jpeg_buf, cv::IMREAD_COLOR);
 #endif
     }
     catch (const cv::Exception& e)
@@ -658,7 +696,7 @@ int8 Camera::init(const char *path)
     rgb_image  = nullptr;
 
     // 1. 打开设备
-    fd_ = open(path, O_RDWR);
+    fd_ = open(path, O_RDWR | O_NONBLOCK);
     if (fd_ < 0)
     {
         std::cerr << "\033[31m[Camera] 错误: 未找到 UVC 摄像头设备 (" << path << ")\033[0m\n" << std::endl;
@@ -911,4 +949,3 @@ int8 Camera::get_frame_bgr(cv::Mat& bgr)
     bgr = frame_bgr.clone();
     return 0;
 }
-

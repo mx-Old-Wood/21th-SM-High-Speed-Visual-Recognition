@@ -544,46 +544,46 @@ void send_feedback_data(upper_computer_t *upper)
     // 斜率预先计算（除数可能为0，导致浮点异常）
     float left_slope = 0.0f;
     {
-        int dr = verge.left_first_point.row - verge.left_last_point.row;
+        int dr = boundary.left_first_point.row - boundary.left_last_point.row;
         if (dr != 0) 
         {
-            left_slope = (float)(verge.left_first_point.column - verge.left_last_point.column) / (float)dr;
+            left_slope = (float)(boundary.left_first_point.column - boundary.left_last_point.column) / (float)dr;
         }
     }
     float right_slope = 0.0f;
     {
-        int dr = verge.right_first_point.row - verge.right_last_point.row;
+        int dr = boundary.right_first_point.row - boundary.right_last_point.row;
         if (dr != 0) 
         {
-            right_slope = (float)(verge.right_first_point.column - verge.right_last_point.column) / (float)dr;
+            right_slope = (float)(boundary.right_first_point.column - boundary.right_last_point.column) / (float)dr;
         }
     }
     float values[] =
     {
         cur_speed,           max_speed,            min_speed,
-        (float)angle_line.BLDC, (float)angle_line.far,0, // 前瞻控制行
-        angle_line.differ_BLDC, angle_line.differ_far,0, // 前瞻偏差
+        (float)differ.BLDC, (float)differ.far,0, // 前瞻控制行
+        differ.differ_BLDC, differ.differ_far,0, // 前瞻偏差
         0, 0, // 直道
-        (float)judge_crossroad.cross_left_flag, (float)judge_crossroad.cross_right_flag, (float)judge_crossroad.cross_flag, // 十字路口
-        (float)judge_island.left_island_type, (float)judge_island.right_island_type, // 环岛
-        (float)judge_ramp.flag, // 坡道
-        (float)judge_roadblock.left_roadblock_flag, (float)judge_roadblock.right_roadblock_flag, // 障碍
-        (float)judge_zebra_line.flag, // 斑马线
-        (float)verge.left_first_point.row, (float)verge.left[verge.left_first_point.row].column, (float)verge.left_first_point.flag, // 左起点
-        (float)verge.right_first_point.row, (float)verge.right[verge.right_first_point.row].column, (float)verge.right_first_point.flag, // 右起点
-        (float)verge.left_last_point.row, (float)verge.left_last_point.column, (float)verge.left_last_point.flag, // 左终点
-        (float)verge.right_last_point.row, (float)verge.right_last_point.column, (float)verge.right_last_point.flag, // 右终点
-        (float)verge.left_inflection.row, (float)verge.left_inflection.column, (float)verge.left_inflection.flag, // 左拐点
-        (float)verge.right_inflection.row, (float)verge.right_inflection.column, (float)verge.right_inflection.flag, // 右拐点
+        (float)crossroad.left_type(), (float)crossroad.right_type(), (float)crossroad.cross_type(), // 十字路口
+        (float)island.left.type, (float)island.right.type, // 环岛
+        (float)ramp.type, // 坡道
+        (float)roadblock.left_mode(), (float)roadblock.right_mode(), // 障碍
+        (float)zebra_line.type, // 斑马线
+        (float)boundary.left_first_point.row, (float)boundary.left[boundary.left_first_point.row].column, (float)boundary.left_first_point.flag, // 左起点
+        (float)boundary.right_first_point.row, (float)boundary.right[boundary.right_first_point.row].column, (float)boundary.right_first_point.flag, // 右起点
+        (float)boundary.left_last_point.row, (float)boundary.left_last_point.column, (float)boundary.left_last_point.flag, // 左终点
+        (float)boundary.right_last_point.row, (float)boundary.right_last_point.column, (float)boundary.right_last_point.flag, // 右终点
+        (float)boundary.left_inflection.row, (float)boundary.left_inflection.column, (float)boundary.left_inflection.flag, // 左拐点
+        (float)boundary.right_inflection.row, (float)boundary.right_inflection.column, (float)boundary.right_inflection.flag, // 右拐点
         (float)longest_white_column.row, (float)longest_white_column.column, // 最长白列
-        (float)verge.left_first_point.flag, // 左边界状态
+        (float)boundary.left_first_point.flag, // 左边界状态
         left_slope, // 左边界斜率
-        (float)abs(verge.left_first_point.column - verge.left_last_point.column), // 左边界x偏差（绝对值）
-        (float)abs(verge.left_first_point.row - verge.left_last_point.row), // 左边界y偏差（绝对值）
-        (float)verge.left_first_point.flag, // 右边界状态
+        (float)abs(boundary.left_first_point.column - boundary.left_last_point.column), // 左边界x偏差（绝对值）
+        (float)abs(boundary.left_first_point.row - boundary.left_last_point.row), // 左边界y偏差（绝对值）
+        (float)boundary.left_first_point.flag, // 右边界状态
         right_slope, // 右边界斜率
-        (float)abs(verge.right_first_point.column - verge.right_last_point.column), // 右边界横向偏差（绝对值）
-        (float)abs(verge.right_first_point.row - verge.right_last_point.row), // 右边界y偏差（绝对值）
+        (float)abs(boundary.right_first_point.column - boundary.right_last_point.column), // 右边界横向偏差（绝对值）
+        (float)abs(boundary.right_first_point.row - boundary.right_last_point.row), // 右边界y偏差（绝对值）
     };
     const feedback_type_t types[] = 
     {

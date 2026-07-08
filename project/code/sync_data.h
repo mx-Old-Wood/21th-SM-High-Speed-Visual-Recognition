@@ -12,15 +12,15 @@
 //-------------------------------------------------------------------------------------------------------------------
 struct sync_snapshot
 {
-    boundary      verge_copy;              // 边界数据
-    middle_line   center_copy;             // 中线数据
-    image_differ  angle_line_copy;         // 偏差数据
-    island        judge_island_copy;       // 环岛状态
-    crossroad     judge_crossroad_copy;    // 十字路口状态
-    zebra_line    judge_zebra_line_copy;   // 斑马线状态
-    roadblock     judge_roadblock_copy;    // 避障状态
-    ramp          judge_ramp_copy;         // 坡道状态
-    cooldown      element_cooldown_copy;   // 元素冷却
+    boundary_t      boundary_copy;              // 边界数据
+    middle_line_t  middle_line_copy;             // 中线数据
+    differ_t  angle_line_copy;         // 偏差数据
+    island_t      island_copy;       // 环岛状态
+    crossroad_t     crossroad_copy;    // 十字路口状态
+    zebra_line_t    zebra_line_copy;   // 斑马线状态
+    roadblock_t     roadblock_copy;    // 避障状态
+    ramp_t        ramp_copy;         // 坡道状态
+    cooldown_t    cooldown_copy;   // 元素冷却
 };
 
 // 编译期检查快照大小

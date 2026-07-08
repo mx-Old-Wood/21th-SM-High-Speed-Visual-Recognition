@@ -1016,20 +1016,20 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             int16_t gray_r = r / 2;
             int16_t left_bound = col_min;
             int16_t right_bound = col_max;
-            if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 1)
+            if(boundary.left[gray_r].flag == 1 && boundary.right[gray_r].flag == 1)
             {
-                left_bound = (verge.left[gray_r].column * 2) + 5;
-                right_bound = (verge.right[gray_r].column * 2) - 5;
+                left_bound = (boundary.left[gray_r].column * 2) + 5;
+                right_bound = (boundary.right[gray_r].column * 2) - 5;
             }
-            else if(verge.left[gray_r].flag == 1 && verge.right[gray_r].flag == 0)
+            else if(boundary.left[gray_r].flag == 1 && boundary.right[gray_r].flag == 0)
             {
-                left_bound = (verge.left[gray_r].column * 2) + 5;
-                right_bound = (verge.right[verge.right_last_point.row + 5].column * 2) - 5;
+                left_bound = (boundary.left[gray_r].column * 2) + 5;
+                right_bound = (boundary.right[boundary.right_last_point.row + 5].column * 2) - 5;
             }
-            else if(verge.left[gray_r].flag == 0 && verge.right[gray_r].flag == 1)
+            else if(boundary.left[gray_r].flag == 0 && boundary.right[gray_r].flag == 1)
             {
-                left_bound = (verge.left[verge.left_last_point.row + 5].column * 2) + 5;
-                right_bound = (verge.right[gray_r].column * 2) - 5;
+                left_bound = (boundary.left[boundary.left_last_point.row + 5].column * 2) + 5;
+                right_bound = (boundary.right[gray_r].column * 2) - 5;
             }
             left_bound = std::max(left_bound, col_min);
             right_bound = std::min(right_bound, col_max);
@@ -1924,8 +1924,8 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             model_coord_flag = 1;
             model_control.block_x = (uint8_t)(best_cx/2); // y 轴坐标
             model_control.block_y = (uint8_t)(best_absolute_y/2); // x 轴坐标
-            model_control.middle_end_row = center.middle_end_row + 5;
-            model_control.middle_end_column = center.middle[center.middle_end_row + 5].column - START_MIDDLE_COLUMN;
+            model_control.middle_end_row = middle_line.middle_end_row + 5;
+            model_control.middle_end_column = middle_line.middle[middle_line.middle_end_row + 5].column - START_MIDDLE_COLUMN;
             printf("[SUCCESS] Red Block Found!\r\n");
             printf("\033[1;33m[DEBUG]\033[0m red block: (row = %d, column = %d)   end point = (row = %d, column = %d) \n", model_control.block_y, model_control.block_x, model_control.middle_end_row, model_control.middle_end_column);
         }

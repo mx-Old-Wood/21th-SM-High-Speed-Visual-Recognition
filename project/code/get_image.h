@@ -43,24 +43,24 @@ void display_image(void); // 屏幕显示图像
 #define MAX_OFFSET_COLUMN           (20)                // 中线最大偏移列
 #define OFFSET_STEP_ROW             (3)                 // 丢线后每N行偏移1列
 
-struct boundary_element // 边界元素
+struct verge_t // 边界元素
 {
     uint8_t row;        // 行
     uint8_t column;     // 列
     uint8_t flag;       // 标志位
 };
-struct boundary // 边界
+struct boundary_t // 边界
 {
-    boundary_element left[ROW];              // 边界
-    boundary_element right[ROW];
-    boundary_element left_inflection;        // 拐点
-    boundary_element right_inflection;
-    boundary_element left_first_point;       // 开始
-    boundary_element right_first_point;
-    boundary_element left_last_point;        // 结束
-    boundary_element right_last_point;
-    boundary_element left_lose_line;         // 丢线
-    boundary_element right_lose_line;
+    verge_t left[ROW];              // 边界
+    verge_t right[ROW];
+    verge_t left_inflection;        // 拐点
+    verge_t right_inflection;
+    verge_t left_first_point;       // 开始
+    verge_t right_first_point;
+    verge_t left_last_point;        // 结束
+    verge_t right_last_point;
+    verge_t left_lose_line;         // 丢线
+    verge_t right_lose_line;
 
     void search_left_edge(uint8_t row, uint8_t start_column, uint8_t end_column);
     void search_right_edge(uint8_t row, uint8_t start_column, uint8_t end_column);
@@ -69,32 +69,32 @@ struct boundary // 边界
     void search_right_inflection(uint8_t start_row, uint8_t end_row);
     void linear_function_draw_line(uint8_t start_row, uint8_t end_row, float k, float b, uint8_t type);
 };
-extern boundary verge;
-struct white_column // 最长白列
+extern boundary_t boundary;
+struct white_column_t // 最长白列
 {
     uint8_t row;        // 行
     uint8_t column;     // 列
     int16_t IMAGE_CBH;  // 图像CBH
-    boundary_element down[COL];
-    boundary_element last_down[COL];
-    boundary_element llast_down[COL];
+    verge_t down[COL];
+    verge_t last_down[COL];
+    verge_t llast_down[COL];
 
     void search_longest_row(uint8_t start_row, uint8_t end_row, uint8_t col);
 };
-extern white_column longest_white_column;    // 最长白列
+extern white_column_t longest_white_column;    // 最长白列
 extern uint8_t longest_white_column1;        // 左边最长白列
 extern uint8_t longest_white_row1;           // 左边最长白行
 extern uint8_t longest_white_column2;        // 右边最长白列
 extern uint8_t longest_white_row2;           // 右边最长白行
-struct middle_line // 中线
+struct middle_line_t // 中线
 {
     uint8_t middle_end_row;                  // 中线结束行
-    boundary_element middle[ROW];            // 中线元素
+    verge_t middle[ROW];            // 中线元素
 
-    void obtain_middle_line(boundary &verge);
+    void obtain_middle_line(boundary_t &boundary);
     void smooth_middle_line(void);
 };
-extern middle_line center;
+extern middle_line_t middle_line;
 
 //=================================================== 图像处理 =================================================
 
@@ -107,10 +107,10 @@ extern middle_line center;
 #define MODEL_IMAGE_DIFFER_MAX      (300.0)             // 300.0 模型(绕行)图像偏差最大
 #define PID_DIFFER_MAX              (480.0)             // 480.0 PID图像偏差最大
 #define RAMP_MAX_DIFFER             (20.0)              // 坡道偏差最大值
-#define ISLAND_MIN_DIFFER           (12.0)              // 环岛偏差最小值
+#define ISLAND_MIN_DIFFER           (8.0)               // 环岛偏差最小值
 #define FAR_DIFFER_FILTER           (0.8)               // 远端滤波系数       
 
-struct image_differ // 图像偏差
+struct differ_t // 图像偏差
 {
     uint8_t far;                // 远端偏差行
     uint8_t BLDC;               // BLDC偏差行
@@ -121,12 +121,12 @@ struct image_differ // 图像偏差
     float last_differ_BLDC;     // 上一次BLDC偏差
     float raw_delta;            // 滤波前原始差分（供微分先行D项使用）
     float last_raw_differ;      // 上一次原始偏差
-};
-extern image_differ angle_line;
 
-void deal_image_differ(void); // 处理图像偏差
-void calculate_far_differ(void); // 计算远端偏差
-void calculate_BLDC_differ(void); // 计算BLDC偏差
+    void deal_differ(void);
+    void calculate_far(void);
+    void calculate_BLDC(void);
+};
+extern differ_t differ;
 //=================================================== 偏差处理 =================================================
 
 //=================================================== 辅助函数 =================================================

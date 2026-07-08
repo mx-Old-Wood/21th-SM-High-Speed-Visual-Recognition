@@ -11,15 +11,30 @@
 
 extern uint8_t want_start_row;
 extern uint8_t want_end_row;
-struct cooldown // 元素冷却
+struct cooldown_t // 元素冷却
 {
     uint8_t roadblock_cooldown;
     uint8_t ramp_cooldown;
     uint8_t island_cooldown;
 
-    cooldown() : roadblock_cooldown(0), ramp_cooldown(0), island_cooldown(0) {}
+    cooldown_t() : roadblock_cooldown(0), ramp_cooldown(0), island_cooldown(0) {}
+    bool roadblock_active(void) const { return roadblock_cooldown > 0; }
+    bool ramp_active(void) const { return ramp_cooldown > 0; }
+    bool island_active(void) const { return island_cooldown > 0; }
+    void tick_roadblock(void) { roadblock_cooldown--; }
+    void tick_ramp(void) { ramp_cooldown--; }
+    void tick_island(void) { island_cooldown--; }
+    void set_roadblock(uint8_t count) { roadblock_cooldown = count; }
+    void set_ramp(uint8_t count) { ramp_cooldown = count; }
+    void set_island(uint8_t count) { island_cooldown = count; }
+    void reset_state(void)
+    {
+        roadblock_cooldown = 0;
+        ramp_cooldown = 0;
+        island_cooldown = 0;
+    }
 };
-extern cooldown element_cooldown;
+extern cooldown_t cooldown;
 
 void search_edge_init(void); // 初始化搜索边界
 void search_image_edge(void); // 搜索边界
@@ -38,17 +53,43 @@ void search_line_error(void); // 搜索线错误
 #define CROSS_RANG_ROW              (5)         // 十字调整行
 #define CROSS_RANG_COL              (10)        // 十字调整列
 
-struct crossroad // 十字路口
+enum crossroad_type_t : uint8_t
 {
-    bool cross_flag;
-    bool cross_left_flag;
-    bool cross_right_flag;
+    CROSS_NONE = 0,
+    CROSS_STRAIGHT = 1,
+    CROSS_LEFT = 2,
+    CROSS_RIGHT = 3,
+};
+
+struct crossroad_t // 十字路口
+{
+    crossroad_type_t type;
     int16_t left_blank_height;
     int16_t right_blank_height;
 
-    crossroad() : cross_flag(false), cross_left_flag(false), cross_right_flag(false), left_blank_height(0), right_blank_height(0) {}
+    crossroad_t() : type(CROSS_NONE), left_blank_height(0), right_blank_height(0) {}
+    bool active(void) const { return type != CROSS_NONE; }
+    bool cross_type(void) const { return type == CROSS_STRAIGHT; }
+    bool left_type(void) const { return type == CROSS_LEFT; }
+    bool right_type(void) const { return type == CROSS_RIGHT; }
+    void start_cross(void)
+    {
+        type = CROSS_STRAIGHT;
+    }
+    void start_left(void)
+    {
+        type = CROSS_LEFT;
+    }
+    void start_right(void)
+    {
+        type = CROSS_RIGHT;
+    }
+    void reset_state(void)
+    {
+        type = CROSS_NONE;
+    }
 };
-extern crossroad judge_crossroad;
+extern crossroad_t crossroad;
 
 void search_cross_road(void); // 搜索十字路口
 //=================================================== 十字 =================================================
@@ -62,13 +103,33 @@ void search_cross_road(void); // 搜索十字路口
 #define ZEBRA_MAX_TIMES             (9)         // 判断斑马线最大个数
 #define ZEBRA_MIN_TIMES             (4)         // 判断斑马线最小个数
 
-struct zebra_line // 斑马线
+enum zebra_line_type_t : uint8_t
 {
-    uint8_t flag;
-
-    zebra_line() : flag(0) {}
+    ZEBRA_NONE = 0,
+    ZEBRA_SEARCH = 1,
+    ZEBRA_DETECTED = 2,
 };
-extern zebra_line judge_zebra_line;
+struct zebra_line_t // 斑马线
+{
+    zebra_line_type_t type;
+    zebra_line_t() : type(ZEBRA_NONE) {}
+
+    bool search_type(void) const { return type == ZEBRA_SEARCH; }
+    bool detecte_type(void) const { return type == ZEBRA_DETECTED; }
+    void start_search(void)
+    {
+        type = ZEBRA_SEARCH;
+    }
+    void set_detecte(void)
+    {
+        type = ZEBRA_DETECTED;
+    }
+    void reset_state(void)
+    {
+        type = ZEBRA_NONE;
+    }
+};
+extern zebra_line_t zebra_line;
 
 void search_zebra_line(void); // 搜索斑马线
 //=================================================== 斑马线 =================================================
@@ -82,17 +143,51 @@ void search_zebra_line(void); // 搜索斑马线
 #define OBSTACLE_END_ROW            (40)        // 避障结束行
 #define OBSTACLE_DISTANCE           (3800)      // 计算退出避障的距离 20cm
 
-struct roadblock // 避障
+enum roadblock_type_t : uint8_t
 {
-    bool left_roadblock_flag;
-    bool right_roadblock_flag;
+    ROADBLOCK_NONE = 0,
+    ROADBLOCK_LEFT_START = 1,
+    ROADBLOCK_LEFT_PASS = 2,
+    ROADBLOCK_RIGHT_START = 3,
+    ROADBLOCK_RIGHT_PASS = 4,
+};
+struct roadblock_t // 避障
+{
+    roadblock_type_t type;
     uint8_t left_line;
     uint8_t right_line;
     int32_t encoder_count;
 
-    roadblock() : left_roadblock_flag(false), right_roadblock_flag(false), left_line(0), right_line(0), encoder_count(0) {}
+    roadblock_t() : type(ROADBLOCK_NONE), left_line(0), right_line(0), encoder_count(0) {}
+    bool active(void) const { return type != ROADBLOCK_NONE; }
+    bool left_mode(void) const { return type == ROADBLOCK_LEFT_START || type == ROADBLOCK_LEFT_PASS; }
+    bool right_mode(void) const { return type == ROADBLOCK_RIGHT_START || type == ROADBLOCK_RIGHT_PASS; }
+    bool start_type(void) const { return type == ROADBLOCK_LEFT_START || type == ROADBLOCK_RIGHT_START; }
+    bool pass_type(void) const { return type == ROADBLOCK_LEFT_PASS || type == ROADBLOCK_RIGHT_PASS; }
+    void start_left(void)
+    {
+        type = ROADBLOCK_LEFT_START;
+        encoder_count = 0;
+    }
+    void start_right(void)
+    {
+        type = ROADBLOCK_RIGHT_START;
+        encoder_count = 0;
+    }
+    void start_pass(void)
+    {
+        if (left_mode())
+            type = ROADBLOCK_LEFT_PASS;
+        else if (right_mode())
+            type = ROADBLOCK_RIGHT_PASS;
+    }
+    void reset_state(void)
+    {
+        type = ROADBLOCK_NONE;
+        encoder_count = 0;
+    }
 };
-extern roadblock judge_roadblock;
+extern roadblock_t roadblock;
 
 void search_roadblock(void); // 搜索避障
 //=================================================== 避障 =================================================
@@ -109,14 +204,23 @@ void search_roadblock(void); // 搜索避障
 #define RAMP_DIFFER_ROW             (75)        // 坡道计算误差行
 #define RAMP_DISTANCE               (10000)     // 计算退出坡道的距离
 
-struct ramp // 坡道
+enum ramp_type_t : uint8_t
 {
-    bool flag;              // 坡道标志位
+    RAMP_NONE = 0,
+    RAMP_DETECTED = 1,
+};
+
+struct ramp_t // 坡道
+{
+    ramp_type_t type;       // 坡道状态
     int32_t encoder_count;  // 编码器计数积分
 
-    ramp() : flag(false), encoder_count(0) {}
+    ramp_t() : type(RAMP_NONE), encoder_count(0) {}
+    bool active(void) const { return type != RAMP_NONE; }
+    void start(void) { type = RAMP_DETECTED; }
+    void reset_state(void) { type = RAMP_NONE; encoder_count = 0; }
 };
-extern ramp judge_ramp;
+extern ramp_t ramp;
 extern uint8_t road_differ[120];
 
 void search_ramp(void); // 搜索坡道
@@ -135,32 +239,87 @@ void search_ramp(void); // 搜索坡道
 #define ISLAND_BREAK_START_ROW      (75)        // 退出环岛开始行
 #define ISLAND_BREAK_END_ROW        (55)        // 退出环岛结束行
 
-struct island // 环岛
+enum island_type_t : uint8_t
+{
+    ISLAND_NONE = 0,
+    ISLAND_TYPE1 = 1,
+    ISLAND_TYPE2 = 2,
+    ISLAND_TYPE3 = 3,
+    ISLAND_TYPE4 = 4,
+    ISLAND_TYPE5 = 5,
+};
+struct island_sort_t // 环岛状态
+{
+    island_type_t type;
+    bool type1_flag;
+    bool type2_flag;
+    float type2_k;
+    float type2_b;
+    float type4_k;
+    float type4_b;
+    
+    island_sort_t() : type(ISLAND_NONE), type1_flag(false), type2_flag(false),
+                      type2_k(0.0f), type2_b(0.0f), type4_k(0.0f), type4_b(0.0f) {}
+    bool active(void) const { return type != ISLAND_NONE; }
+    bool none_type(void) const { return type == ISLAND_NONE; }
+    bool type1(void) const { return type == ISLAND_TYPE1; }
+    bool type2(void) const { return type == ISLAND_TYPE2; }
+    bool type3(void) const { return type == ISLAND_TYPE3; }
+    bool type4(void) const { return type == ISLAND_TYPE4; }
+    bool type5(void) const { return type == ISLAND_TYPE5; }
+    void start_type1(void) { type = ISLAND_TYPE1; }
+    void start_type2(void) { type = ISLAND_TYPE2; }
+    void start_type3(void) { type = ISLAND_TYPE3; }
+    void start_type4(void) { type = ISLAND_TYPE4; }
+    void start_type5(void) { type = ISLAND_TYPE5; }
+    void reset_state(void) { type = ISLAND_NONE; }
+};
+struct island_t // 环岛
 {
     uint8_t range_row;
     uint8_t range_column;
     bool in_island_flag;
     bool out_island_flag;
-    uint8_t left_island_type;
-    bool left_type1_flag;
-    bool left_type2_flag;
-    float left_type2_k;
-    float left_type2_b;
-    float left_type4_k;
-    float left_type4_b;
-    uint8_t right_island_type;
-    bool right_type1_flag;
-    bool right_type2_flag;
-    float right_type2_k;
-    float right_type2_b;
-    float right_type4_k;
-    float right_type4_b;
+    island_sort_t left;
+    island_sort_t right;
 };
-extern island judge_island;
+extern island_t island;
 
 void search_left_island(void); // 搜索左环岛
 void search_right_island(void); // 搜索右环岛
 //=================================================== 环岛 =================================================
+
+//=================================================== 元素提醒 =================================================
+struct element_reminder_t // 元素提醒状态
+{
+    bool cross;
+    bool cross_left;
+    bool cross_right;
+    island_type_t left_island;
+    island_type_t right_island;
+    zebra_line_type_t zebra_line;
+    bool left_roadblock;
+    bool right_roadblock;
+    bool ramp;
+    element_reminder_t() : cross(false), cross_left(false), cross_right(false),
+                           left_island(ISLAND_NONE), right_island(ISLAND_NONE),
+                           zebra_line(ZEBRA_NONE), left_roadblock(false),
+                           right_roadblock(false), ramp(false) {}
+    void reset_state(void)
+    {
+        cross = false;
+        cross_left = false;
+        cross_right = false;
+        left_island = ISLAND_NONE;
+        right_island = ISLAND_NONE;
+        zebra_line = ZEBRA_NONE;
+        left_roadblock = false;
+        right_roadblock = false;
+        ramp = false;
+    }
+};
+extern element_reminder_t element_reminder_state;
+//=================================================== 元素提醒 =================================================
 
 //=================================================== 调试 =================================================
 #define BEEP_PATH                  ZF_GPIO_BEEP     // 蜂鸣器引脚

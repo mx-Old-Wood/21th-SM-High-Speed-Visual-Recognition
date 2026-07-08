@@ -1,34 +1,35 @@
 #include "control.h"
 #include "sync_data.h"
+#include "detour.h"
 
-int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
 zf_driver_encoder encoder_dir_2(ENCODER_DIR_2_PATH);
-encoder_struct encoder;
+encoder_t encoder;
 zf_driver_gpio drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm drv8701e_pwm_2(PWM_2_PATH);
-departure_struct departure =
+departure_t departure =
 {
     .limit_start_pwm = 1000,        // 起始PWM限幅
     .limit_pwm_max = 0              // 最大PWM限幅
 };
-motor_stop stop;
-model_control_speed model_control;
+motor_stop_t stop;
+model_control_t model_control;
 FuzzyController fuzzy;
 FuzzyController fuzzy_island(FZ_ISLAND_MAX_SPEED, FZ_ISLAND_MIN_SPEED);
 int16_t duzhuan_count = 0; // 堵转保护计数
-PID_Inc right_speed, left_speed;
-moving_filter filter_left;
-moving_filter filter_right;
+pid_inc_t right_speed, left_speed;
+moving_filter_t filter_left;
+moving_filter_t filter_right;
 // BLDC控制初始化
-BLDC_control_struct BLDC_control = 
+bldc_control_t BLDC_control =
 {
     .start_lock = false,        // BLDC发车锁
-    .bldc_constant_pwm = 650    // BLDC常规PWM
+    .bldc_constant_pwm = 600    // BLDC常规PWM
 };
 
 //=================================================== 有刷电机控制 =================================================
@@ -40,7 +41,7 @@ BLDC_control_struct BLDC_control =
  * @author YuYu
  */
 void motor_init(void)
-{  
+{
     // 电机初始化
     drv8701e_pwm_1.get_dev_info(&drv8701e_pwm_1_info);
     drv8701e_pwm_2.get_dev_info(&drv8701e_pwm_2_info);
@@ -115,7 +116,7 @@ void motor_departure(int16_t max_acc_pwm)
         time_count = 0;
         integral_limit_flag = 1;        // 退出发车限幅
         stop.stop_flag = 1;             // 退出发车误判
-        judge_zebra_line.flag = 1;      // 退出斑马线发车误判
+        zebra_line.start_search();      // 退出斑马线发车误判
         left_speed.integral = 0.0;      // 清零积分项,防止发车阶段积分累积
         right_speed.integral = 0.0;
     }
@@ -142,7 +143,7 @@ void speed_calculate_dir(const sync_snapshot& snap)
             stop_count = 0;
         }
     }
-    else if (snap.judge_zebra_line_copy.flag == 2) // 斑马线停车
+    else if (snap.zebra_line_copy.detecte_type()) // 斑马线停车
     {
         static int16_t zebra_line_count = 0;
         zebra_line_count++;
@@ -157,18 +158,24 @@ void speed_calculate_dir(const sync_snapshot& snap)
         #if 1 == FZ_CONTROL_SPPEED
         // 环岛状态跟踪：进入时重置环岛模糊，退出时重置常规模糊
         {
-            static uint8_t prev_left_type  = 0;
-            static uint8_t prev_right_type = 0;
-            bool island_type  = (snap.judge_island_copy.left_island_type == 1 || snap.judge_island_copy.right_island_type == 1);
-            bool last_island_type = (prev_left_type == 1 || prev_right_type == 1);
+            static island_type_t prev_left_type  = ISLAND_NONE;
+            static island_type_t prev_right_type = ISLAND_NONE;
+            bool island_type  = (snap.island_copy.left.active() || snap.island_copy.right.active());
+            bool last_island_type = (prev_left_type != ISLAND_NONE || prev_right_type != ISLAND_NONE);
             if (island_type && !last_island_type)
                 fuzzy_island.reset();                       // 进入环岛，重置环岛模糊状态
             else if (!island_type && last_island_type)
                 fuzzy.reset();                              // 退出环岛，重置常规模糊状态（避免状态滞后）
-            prev_left_type  = snap.judge_island_copy.left_island_type;
-            prev_right_type = snap.judge_island_copy.right_island_type;
+            prev_left_type  = snap.island_copy.left.type;
+            prev_right_type = snap.island_copy.right.type;
             if (island_type)
-                set_speed = fuzzy_island.fuzzy_speed_control(snap.angle_line_copy.differ_far, constant_speed);
+            {
+                bool island_phase1 = (snap.island_copy.left.type1() || snap.island_copy.right.type1());
+                if (island_phase1)
+                    set_speed = (int16_t)(constant_speed * FZ_ISLAND_MIN_SPEED); // 环岛一阶段固定最低速
+                else
+                    set_speed = fuzzy_island.fuzzy_speed_control(snap.angle_line_copy.differ_far, constant_speed);
+            }
             else
                 set_speed = fuzzy.fuzzy_speed_control(snap.angle_line_copy.differ_far, constant_speed);
         }
@@ -298,7 +305,7 @@ void motor_control_stop(void)
  * @note 滤波初始化
  * @author YuYu
  */
-void moving_filter::init(int16_t initial_value)
+void moving_filter_t::init(int16_t initial_value)
 {
     index = 0;
     sum = (int32_t)initial_value * FILTER_SIZE;
@@ -314,7 +321,7 @@ void moving_filter::init(int16_t initial_value)
  * @note 滤波计算
  * @author YuYu
  */
-int16_t moving_filter::calculate(int16_t refresh_value)
+int16_t moving_filter_t::calculate(int16_t refresh_value)
 {
     // 减去旧值，加上新值
     sum += refresh_value - buffer[index];
@@ -337,7 +344,7 @@ void pid_inc_init(void)
 {
     left_speed.Kp = 36.0f;                          // p参数 18.0 20.0 26.0
     left_speed.Ki = 3.2f;                           // i参数 3.0  7.5  4.8
-    left_speed.Kd = 0.0f;                           // d参数 6.0  19.0 0.0
+    left_speed.Kd = 6.0f;                           // d参数 6.0  19.0 0.0
     left_speed.pin = 0.0;                           // 前馈 2.0
     left_speed.err = 0.0;                           // 偏差值
     left_speed.last_err = 0.0;                      // 定义上一个偏差值
@@ -346,14 +353,14 @@ void pid_inc_init(void)
     left_speed.actual = 0.0;                        // 定义实际速度
     left_speed.increment  = 0.0;                    // 定义PID增量
     left_speed.proportion = 0.0;                    // 比例
-    left_speed.integral = 0.0;                      // 积分  
+    left_speed.integral = 0.0;                      // 积分
     left_speed.differential = 0.0;                  // PID微分项
     left_speed.out = 0.0;                           // PID返回值，电机输出
     left_speed.limit_actual_out = 7000.0;
 
     right_speed.Kp = 36.0f;                         // p参数 15.0 17.0 23.0
     right_speed.Ki = 3.2f;                          // i参数 3.5  7.5  4.1
-    right_speed.Kd = 0.0f;                          // d参数 10.0 20.0 0.0
+    right_speed.Kd = 6.0f;                          // d参数 10.0 20.0 0.0
     right_speed.pin = 0.0;                          // 前馈 2.0
     right_speed.err = 0.0;                          // 偏差值
     right_speed.last_err = 0.0;                     // 定义上一个偏差值
@@ -368,7 +375,7 @@ void pid_inc_init(void)
     right_speed.limit_actual_out = 7000.0;
 }
 
-void PID_Inc::reset(void)
+void pid_inc_t::reset(void)
 {
     err = last_err = llast_err = set = actual = increment = proportion = integral = differential = out = actual_out = 0.0f;
 }
@@ -380,7 +387,7 @@ void PID_Inc::reset(void)
  * @note 增量式 PID 计算
  * @author YuYu
  */
-void PID_Inc::step(void)
+void pid_inc_t::step(void)
 {
     // 更新误差
     err = set - actual;                                                   // 偏差 = 期望 - 实际
@@ -403,16 +410,16 @@ void PID_Inc::step(void)
 //=================================================== 有刷电机控制 =================================================
 
 //=================================================== BLDC 电机控制 =================================================
-void bldc_control_start(void)
+void bldc_control_t::start(void)
 {
     uint16_t duty = BLDC_MIN_PWM; // BLDC起动PWM
-    uint16_t count_max = (BLDC_control.bldc_constant_pwm - BLDC_MIN_PWM); // 从起动PWM增加到恒定PWM所需的步数
+    uint16_t count_max = (bldc_constant_pwm - BLDC_MIN_PWM); // 从起动PWM增加到恒定PWM所需的步数
     for (uint16_t i = 0; i <= count_max; i++)
     {
         duty++;
         esc_set_duty(duty);
         system_delay_ms(10); // 每步增加的时间间隔，调整加速曲线
-        if (duty == BLDC_control.bldc_constant_pwm)
+        if (duty == bldc_constant_pwm)
             break;
     }
 }

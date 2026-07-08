@@ -9,6 +9,7 @@
 #define CAMERA_PATH               "/dev/video0"  // 设备节点路径
 #define CAMERA_DEFAULT_EXPOSURE    300           // 默认手动曝光值
 #define CAMERA_JPG_SAVE_DIR       "/home/root"   // 默认JPG保存目录（龙芯板卡）
+#define CAMERA_DQBUF_TIMEOUT_MS   200            // DQBUF 等待超时，避免摄像头异常时永久阻塞
 
 //=================================================== 系统头文件 =======================================================
 #include "zf_common_headfile.hpp"
@@ -25,6 +26,7 @@
 
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/highgui/highgui.hpp>
+#include <opencv2/imgcodecs.hpp>
 #include <opencv2/opencv.hpp>
 #include <iostream>
 #include <mutex>
@@ -61,6 +63,7 @@ private:
     // V4L2 底层操作（私有）
     //-------------------------------------------------------------------------------------------------------------------
     int  request_buffers(int count);                // 请求并 mmap 映射 V4L2 缓冲区
+    void rollback_buffers(size_t mapped_count);     // 回滚已 mmap 的缓冲区
     int  start_capturing();                         // 开启 V4L2 采集流
     void stop_capturing();                          // 停止 V4L2 采集流
     void destroy_buffers();                         // munmap 并释放所有 V4L2 缓冲区
@@ -69,6 +72,7 @@ private:
 
     // 采图解码公共逻辑：DQBUF → 解码为BGR → QBUF，结果写入 frame_bgr
     // 调用前需持有 mtx 锁；成功返回 0，失败返回 -1
+    int  wait_frame_ready_locked(int timeout_ms);   // poll 等待一帧可出队
     int  fetch_frame_locked();
 
 public:

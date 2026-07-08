@@ -260,7 +260,7 @@ int8_t device_self_detect(void)
     #endif
     // 初始化陀螺仪，自动检测挂载的IMU型号并完成底层配置
     imu_dev.init();
-    gyroscope_init();
+    gyro.init();
     // // DL1X传感器初始化
     // dl1x_dev_type = dl1x_dev.init();
     // if (NO_FIND_DEVICE == dl1x_dev_type)

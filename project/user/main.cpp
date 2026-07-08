@@ -1,11 +1,15 @@
 #include "zf_common_headfile.hpp"
 #include "../code/sync_data.h"
+#include "../code/detour.h"
 #include <sys/mman.h>
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
+#include <cerrno>
+#include <cstring>
 #include <mutex>
 #include <atomic>
+#include <unistd.h>
 
 // 远程遥控参数
 #define REMOTE_PWM_MAX (3000)  // 遥控最大PWM占空比
@@ -20,6 +24,24 @@ std::atomic<int16_t> remote_cmd_right{0}; // 遥控右轮速度命令（图像�
 #define THREAD_MENU_PERIOD_MS       (50)
 
 std::atomic<bool> system_running{true}; // 退出控制
+
+static int first_available_cpu(const cpu_set_t& cpuset)
+{
+    long configured_cpus = sysconf(_SC_NPROCESSORS_CONF);
+    if (configured_cpus <= 0 || configured_cpus > CPU_SETSIZE)
+    {
+        configured_cpus = CPU_SETSIZE;
+    }
+
+    for (int cpu = 0; cpu < configured_cpus; cpu++)
+    {
+        if (CPU_ISSET(cpu, &cpuset))
+        {
+            return cpu;
+        }
+    }
+    return -1;
+}
 
 //-------------------------------------------------------------------------------------------------------------------
 // 函数简介  信号处理函数，收到 SIGINT/SIGTERM 时通知线程退出
@@ -39,12 +61,36 @@ void signal_handler(int)
 void thread_cpu_and_priority(int cpu_core, int priority)
 {
     // CPU 核心绑定
-    cpu_set_t cpuset;
-    CPU_ZERO(&cpuset);
-    CPU_SET(cpu_core, &cpuset);
-    int ret = pthread_setaffinity_np(pthread_self(), sizeof(cpu_set_t), &cpuset);
+    cpu_set_t allowed_set;
+    CPU_ZERO(&allowed_set);
+    int ret = sched_getaffinity(0, sizeof(cpu_set_t), &allowed_set);
     if (ret != 0)
-        printf("Warning: pthread_setaffinity_np failed: %s\n", strerror(ret));
+    {
+        printf("Warning: sched_getaffinity failed: %s\n", strerror(errno));
+        CPU_SET(0, &allowed_set);
+    }
+
+    int actual_cpu = cpu_core;
+    if (cpu_core < 0 || cpu_core >= CPU_SETSIZE || !CPU_ISSET(cpu_core, &allowed_set))
+    {
+        actual_cpu = first_available_cpu(allowed_set);
+        printf("Warning: CPU%d unavailable, fallback to CPU%d\n", cpu_core, actual_cpu);
+    }
+
+    if (actual_cpu >= 0)
+    {
+        cpu_set_t bind_set;
+        CPU_ZERO(&bind_set);
+        CPU_SET(actual_cpu, &bind_set);
+        ret = pthread_setaffinity_np(pthread_self(), sizeof(cpu_set_t), &bind_set);
+        if (ret != 0)
+            printf("Warning: pthread_setaffinity_np CPU%d failed: %s\n", actual_cpu, strerror(ret));
+    }
+    else
+    {
+        printf("Warning: no available CPU in affinity mask, skip thread affinity\n");
+    }
+
     // 实时优先级设置
     sched_param param;
     param.sched_priority = priority;
@@ -79,7 +125,7 @@ void thread_speed_control()
             // 捕获已发布的快照，本周期内所有读取保持一致
             const sync_snapshot& snap = sync_snapshot_get_published();
             // 斑马线/十字/冲出赛道 → 停车 + 切回菜单
-            if (snap.judge_zebra_line_copy.flag == 2 || stop.stop_flag == 2)
+            if (snap.zebra_line_copy.detecte_type() || stop.stop_flag == 2)
             {
                 drv8701e_pwm_1.set_duty(0);
                 drv8701e_pwm_2.set_duty(0);
@@ -88,16 +134,13 @@ void thread_speed_control()
                 differ_outer_init(); // 偏差环初始化
                 beep.set_level(0); // 关闭蜂鸣器
                 integral_limit_flag = 0;
-                judge_zebra_line.flag = 0;
-                judge_crossroad.cross_flag = false;
-                judge_crossroad.cross_left_flag = false;
-                judge_crossroad.cross_right_flag = false;
-                judge_island.left_island_type = 0;
-                judge_island.right_island_type = 0;
+                zebra_line.reset_state();
+                crossroad.reset_state();
+                island.left.reset_state();
+                island.right.reset_state();
                 gyro_element.island = 0.0f;
-                judge_roadblock.left_roadblock_flag = false;
-                judge_roadblock.right_roadblock_flag = false;
-                judge_ramp.flag = false;
+                roadblock.reset_state();
+                ramp.reset_state();
                 stop.stop_flag = 0;
                 system_self_lock = false; // 切回菜单
                 #if 1 == USE_BLDC
@@ -190,7 +233,7 @@ void thread_gyro()
         if (system_self_lock && green_detect && BLDC_control.start_lock)
         {
             const sync_snapshot& snap = sync_snapshot_get_published();
-            gyroscope_get_data(snap); // IMU读取 + 四元数解算 + 元素积分 (6ms)
+            gyro.get_data(snap); // IMU读取 + 四元数解算 + 元素积分 (6ms)
         }
         else
         {
@@ -255,20 +298,20 @@ void thread_image_control()
                     if (!stop.misjudge_flag)
                         motor_control_stop();
                     search_image_edge();
-                    center.obtain_middle_line(verge);
+                    middle_line.obtain_middle_line(boundary);
                     // 发布双缓冲快照供速度/陀螺仪线程读取
                     {
                         int16_t feedback = 1 - global_publish_index.load(std::memory_order_relaxed);
                         sync_snapshot& dst = global_sync_buffer[feedback];
-                        dst.verge_copy = verge;
-                        dst.center_copy = center;
-                        dst.angle_line_copy = angle_line;
-                        dst.judge_island_copy = judge_island;
-                        dst.judge_crossroad_copy = judge_crossroad;
-                        dst.judge_zebra_line_copy = judge_zebra_line;
-                        dst.judge_roadblock_copy = judge_roadblock;
-                        dst.judge_ramp_copy = judge_ramp;
-                        dst.element_cooldown_copy = element_cooldown;
+                        dst.boundary_copy = boundary;
+                        dst.middle_line_copy = middle_line;
+                        dst.angle_line_copy = differ;
+                        dst.island_copy = island;
+                        dst.crossroad_copy = crossroad;
+                        dst.zebra_line_copy = zebra_line;
+                        dst.roadblock_copy = roadblock;
+                        dst.ramp_copy = ramp;
+                        dst.cooldown_copy = cooldown;
                         global_publish_index.store(feedback, std::memory_order_release);
                     }
                     // 上位机
@@ -325,21 +368,21 @@ void thread_image_control()
                     // ips200.displayimage_rgb565(rgb_image_ptr, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
                     // ips200.displayimage_gray(gray_image_ptr, COL, ROW); // 显示二值化图像
                     // display_image();
-                    // ips200.show_string(0, 180, "differ:");ips200.show_float(60, 180, angle_line.differ_far, 3, 2);
+                    // ips200.show_string(0, 180, "differ:");ips200.show_float(60, 180, differ.differ_far, 3, 2);
                     // ips200.show_string(0, 200, "inf:");
-                    // ips200.show_int(60, 200, verge.left_inflection.row, 3);ips200.show_int(90, 200, verge.left_inflection.column, 3);
-                    // ips200.show_int(150, 200, verge.right_inflection.row, 3);ips200.show_int(180, 200, verge.right_inflection.column, 3);
+                    // ips200.show_int(60, 200, boundary.left_inflection.row, 3);ips200.show_int(90, 200, boundary.left_inflection.column, 3);
+                    // ips200.show_int(150, 200, boundary.right_inflection.row, 3);ips200.show_int(180, 200, boundary.right_inflection.column, 3);
                     // ips200.show_string(0, 220, "fp:");
-                    // ips200.show_int(60, 220, verge.left_first_point.row, 3);ips200.show_int(90, 220, verge.left_first_point.column, 3);
-                    // ips200.show_int(150, 220, verge.right_first_point.row, 3);ips200.show_int(180, 220, verge.right_first_point.column, 3);
+                    // ips200.show_int(60, 220, boundary.left_first_point.row, 3);ips200.show_int(90, 220, boundary.left_first_point.column, 3);
+                    // ips200.show_int(150, 220, boundary.right_first_point.row, 3);ips200.show_int(180, 220, boundary.right_first_point.column, 3);
                     // ips200.show_string(0, 240, "lp:");
-                    // ips200.show_int(60, 240, verge.left_last_point.row, 3);ips200.show_int(90, 240, verge.left_last_point.column, 3);
-                    // ips200.show_int(150, 240, verge.right_last_point.row, 3);ips200.show_int(180, 240, verge.right_last_point.column, 3);
+                    // ips200.show_int(60, 240, boundary.left_last_point.row, 3);ips200.show_int(90, 240, boundary.left_last_point.column, 3);
+                    // ips200.show_int(150, 240, boundary.right_last_point.row, 3);ips200.show_int(180, 240, boundary.right_last_point.column, 3);
                     // ips200.show_string(0, 260, "element:");
-                    // ips200.show_string(0, 280, "stop:");ips200.show_int(60, 280, judge_zebra_line.flag, 1);
-                    // ips200.show_string(90, 280, "cross:");ips200.show_int(150, 280, judge_crossroad.cross_flag, 1);
-                    // ips200.show_string(0, 300, "ramp:");ips200.show_int(60, 300, judge_ramp.flag, 1);
-                    // ips200.show_string(90, 300, "island:");ips200.show_int(150, 300, judge_island.left_island_type, 1);ips200.show_int(210, 300, judge_island.right_island_type, 1);
+                    // ips200.show_string(0, 280, "stop:");ips200.show_int(60, 280, zebra_line.type, 1);
+                    // ips200.show_string(90, 280, "cross:");ips200.show_int(150, 280, crossroad.cross_type(), 1);
+                    // ips200.show_string(0, 300, "ramp:");ips200.show_int(60, 300, ramp.active(), 1);
+                    // ips200.show_string(90, 300, "island:");ips200.show_int(150, 300, island.left.type, 1);ips200.show_int(210, 300, island.right.type, 1);
                 }
                 else
                 {
@@ -390,11 +433,11 @@ void thread_model()
             else
             {
                 // 正常循迹：用赛道边界动态计算列边界（半分辨率→原始坐标×2）
-                uint8_t far_row = angle_line.far;
-                if (verge.left[far_row].flag == 1 && verge.right[far_row].flag == 1)
+                uint8_t far_row = differ.far;
+                if (boundary.left[far_row].flag == 1 && boundary.right[far_row].flag == 1)
                 {
-                    int16_t left_col  = (int16_t)verge.left[far_row].column * 2 + 10;   // 向内收缩10原始像素
-                    int16_t right_col = (int16_t)verge.right[far_row].column * 2 - 10;
+                    int16_t left_col  = (int16_t)boundary.left[far_row].column * 2 + 10;   // 向内收缩10原始像素
+                    int16_t right_col = (int16_t)boundary.right[far_row].column * 2 - 10;
                     if (left_col < right_col - 40)  // 最小有效宽度40
                     {
                         red_min_col = left_col;
@@ -511,11 +554,11 @@ int main(int, char**)
     std::thread image_thread(thread_image_control);
     std::thread model_thread(thread_model);
     std::thread menu_thread(thread_menu);
-    printf("Speed thread: CPU0, %dms, priority 80\n", THREAD_SPEED_PERIOD_MS);
-    printf("Gyro thread:  CPU0, %dms, priority 50\n", THREAD_GYRO_PERIOD_MS);
-    printf("Image thread: CPU1, %dms, priority 60\n", THREAD_IMAGE_PERIOD_MS);
-    printf("Model thread: CPU1, %dms, priority 70\n", THREAD_MODEL_PERIOD_MS);
-    printf("Menu thread:  CPU0, %dms, priority 30\n", THREAD_MENU_PERIOD_MS);
+    printf("Speed thread: request CPU0, %dms, priority 80\n", THREAD_SPEED_PERIOD_MS);
+    printf("Gyro thread:  request CPU0, %dms, priority 50\n", THREAD_GYRO_PERIOD_MS);
+    printf("Image thread: request CPU1, %dms, priority 60\n", THREAD_IMAGE_PERIOD_MS);
+    printf("Model thread: request CPU1, %dms, priority 70\n", THREAD_MODEL_PERIOD_MS);
+    printf("Menu thread:  request CPU0, %dms, priority 30\n", THREAD_MENU_PERIOD_MS);
     printf("\033[1;32mAll threads created successfully!\033[0m\n");
     printf("\033[1;32mNote: Run with 'sudo' for real-time priority!\033[0m\n");
     // 等待线程结束

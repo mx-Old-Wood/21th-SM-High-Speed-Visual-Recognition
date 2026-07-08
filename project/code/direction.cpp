@@ -1,21 +1,22 @@
 #include "direction.h"
 #include "sync_data.h"
+#include "detour.h"
 
 // gyroscope
 zf_device_imu imu_dev; // 定义陀螺仪的设备对象
-gyroscope gyro;
+gyroscope_t gyro;
 float imu_gyro_x = 0.0f, imu_gyro_y = 0.0f, imu_gyro_z = 0.0f;
 float imu_acc_x = 0.0f, imu_acc_y = 0.0f, imu_acc_z = 0.0f;
-quaternion_solution gyro_quaternion =
+quaternion_t gyro_quaternion =
 {
     .q0 = 1.0f,
 };
 float I_ex = 0.0f, I_ey = 0.0f, I_ez = 0.0f;
 float param_Kp = 0.17; // 0.17
 float param_Ki = 0.004; // 0.004
-gyro_deal_element gyro_element = {};
+gyro_deal_element_t gyro_element = {};
 // POS PID
-PID_Pos gyro_dir_inner, differ_dir_outer;
+pid_pos_t gyro_dir_inner, differ_dir_outer;
 // 角速度环 set_speed = 80
 float gyro_Kp = 1.28f;
 float gyro_Ki = 0.005f;
@@ -28,11 +29,14 @@ float angle_island_Kp = 7.0f;
 // 偏差环
 // ==================  80  100  120  140  150  160  170  180  190  200 ================== //
 // ================== 500  500  500  500  600  650  170  180  190  200 ================== //
-float differ_Kp1[] = {0.0, 0.0, 0.0, 0.0, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0};
+float differ_Kp1[] = {  0,   0,   0,   0, 0.1, 0.1, 0.1,   0,   0,   0};
 float differ_Kp2[] = {1.0, 1.2, 1.4, 1.6, 1.5, 1.6, 1.7, 1.0, 1.0, 1.0};
 float differ_Kd[]  = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+float island_Kp1[] = {0.2, 0.2, 0.25, 0.25, 0.3, 0.3, 0.3, 0.4,  0.4, 0.45};
+float island_Kp2[] = {1.0, 1.2,  1.4,  1.6, 1.7, 1.7, 1.8, 1.6, 1.65,  1.7};
+float island_Kd[]  = {1.0, 0.0,  0.0,  0.0, 0.0, 0.0, 0.0, 0.0,  0.0,  0.0};
 // 滤波
-low_pass_filter gyro_yaw_filter;
+low_pass_filter_t gyro_yaw_filter;
 
 //=================================================== 陀螺仪 =================================================
 /**
@@ -42,7 +46,7 @@ low_pass_filter gyro_yaw_filter;
  * @note 初始化陀螺仪，设置零点漂移
  * @author YuYu
  */
-void gyroscope_init(void)
+void gyroscope_t::init(void)
 {
     int16_t gyro_count = 0;
     // 计算陀螺仪零点漂移
@@ -108,7 +112,7 @@ static inline float gyro_calibrate(float raw, float offset, float scale, float d
  * @return 校准后的值
  * @author YuYu
  */
-void gyroscope_get_data(const sync_snapshot& snap)
+void gyroscope_t::get_data(const sync_snapshot& snap)
 {
     gyro.angular_acceleration.roll  = gyro_calibrate(imu_dev.get_acc_x(), gyro.init_velocity.acc_roll,  ACC_SCALE_FACTOR, ACC_STANDARD_DATA);
     gyro.angular_acceleration.pitch = gyro_calibrate(imu_dev.get_acc_y(), gyro.init_velocity.acc_pitch, ACC_SCALE_FACTOR, ACC_STANDARD_DATA);
@@ -129,7 +133,7 @@ void gyroscope_get_data(const sync_snapshot& snap)
     gyro_quaternion.gyro_roll  = gyro.angular_velocity.roll  * MY_PI / 180.0f;
     gyro_quaternion.gyro_pitch = gyro.angular_velocity.pitch * MY_PI / 180.0f;
     gyro_quaternion.gyro_yaw   = gyro.angular_velocity.yaw   * MY_PI / 180.0f;
-    gyroscope_deal_element(snap);
+    gyro_element.deal(snap);
 }
 
 /**
@@ -144,7 +148,7 @@ void gyroscope_get_data(const sync_snapshot& snap)
  * @note 四元数解算，根据陀螺仪数据和加速度数据更新四元数
  * @author YuYu
  */
-void gyroscope_update(float gx, float gy, float gz, float ax, float ay, float az)
+void quaternion_t::update(float gx, float gy, float gz, float ax, float ay, float az)
 {
     // 计算四元数微分方程中的半周期系数
     float halfT = 0.5 * delta_T;
@@ -210,10 +214,10 @@ void gyroscope_update(float gx, float gy, float gz, float ax, float ay, float az
  * @note 获取陀螺仪角度，包括滚转、俯仰、偏航
  * @author YuYu
  */
-void gyro_get_angle(void)
+void gyroscope_t::get_angle(void)
 {
-    // gyroscope_get_data();
-    gyroscope_update(gyro_quaternion.gyro_roll, gyro_quaternion.gyro_pitch, gyro_quaternion.gyro_yaw, gyro_quaternion.acc_roll, gyro_quaternion.acc_pitch, gyro_quaternion.acc_yaw);
+    // gyro.get_data();
+    gyro_quaternion.update(gyro_quaternion.gyro_roll, gyro_quaternion.gyro_pitch, gyro_quaternion.gyro_yaw, gyro_quaternion.acc_roll, gyro_quaternion.acc_pitch, gyro_quaternion.acc_yaw);
     float q0 = gyro_quaternion.q0;
     float q1 = gyro_quaternion.q1;
     float q2 = gyro_quaternion.q2;
@@ -230,12 +234,12 @@ void gyro_get_angle(void)
  * @note 处理陀螺仪数据，包括元素积分
  * @author YuYu
  */
-void gyroscope_deal_element(const sync_snapshot& snap)
+void gyro_deal_element_t::deal(const sync_snapshot& snap)
 {
     // 环岛积分
-    if (snap.judge_island_copy.left_island_type != 0 || snap.judge_island_copy.right_island_type != 0)
+    if (snap.island_copy.left.active() || snap.island_copy.right.active())
     {
-        gyro_get_angle();
+        gyro.get_angle();
         static float last_yaw;
         float delta_angle = gyro.angle.yaw - last_yaw;
         delta_angle += (delta_angle >  180.0f) ? -360.0f : (delta_angle < -180.0f) ?  360.0f : 0.0f;
@@ -270,7 +274,7 @@ float fast_sqrt(float x)
  * @param p PID结构体指针
  * @author YuYu
  */
-void PID_Pos::reset(void)
+void pid_pos_t::reset(void)
 {
     err = last_err = proportion = integral = differential = out = actual_out = 0.0f;
 }
@@ -347,7 +351,7 @@ void differ_outer_init(void)
  */
 void differ_outer_pid(const sync_snapshot& snap)
 {
-    bool island_statue = (snap.judge_island_copy.left_island_type != 0 || snap.judge_island_copy.right_island_type != 0);
+    bool island_statue = (snap.island_copy.left.active() || snap.island_copy.right.active());
     differ_dir_outer.Kp = island_statue ? angle_island_Kp : angle_Kp;
     differ_dir_outer.err = snap.angle_line_copy.differ_far;
     differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;
@@ -390,7 +394,7 @@ void differ_outer_pid(const sync_snapshot& snap)
  * @note 低通滤波
  * @author YuYu
  */
-float low_pass_filter::apply(float input, float alpha)
+float low_pass_filter_t::apply(float input, float alpha)
 {
     float y = alpha * input + (1.0f - alpha) * last_prev;
     last_prev = y;

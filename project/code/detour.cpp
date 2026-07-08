@@ -184,9 +184,9 @@ static bool detour_middle_avg(int row_start, int row_end, float *avg)
     int count = 0;
     for (int row = row_start; row <= row_end; row++)
     {
-        if (center.middle[row].flag == 1)
+        if (middle_line.middle[row].flag == 1)
         {
-            sum += (float)center.middle[row].column;
+            sum += (float)middle_line.middle[row].column;
             count++;
         }
     }
@@ -202,7 +202,7 @@ static float detour_middle_curve_score(void)
 {
     float far_avg = detour.entry_mid_col;
     float near_avg = detour.entry_mid_col;
-    int far_center = (int)angle_line.far;
+    int far_center = (int)differ.far;
 
     bool far_ok = detour_middle_avg(far_center - 4, far_center + 4, &far_avg);
     bool near_ok = detour_middle_avg(WANT_START_ROW - 12, WANT_START_ROW, &near_avg);
@@ -218,27 +218,27 @@ static float detour_entry_seed_from_track(uint8_t dir)
     float width_sum = 0.0f;
     int edge_count = 0;
     int width_count = 0;
-    int row_start = (int)angle_line.far;
+    int row_start = (int)differ.far;
     int row_end = row_start + DETOUR_ENTRY_SEED_ROWS;
     if (row_start < WANT_END_ROW) row_start = WANT_END_ROW;
     if (row_end > WANT_START_ROW + 1) row_end = WANT_START_ROW + 1;
 
     for (int row = row_start; row < row_end; row++)
     {
-        if (dir == 1 && verge.left[row].flag == 1)
+        if (dir == 1 && boundary.left[row].flag == 1)
         {
-            edge_sum += (float)verge.left[row].column;
+            edge_sum += (float)boundary.left[row].column;
             edge_count++;
         }
-        else if (dir == 2 && verge.right[row].flag == 1)
+        else if (dir == 2 && boundary.right[row].flag == 1)
         {
-            edge_sum += (float)verge.right[row].column;
+            edge_sum += (float)boundary.right[row].column;
             edge_count++;
         }
 
-        if (verge.left[row].flag == 1 && verge.right[row].flag == 1 && verge.right[row].column > verge.left[row].column)
+        if (boundary.left[row].flag == 1 && boundary.right[row].flag == 1 && boundary.right[row].column > boundary.left[row].column)
         {
-            width_sum += (float)(verge.right[row].column - verge.left[row].column);
+            width_sum += (float)(boundary.right[row].column - boundary.left[row].column);
             width_count++;
         }
     }
@@ -715,15 +715,15 @@ static bool detour_white_center_col(float *white_center)
             if (width < DETOUR_CORRIDOR_MIN_WIDTH)
                 continue;
 
-            float center = ((float)connected_rows[row_idx][i].left_col +
+            float middle_line = ((float)connected_rows[row_idx][i].left_col +
                             (float)connected_rows[row_idx][i].right_col) * 0.5f;
-            float score = -fabsf(center - last_center) + (float)width * DETOUR_RUN_WIDTH_GAIN;
+            float score = -fabsf(middle_line - last_center) + (float)width * DETOUR_RUN_WIDTH_GAIN;
             if (!found || score > best_score)
             {
                 found = true;
                 best_score = score;
                 best_width = width;
-                best_center = center;
+                best_center = middle_line;
             }
         }
 
@@ -859,17 +859,17 @@ static DetourScene detour_classify_scene(uint8_t dir, float curve_score,
 
 static int16_t detour_element_cross_blank_height(void)
 {
-    int16_t blank = judge_crossroad.left_blank_height;
-    if (judge_crossroad.right_blank_height > blank)
-        blank = judge_crossroad.right_blank_height;
+    int16_t blank = crossroad.left_blank_height;
+    if (crossroad.right_blank_height > blank)
+        blank = crossroad.right_blank_height;
     return blank;
 }
 
 static bool detour_element_cross_confirmed(uint8_t branch_rows, uint8_t branch_score)
 {
-    bool cross_event = judge_crossroad.cross_flag ||
-                       judge_crossroad.cross_left_flag ||
-                       judge_crossroad.cross_right_flag;
+    bool cross_event = crossroad.cross_type() ||
+                       crossroad.left_type() ||
+                       crossroad.right_type();
     if (!cross_event)
         return false;
 
@@ -877,8 +877,8 @@ static bool detour_element_cross_confirmed(uint8_t branch_rows, uint8_t branch_s
     bool branch_confirm = branch_rows >= DETOUR_ELEMENT_CROSS_BRANCH_ROWS ||
                           branch_score >= DETOUR_ELEMENT_CROSS_BRANCH_SCORE;
     bool blank_confirm = blank >= DETOUR_ELEMENT_CROSS_BLANK_HEIGHT;
-    bool both_edge_valid = (verge.left[angle_line.far].flag == 1 &&
-                            verge.right[angle_line.far].flag == 1);
+    bool both_edge_valid = (boundary.left[differ.far].flag == 1 &&
+                            boundary.right[differ.far].flag == 1);
     bool stable_straight = both_edge_valid &&
                            branch_rows <= DETOUR_ELEMENT_CROSS_STABLE_BRANCH_MAX &&
                            branch_score <= DETOUR_ELEMENT_CROSS_STABLE_BRANCH_MAX &&
@@ -1340,10 +1340,10 @@ static float detour_apply_red_guard(float target)
         return_target &&
         detour.red_guard_lost < DETOUR_YAW_GUARD_RELEASE_LOST_FRAMES)
     {
-        float center = (float)START_MIDDLE_COLUMN;
+        float middle_line = (float)START_MIDDLE_COLUMN;
         if (detour.dir == 1)
         {
-            float center_guard = center - DETOUR_GUARD_RETURN_CENTER_LIMIT;
+            float center_guard = middle_line - DETOUR_GUARD_RETURN_CENTER_LIMIT;
             float relaxed_left = (float)(detour.red_guard_left - DETOUR_GUARD_RETURN_MIN_CLEARANCE);
             safe_left = relaxed_left;
             if (safe_left < center_guard)
@@ -1351,7 +1351,7 @@ static float detour_apply_red_guard(float target)
         }
         else
         {
-            float center_guard = center + DETOUR_GUARD_RETURN_CENTER_LIMIT;
+            float center_guard = middle_line + DETOUR_GUARD_RETURN_CENTER_LIMIT;
             float relaxed_right = (float)(detour.red_guard_right + DETOUR_GUARD_RETURN_MIN_CLEARANCE);
             safe_right = relaxed_right;
             if (safe_right > center_guard)
@@ -1870,11 +1870,11 @@ static bool detour_visible_ref_col(float *ref_col)
     float base_ref = detour_ref_base_col();
     float weighted_sum = 0.0f;
     float weight_sum = 0.0f;
-    int far_row = (int)angle_line.far;
+    int far_row = (int)differ.far;
 
-    if (far_row >= WANT_END_ROW && far_row <= WANT_START_ROW && center.middle[far_row].flag == 1)
+    if (far_row >= WANT_END_ROW && far_row <= WANT_START_ROW && middle_line.middle[far_row].flag == 1)
     {
-        float visible_mid = (float)center.middle[far_row].column;
+        float visible_mid = (float)middle_line.middle[far_row].column;
         if (fabsf(visible_mid - base_ref) <= DETOUR_REF_ACCEPT_BAND)
         {
             weighted_sum += visible_mid;
@@ -2644,8 +2644,8 @@ void detour_state_update(void)
         if (model_type == 1 || model_type == 2)
         {
             uint8_t candidate_dir = (uint8_t)model_type;
-            float candidate_entry_mid = (center.middle[angle_line.far].flag == 1)
-                                        ? (float)center.middle[angle_line.far].column
+            float candidate_entry_mid = (middle_line.middle[differ.far].flag == 1)
+                                        ? (float)middle_line.middle[differ.far].column
                                         : (float)START_MIDDLE_COLUMN;
             detour.entry_mid_col = candidate_entry_mid;
             float entry_white = (float)START_MIDDLE_COLUMN;
@@ -2778,8 +2778,8 @@ void detour_state_update(void)
                    detour.encoder_dist, detour.lost_count, detour.dir);
         }
 
-        bool both_edge_valid = (verge.left[angle_line.far].flag == 1 && verge.right[angle_line.far].flag == 1);
-        float deviation = (float)fabs((float)START_MIDDLE_COLUMN - (float)center.middle[angle_line.far].column);
+        bool both_edge_valid = (boundary.left[differ.far].flag == 1 && boundary.right[differ.far].flag == 1);
+        float deviation = (float)fabs((float)START_MIDDLE_COLUMN - (float)middle_line.middle[differ.far].column);
         // 正常退出A:里程到位 且 双边线恢复齐 且 中线偏差小
         int32_t d_exit = detour_d_exit_current();
         bool normal_exit = (detour.encoder_dist >= d_exit && both_edge_valid && deviation < DETOUR_RECOVER_DEVIATION);
@@ -3080,7 +3080,7 @@ void detour_debug_print(void)
                    detour.pre_aim_cmd_diff, detour.pre_aim_yaw, detour.pre_aim_yaw_target,
                    detour_pre_aim_exit_name(), detour_scene_name(),
                    detour.entry_curve_score, detour.entry_white_center,
-                   detour.ref_mid_col, angle_line.differ_far,
+                   detour.ref_mid_col, differ.differ_far,
                    detour.red_guard_valid ? 1 : 0, detour.red_guard_left, detour.red_guard_right,
                    stop.detect_RGB_red ? 1 : 0);
         }
@@ -3091,8 +3091,8 @@ void detour_debug_print(void)
         if (++cnt >= 40) // 5ms*40=200ms
         {
             cnt = 0;
-            bool both_edge_valid = (verge.left[angle_line.far].flag == 1 && verge.right[angle_line.far].flag == 1);
-            float deviation = (float)fabs((float)START_MIDDLE_COLUMN - (float)center.middle[angle_line.far].column);
+            bool both_edge_valid = (boundary.left[differ.far].flag == 1 && boundary.right[differ.far].flag == 1);
+            float deviation = (float)fabs((float)START_MIDDLE_COLUMN - (float)middle_line.middle[differ.far].column);
             float ref_dev = (float)fabs(detour.target_col - detour.ref_mid_col);
             int32_t d_exit = detour_d_exit_current();
             bool normal_exit = (detour.encoder_dist >= d_exit && both_edge_valid && deviation < DETOUR_RECOVER_DEVIATION);
@@ -3137,7 +3137,7 @@ void detour_debug_print(void)
                    detour.cross_long_white_col, detour.cross_long_white_len,
                    detour_d_back_current(), d_exit, d_force_exit,
                    deviation, normal_exit, relaxed_exit, center_exit, red_exit_clear, force_exit, detour.rearm_frames,
-                   detour.dr_heading, angle_line.differ_far, stop.detect_RGB_red ? 1 : 0);
+                   detour.dr_heading, differ.differ_far, stop.detect_RGB_red ? 1 : 0);
         }
         // printf("[DETOUR] dist=%d\n", detour.encoder_dist);
     }

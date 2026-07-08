@@ -16,13 +16,13 @@ struct sync_snapshot; // 前向声明，定义在 sync_data.h
 #define delta_T                     (0.01f)      // 时间间隔
 
 extern zf_device_imu imu_dev;
-struct dir // 陀螺仪姿态角结构体
+struct dir_t // 陀螺仪姿态角结构体
 {
     float roll;
     float pitch;
     float yaw;
 };
-struct data // 陀螺仪数据结构体
+struct data_t // 陀螺仪数据结构体
 {
     float acc_roll;
     float acc_pitch;
@@ -31,18 +31,22 @@ struct data // 陀螺仪数据结构体
     float gyro_pitch;
     float gyro_yaw;
 };
-struct gyroscope // 陀螺仪数据结构体
+struct gyroscope_t // 陀螺仪数据结构体
 {
-    data init_velocity;         // 零漂
-    dir angular_acceleration;   // 角加速度
-    dir angular_velocity;       // 角速度
-    dir magnetometer;           // 磁力计
-    dir angle;                  // 角度
+    data_t init_velocity;         // 零漂
+    dir_t angular_acceleration;   // 角加速度
+    dir_t angular_velocity;       // 角速度
+    dir_t magnetometer;           // 磁力计
+    dir_t angle;                  // 角度
+
+    void init(void);
+    void get_data(const sync_snapshot& snap);
+    void get_angle(void);
 };
-extern struct gyroscope gyro;
+extern gyroscope_t gyro;
 extern float imu_acc_x, imu_acc_y, imu_acc_z;
 extern float imu_gyro_x, imu_gyro_y, imu_gyro_z;
-struct quaternion_solution // 四元数参数结构体
+struct quaternion_t // 四元数参数结构体
 {
     float acc_roll;
     float acc_pitch;
@@ -54,31 +58,30 @@ struct quaternion_solution // 四元数参数结构体
     float q1;
     float q2;
     float q3;
+
+    void update(float gx, float gy, float gz, float ax, float ay, float az);
 };
-extern struct quaternion_solution gyro_quaternion;
-struct gyro_deal_element // 陀螺仪处理元素结构体
+extern quaternion_t gyro_quaternion;
+struct gyro_deal_element_t // 陀螺仪处理元素结构体
 {
     float island;
-};
-extern struct gyro_deal_element gyro_element;
 
-void gyroscope_init(void); // 初始化陀螺仪
-void gyroscope_get_data(const sync_snapshot& snap); // 获取陀螺仪数据
-void gyroscope_update(float gx, float gy, float gz, float ax, float ay, float az); // 四元数解算
-void gyro_get_angle(void); // 获取陀螺仪角度
-void gyroscope_deal_element(const sync_snapshot& snap); // 处理陀螺仪数据
+    void deal(const sync_snapshot& snap);
+};
+extern gyro_deal_element_t gyro_element;
+
 float fast_sqrt(float x); // 快速平方根
 //=================================================== 陀螺仪 =================================================
 
 //=================================================== 转向环 =================================================
 #define GYROSCOPE_FILTER_ALPHA      (0.7f)      // 低通滤波系数
-#define SET_DIFFER_TYPE             (3)         // set_speed以80为基础，150前每次增加20,150后每次增加10
+#define SET_DIFFER_TYPE             (2)         // set_speed以80为基础，150前每次增加20,150后每次增加10
 #define LIMIT_TURN_MAX              (1.8f)      // 转向时最大差速
 #define INNER_FILTER_ALPHA          (0.35f)     // 陀螺仪数据滤波系数
-#define LIMIT_INNER_INTEGRAL        (0.6f)      // 角速度环积分限幅
-#define LIMIT_INNER_OUT             (0.8f)      // 角速度环输出限幅
+#define LIMIT_INNER_INTEGRAL        (0.4f)      // 角速度环积分限幅
+#define LIMIT_INNER_OUT             (0.6f)      // 角速度环输出限幅
 
-struct PID_Pos // 位置式PID
+struct pid_pos_t // 位置式PID
 {
     float Kp;                       // Kp
     float Ki;                       // Ki
@@ -97,19 +100,22 @@ struct PID_Pos // 位置式PID
     float out;                      // PID输出
     float actual_out;               // 实际输出
 
-    PID_Pos() : Kp(0), Ki(0), Kd(0), pin(0), set(0), actual(0),
+    pid_pos_t() : Kp(0), Ki(0), Kd(0), pin(0), set(0), actual(0),
                 err(0), last_err(0), proportion(0), integral(0),
                 differential(0), limit_integral(0), limit_differential(0),
                 limit_actual_out(0), out(0), actual_out(0) {}
     void reset();
 };
-extern struct PID_Pos gyro_dir_inner, differ_dir_outer;
+extern pid_pos_t gyro_dir_inner, differ_dir_outer;
 extern float angle_Kp; // 角度环Kp
 extern float angle_Ki; // 角度环Ki
 extern float angle_Kd; // 角度环Kd
 extern float differ_Kp1[10]; // 偏差环Kp1
 extern float differ_Kp2[10]; // 偏差环Kp2
-extern float differ_Kd[10]; // 偏差环Kd
+extern float differ_Kd[10];  // 偏差环Kd
+extern float island_Kp1[10]; // 环岛偏差环Kp1
+extern float island_Kp2[10]; // 环岛偏差环Kp2
+extern float island_Kd[10];  // 环岛偏差环Kd
 
 void dir_inner_init(void); // 初始化转向环PID
 void dir_inner_pid(void); // 转向环PID
@@ -118,14 +124,14 @@ void differ_outer_pid(const sync_snapshot& snap); // 偏差环PID
 //=================================================== 转向环 =================================================
 
 //=================================================== 滤波 =================================================
-struct low_pass_filter // 低通滤波结构体
+struct low_pass_filter_t // 低通滤波结构体
 {
     float last_prev;   // 上一次输出值
 
-    low_pass_filter() : last_prev(0) {}
+    low_pass_filter_t() : last_prev(0) {}
     float apply(float input, float alpha);
 };
-extern low_pass_filter gyro_yaw_filter;
+extern low_pass_filter_t gyro_yaw_filter;
 //=================================================== 滤波 =================================================
 
 #endif
