@@ -203,6 +203,8 @@ void speed_calculate_dir(const sync_snapshot& snap)
             float steer_factor = speed_factor;
             if (detour_active && steer_factor < DETOUR_STEER_FACTOR_MIN)
                 steer_factor = DETOUR_STEER_FACTOR_MIN;
+            else if (slow_active && steer_factor < DETOUR_SLOW_STEER_FACTOR_MIN)
+                steer_factor = DETOUR_SLOW_STEER_FACTOR_MIN;
 
             // 绕行期间前进速度与差速权限分离:压低前进速度时仍保留横移能力。
             float speed_differ_out = gyro_dir_inner.actual_out;

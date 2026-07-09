@@ -14,6 +14,7 @@ struct sync_snapshot; // 前向声明，定义在 sync_data.h
 #define TURN_SPEED                          (0.7f)  // 转弯速度系数
 #define DETOUR_SPEED_FACTOR_RISE_STEP       (0.02f) // SLOW_DOWN 到绕行速度系数的爬升步长(5ms/次)
 #define DETOUR_SPEED_FACTOR_FALL_STEP       (0.04f) // 绕行风险压速时速度系数下降步长(5ms/次)
+#define DETOUR_SLOW_STEER_FACTOR_MIN        (0.45f) // SLOW_DOWN 低速等待模型时保留的最小转向权限
 #define DETOUR_STEER_FACTOR_MIN             (0.60f) // 绕行压速时差速转向权限下限,避免近障碍横移不足
 #define ERROR_INTEGRAL                      (40)    // 积分分离
 

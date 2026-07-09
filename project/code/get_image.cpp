@@ -727,7 +727,8 @@ void differ_t::deal_differ(void)
                            + (island_type ? island_Kp2[SET_DIFFER_TYPE] : differ_Kp2[SET_DIFFER_TYPE]) * differ_far
                            + (island_type ? island_Kd[SET_DIFFER_TYPE] : differ_Kd[SET_DIFFER_TYPE]) * (differ_far - last_differ_far);
     // 模型转向/回赛道阶段使用更大的图像偏差上限
-    float image_differ_max = detour_is_active() ? MODEL_IMAGE_DIFFER_MAX : IMAGE_DIFFER_MAX;
+    bool detour_control = detour_is_active() || detour.state == DETOUR_SLOW_DOWN;
+    float image_differ_max = detour_control ? MODEL_IMAGE_DIFFER_MAX : IMAGE_DIFFER_MAX;
     differ_far = limit_value(image_differ_err, image_differ_max, -image_differ_max);
 }
 
@@ -756,7 +757,12 @@ void differ_t::calculate_far(void)
     else
     {
         // 绕行阶段:误差由 detour 模块统一计算
-        if (detour_is_active())
+        if (detour.state == DETOUR_SLOW_DOWN)
+        {
+            differ_far = 0.0f;
+            last_differ_far = differ_far;
+        }
+        else if (detour_is_active())
         {
             differ_far = detour_differ();
             float far_differ_max = MODEL_FAR_DIFFER_MAX;

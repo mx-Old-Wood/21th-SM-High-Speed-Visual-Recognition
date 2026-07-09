@@ -357,7 +357,7 @@ void differ_outer_pid(const sync_snapshot& snap)
     differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;
     // 绕行期间不累积积分，防止BIAS偏移导致饱和
     static bool last_detour_flag;
-    bool detour_flag = detour_is_active();
+    bool detour_flag = detour_is_active() || detour.state == DETOUR_SLOW_DOWN;
     if (!detour_flag)
     {
         // 偏差过零时清零积分，防止出弯后残留偏置
