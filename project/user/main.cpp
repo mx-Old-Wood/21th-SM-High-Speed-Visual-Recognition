@@ -253,8 +253,8 @@ void thread_gyro()
 // 图像控制
 void thread_image_control()
 {
-    // 设置CPU1，优先级60
-    thread_cpu_and_priority(1, 60);
+    // 单核系统：图像线程绑定 CPU0，优先级60
+    thread_cpu_and_priority(0, 60);
     auto next = std::chrono::steady_clock::now();
     // 预分配 OTSU 临时缓冲和 image_buffer 包装，避免每帧构造和 memcpy
     cv::Mat otsu_temp;
@@ -272,7 +272,7 @@ void thread_image_control()
             {
                 system_delay_ms(BLDC_START_WAIT_TIME); // 等待BLDC起动(1000ms)
                 #if 1 == USE_BLDC
-                bldc_control_start(); // BLDC控制起动
+                BLDC_control.start(); // BLDC控制起动
                 #endif
                 BLDC_control.start_lock = true;
                 #if 1 == USE_REMOTE_CONTROL
@@ -409,14 +409,33 @@ void thread_image_control()
 // 模型识别
 void thread_model()
 {
-    // 设置CPU1，优先级70
-    thread_cpu_and_priority(1, 70);
+    // 单核系统：模型线程绑定 CPU0，优先级70
+    thread_cpu_and_priority(0, 70);
     auto next = std::chrono::steady_clock::now();
     static uint8_t red_detect_count = 0;
     while (system_running.load())
     {
         if (system_self_lock && green_detect && BLDC_control.start_lock)
         {
+            if (roadblock.active())
+            {
+                stop.detect_RGB_red = false;
+                model_type = 0;
+                last_model_type = 0;
+                detour.state = DETOUR_NORMAL;
+                detour.dir = 0;
+                detour.slowdown_frames = 0;
+                detour.wait_red_clear = false;
+                red_detect_count = 0;
+                next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                auto now = std::chrono::steady_clock::now();
+                if (next < now)
+                {
+                    next = now + std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                }
+                std::this_thread::sleep_until(next);
+                continue;
+            }
             // 绕行阶段与正常循迹使用不同的红色块检测区域
             int16_t red_min_row = DETECT_MIN_ROW;
             int16_t red_max_row = DETECT_MAX_ROW;
@@ -556,8 +575,8 @@ int main(int, char**)
     std::thread menu_thread(thread_menu);
     printf("Speed thread: request CPU0, %dms, priority 80\n", THREAD_SPEED_PERIOD_MS);
     printf("Gyro thread:  request CPU0, %dms, priority 50\n", THREAD_GYRO_PERIOD_MS);
-    printf("Image thread: request CPU1, %dms, priority 60\n", THREAD_IMAGE_PERIOD_MS);
-    printf("Model thread: request CPU1, %dms, priority 70\n", THREAD_MODEL_PERIOD_MS);
+    printf("Image thread: request CPU0, %dms, priority 60\n", THREAD_IMAGE_PERIOD_MS);
+    printf("Model thread: request CPU0, %dms, priority 70\n", THREAD_MODEL_PERIOD_MS);
     printf("Menu thread:  request CPU0, %dms, priority 30\n", THREAD_MENU_PERIOD_MS);
     printf("\033[1;32mAll threads created successfully!\033[0m\n");
     printf("\033[1;32mNote: Run with 'sudo' for real-time priority!\033[0m\n");

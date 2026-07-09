@@ -694,6 +694,13 @@ void search_roadblock(void)
                 if (image_middle_white && image_judge && has_brick_red)
                 {
                     roadblock.start_left();
+                    stop.detect_RGB_red = false;
+                    model_type = 0;
+                    last_model_type = 0;
+                    detour.state = DETOUR_NORMAL;
+                    detour.dir = 0;
+                    detour.slowdown_frames = 0;
+                    detour.wait_red_clear = false;
                 }
                 // printf("image_middle_white = %d, image_judge = %d, has_brick_red = %d\n", image_middle_white, image_judge, has_brick_red);
             }
@@ -716,6 +723,13 @@ void search_roadblock(void)
                 if (image_middle_white && image_judge && has_brick_red)
                 {
                     roadblock.start_right();
+                    stop.detect_RGB_red = false;
+                    model_type = 0;
+                    last_model_type = 0;
+                    detour.state = DETOUR_NORMAL;
+                    detour.dir = 0;
+                    detour.slowdown_frames = 0;
+                    detour.wait_red_clear = false;
                 }
                 // printf("image_middle_white = %d, image_judge = %d, has_brick_red = %d\n", image_middle_white, image_judge, has_brick_red);
             }
@@ -828,10 +842,17 @@ void search_ramp(void)
         int16_t left_count = encoder.left;
         int16_t right_count = encoder.right;
         ramp.encoder_count += (int32_t)left_count + (int32_t)right_count;
-        if (ramp.encoder_count > RAMP_DISTANCE)
+        if (ramp.encoder_count < RAMP_DECREASE_DISTANCE)
+        {
+            ramp.type = RAMP_DECREASE;
+        }
+        else if (ramp.encoder_count < RAMP_RECOVER_DISTANCE)
+        {
+            ramp.type = RAMP_RECOVER;
+        }
+        else
         {
             ramp.reset_state();
-            ;
             cooldown.set_ramp(100); // 完成坡道后设置冷却时间
         }
         // printf("ramp.encoder_count = %d\n", ramp.encoder_count);
