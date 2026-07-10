@@ -272,7 +272,7 @@ void thread_image_control()
             {
                 system_delay_ms(BLDC_START_WAIT_TIME); // 等待BLDC起动(1000ms)
                 #if 1 == USE_BLDC
-                bldc_control_start(); // BLDC控制起动
+                BLDC_control.start(); // BLDC控制起动
                 #endif
                 BLDC_control.start_lock = true;
                 #if 1 == USE_REMOTE_CONTROL

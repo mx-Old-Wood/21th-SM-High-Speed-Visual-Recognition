@@ -8,8 +8,8 @@
 #define  MIN_START_AERA             (2000.0)    // 最小发车面积阈值 2000.0 ( < 4000 )
 #define  MIN_AREA                   (0.0)       // 最小色块面积 55cm 90.0
 #define  MAX_AREA                   (1840.0)    // 最大色块面积 15cm 840.0
-#define  DEAL_MODEL_AREA            (100.0)     // 模型识别最小面积阈值 彩钻风100 35cm,灵眼100 30cm
-#define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 20cm 600.0
+#define  DEAL_MODEL_AREA            (60.0)     // 模型识别最小面积阈值 彩钻风100 35cm,灵眼100 30cm
+#define  MAX_MODEL_AREA             (1000.0)     // 模型识别最大面积阈值 20cm 600.0
 #define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
 
 struct FindBlockResult // 寻找红色色块结果结构体
