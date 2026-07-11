@@ -1,6 +1,5 @@
 #include "get_image.h"
 #include "direction.h"
-#include "detour.h"
 
 // 原始图像
 uint8_t image_buffer[ROW][COL]; // 图像缓冲区
@@ -27,89 +26,6 @@ differ_t differ =
 };
 
 //=================================================== 原始图像 =================================================
-static inline int16_t clamp_image_column(int16_t column)
-{
-    if (column < 0)
-        return 0;
-    if (column >= COL)
-        return COL - 1;
-    return column;
-}
-
-static void draw_vertical_debug_line(int16_t column, uint8_t start_row, uint8_t end_row, uint8_t color, bool dashed, bool guard)
-{
-    if (start_row > end_row)
-    {
-        uint8_t temp = start_row;
-        start_row = end_row;
-        end_row = temp;
-    }
-    if (end_row >= ROW)
-        end_row = ROW - 1;
-
-    column = clamp_image_column(column);
-    int16_t left_guard = clamp_image_column(column - 1);
-    int16_t right_guard = clamp_image_column(column + 1);
-
-    for (uint8_t row = start_row; row <= end_row; row++)
-    {
-        bool line_on = !dashed || (((row - start_row) % 6) < 4);
-        if (line_on)
-        {
-            if (guard)
-            {
-                image_buffer[row][left_guard] = BLACK;
-                image_buffer[row][right_guard] = BLACK;
-            }
-            image_buffer[row][column] = color;
-        }
-        else if (guard)
-        {
-            image_buffer[row][column] = BLACK;
-        }
-    }
-}
-
-static void draw_detour_corridor_target(void)
-{
-    if (!detour_is_active() || detour.target_col <= 0.0f)
-        return;
-
-    if (detour.ref_mid_col > 0.0f)
-    {
-        draw_vertical_debug_line((int16_t)(detour.ref_mid_col + 0.5f), WANT_END_ROW, WANT_START_ROW, 180, true, false);
-    }
-    draw_vertical_debug_line((int16_t)(detour.target_col + 0.5f), WANT_END_ROW, WANT_START_ROW,
-                             detour.edge_valid ? WHITE : 180, !detour.edge_valid, true);
-}
-
-static void draw_detour_locked_edge(void)
-{
-    if (!detour_is_active() || (detour.dir != 1 && detour.dir != 2))
-        return;
-
-    for (uint8_t row = WANT_END_ROW; row <= WANT_START_ROW; row++)
-    {
-        verge_t *edge = (detour.dir == 1) ? &boundary.left[row] : &boundary.right[row];
-        if (edge->flag != 1)
-            continue;
-
-        int16_t col = clamp_image_column(edge->column);
-        int16_t guard_inner = (detour.dir == 1) ? clamp_image_column(col + 1) : clamp_image_column(col - 1);
-        int16_t guard_outer = (detour.dir == 1) ? clamp_image_column(col - 1) : clamp_image_column(col + 1);
-
-        image_buffer[row][guard_outer] = BLACK;
-        image_buffer[row][guard_inner] = BLACK;
-        image_buffer[row][col] = WHITE;
-
-        if ((row % 4) == 0)
-        {
-            int16_t tick = (detour.dir == 1) ? clamp_image_column(col + 2) : clamp_image_column(col - 2);
-            image_buffer[row][tick] = WHITE;
-        }
-    }
-}
-
 /**
  * @brief 上位机显示图像
  * @param void
@@ -229,8 +145,6 @@ void upper_display_image(void)
         image_buffer[model_control.block_y][model_control.block_x] = WHITE;
     }
     #endif
-    draw_detour_locked_edge();
-    draw_detour_corridor_target();
 }
 
 /**
@@ -705,8 +619,6 @@ void middle_line_t::smooth_middle_line(void)
 
 //=================================================== 偏差处理 =================================================
 /**
-
-
  * @brief 计算图像误差
  * @param void
  * @return void
@@ -726,9 +638,7 @@ void differ_t::deal_differ(void)
     float image_differ_err = (island_compensate ? island_Kp1[SET_DIFFER_TYPE] : differ_Kp1[SET_DIFFER_TYPE]) * (differ_far * fabs(differ_far))/AMPLIFICATION_DIFFER
                            + (island_type ? island_Kp2[SET_DIFFER_TYPE] : differ_Kp2[SET_DIFFER_TYPE]) * differ_far
                            + (island_type ? island_Kd[SET_DIFFER_TYPE] : differ_Kd[SET_DIFFER_TYPE]) * (differ_far - last_differ_far);
-    // 模型转向/回赛道阶段使用更大的图像偏差上限
-    float image_differ_max = detour_is_active() ? MODEL_IMAGE_DIFFER_MAX : IMAGE_DIFFER_MAX;
-    differ_far = limit_value(image_differ_err, image_differ_max, -image_differ_max);
+    differ_far = limit_value(image_differ_err, IMAGE_DIFFER_MAX, -IMAGE_DIFFER_MAX);
 }
 
 /**
@@ -748,48 +658,42 @@ void differ_t::calculate_far(void)
     #else
         uint8_t far_line = far_prospect[SET_DIFFER_TYPE];
     #endif
+    int16_t ref_column = detour.active() ? detour.target_middle_column : START_MIDDLE_COLUMN;
+    // 绕行期间使用固定前瞻行，不受速度影响
+    if (detour.active())
+        far_line = DETOUR_ANGLE_LINE;
     if (ramp.active()) // 坡道
     {
-        differ_far = START_MIDDLE_COLUMN - middle_line.middle[RAMP_DIFFER_ROW].column;
+        differ_far = ref_column - middle_line.middle[RAMP_DIFFER_ROW].column;
         differ_far = limit_value(differ_far, RAMP_MAX_DIFFER, -RAMP_MAX_DIFFER);
     }
     else
     {
-        // 绕行阶段:误差由 detour 模块统一计算
-        if (detour_is_active())
+        int16_t i = 0;
+        uint8_t far_count = 0;
+        float far_sum_differ = 0.0;
+        // 从 far_line 开始查找远端误差(正常循迹)
+        for (i = far_line; i >= (far_line - 4); i--) // 连续五行计算偏差
         {
-            differ_far = detour_differ();
-            float far_differ_max = MODEL_FAR_DIFFER_MAX;
-            differ_far = limit_value(differ_far, far_differ_max, -far_differ_max);
-            last_differ_far = differ_far;
+            far_count++;
+            if (i <= middle_line.middle_end_row)
+                far_sum_differ += (ref_column - middle_line.middle[middle_line.middle_end_row].column);
+            else
+                far_sum_differ += (ref_column - middle_line.middle[i].column);
         }
-        else
-        {
-            int16_t i = 0;
-            uint8_t far_count = 0;
-            float far_sum_differ = 0.0;
-            // 从 far_line 开始查找远端误差(正常循迹)
-            for (i = far_line; i >= (far_line - 4); i--) // 连续五行计算偏差
-            {
-                far_count++;
-                if (i <= middle_line.middle_end_row)
-                    far_sum_differ += (START_MIDDLE_COLUMN - middle_line.middle[middle_line.middle_end_row].column);
-                else
-                    far_sum_differ += (START_MIDDLE_COLUMN - middle_line.middle[i].column);
-            }
-            // 计算远端误差
-            float now_differ = far_sum_differ/far_count;
-            raw_delta = now_differ - last_raw_differ; // 滤波前提取原始差分（微分先行）
-            last_raw_differ = now_differ;
-            differ_far = FAR_DIFFER_FILTER * now_differ + (1 - FAR_DIFFER_FILTER) * last_differ_far; // 互补滤波
-            if (island.left.type2() || island.left.type3() || island.left.type4())
-                differ_far = differ_far > ISLAND_MIN_DIFFER ? differ_far : ISLAND_MIN_DIFFER;
-            else if (island.right.type2() || island.right.type3() || island.right.type4())
-                differ_far = differ_far < -ISLAND_MIN_DIFFER ? differ_far : -ISLAND_MIN_DIFFER;
-            differ_far = limit_value(differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
-            last_differ_far = differ_far;
-        }
+        // 计算远端误差
+        float now_differ = far_sum_differ/far_count;
+        raw_delta = now_differ - last_raw_differ; // 滤波前提取原始差分（微分先行）
+        last_raw_differ = now_differ;
+        differ_far = FAR_DIFFER_FILTER * now_differ + (1 - FAR_DIFFER_FILTER) * last_differ_far; // 互补滤波
+        if (island.left.type2() || island.left.type3() || island.left.type4())
+            differ_far = differ_far > ISLAND_MIN_DIFFER ? differ_far : ISLAND_MIN_DIFFER;
+        else if (island.right.type2() || island.right.type3() || island.right.type4())
+            differ_far = differ_far < -ISLAND_MIN_DIFFER ? differ_far : -ISLAND_MIN_DIFFER;
+        differ_far = limit_value(differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
+        last_differ_far = differ_far;
     }
+    detour.detour_return_state();
     // printf("far_line = %d\r\n", far_line);
     // printf("differ_far = %f\r\n", differ_far);
 }

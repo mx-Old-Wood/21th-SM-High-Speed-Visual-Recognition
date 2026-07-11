@@ -37,62 +37,6 @@ island_t island =
 zf_driver_gpio  beep(BEEP_PATH, O_RDWR);
 uint8_t element_debug = 0; // 菜单元素测试标志
 element_reminder_t element_reminder_state;
-struct detour_element_snapshot
-{
-    cooldown_t         cooldown_state;
-    crossroad_t        crossroad_state;
-    zebra_line_t       zebra_state;
-    roadblock_t        roadblock_state;
-    ramp_t             ramp_state;
-    island_t           island_state;
-    gyro_deal_element_t  gyro_state;
-    element_reminder_t element_reminder_state;
-    bool valid;
-
-    detour_element_snapshot() : valid(false) {}
-};
-static detour_element_snapshot detour_snapshot;
-
-static bool element_state_active(void)
-{
-    return crossroad.cross_type() || crossroad.left_type() || crossroad.right_type()
-           || zebra_line.detecte_type()
-           || roadblock.left_mode() || roadblock.right_mode()
-           || ramp.active()
-           || island.left.active() || island.right.active();
-}
-
-static void clear_element_state_for_detour(void)
-{
-    crossroad.reset_state();
-    crossroad.left_blank_height = 0;
-    crossroad.right_blank_height = 0;
-
-    zebra_line.reset_state();
-
-    roadblock.reset_state();
-
-    ramp.reset_state();
-
-    island.out_island_flag = false;
-    island.left.reset_state();
-    island.left.type1_flag = false;
-    island.left.type2_k = 0.0f;
-    island.left.type2_b = 0.0f;
-    island.left.type4_k = 0.0f;
-    island.left.type4_b = 0.0f;
-    island.right.reset_state();
-    island.right.type1_flag = false;
-    island.right.type2_k = 0.0f;
-    island.right.type2_b = 0.0f;
-    island.right.type4_k = 0.0f;
-    island.right.type4_b = 0.0f;
-
-    gyro_element.island = 0;
-
-    element_reminder_state.reset_state();
-    beep.set_level(0);
-}
 
 //=================================================== 基础循迹 =================================================
 void search_edge_init(void)
@@ -694,13 +638,6 @@ void search_roadblock(void)
                 if (image_middle_white && image_judge && has_brick_red)
                 {
                     roadblock.start_left();
-                    stop.detect_RGB_red = false;
-                    model_type = 0;
-                    last_model_type = 0;
-                    detour.state = DETOUR_NORMAL;
-                    detour.dir = 0;
-                    detour.slowdown_frames = 0;
-                    detour.wait_red_clear = false;
                 }
                 // printf("image_middle_white = %d, image_judge = %d, has_brick_red = %d\n", image_middle_white, image_judge, has_brick_red);
             }
@@ -723,13 +660,6 @@ void search_roadblock(void)
                 if (image_middle_white && image_judge && has_brick_red)
                 {
                     roadblock.start_right();
-                    stop.detect_RGB_red = false;
-                    model_type = 0;
-                    last_model_type = 0;
-                    detour.state = DETOUR_NORMAL;
-                    detour.dir = 0;
-                    detour.slowdown_frames = 0;
-                    detour.wait_red_clear = false;
                 }
                 // printf("image_middle_white = %d, image_judge = %d, has_brick_red = %d\n", image_middle_white, image_judge, has_brick_red);
             }
@@ -1509,60 +1439,18 @@ void search_right_island(void)
 }
 //=================================================== 环岛 =================================================
 
-//=================================================== 调试 =================================================
-void freeze_element_state_for_detour(void)
-{
-    detour_snapshot.cooldown_state = cooldown;
-    detour_snapshot.crossroad_state = crossroad;
-    detour_snapshot.zebra_state = zebra_line;
-    detour_snapshot.roadblock_state = roadblock;
-    detour_snapshot.ramp_state = ramp;
-    detour_snapshot.island_state = island;
-    detour_snapshot.gyro_state = gyro_element;
-    detour_snapshot.element_reminder_state = element_reminder_state;
-    detour_snapshot.valid = true;
-
-    clear_element_state_for_detour();
-}
-
-void restore_element_state_after_detour(void)
-{
-    if (!detour_snapshot.valid)
-    {
-        clear_element_state_for_detour();
-        return;
-    }
-
-    cooldown = detour_snapshot.cooldown_state;
-    crossroad = detour_snapshot.crossroad_state;
-    zebra_line = detour_snapshot.zebra_state;
-    roadblock = detour_snapshot.roadblock_state;
-    ramp = detour_snapshot.ramp_state;
-    island = detour_snapshot.island_state;
-    gyro_element = detour_snapshot.gyro_state;
-    element_reminder_state = detour_snapshot.element_reminder_state;
-    detour_snapshot.valid = false;
-
-    beep.set_level(element_state_active() ? 1 : 0);
-}
-
 void judge_element(void)
 {
     /************************************************************
      *   元素判断顺序
      *   斑马线 -> 十字路口 -> 坡道 -> 避障 -> 环岛 -> 直道
      *   已有元素判断时不进行其余元素判断，降低元素判断之间的干扰，直道除外(十字补线之后可以当作直道)
-     *
-     *   绕行期间（detour_is_active()）：
-     *   不进行任何元素判断，保留进入绕行前的元素状态（例如环岛3阶段）
      ************************************************************/
+    // 绕行期间不判断任何元素
+    if (detour.active())
+        return;
     if (integral_limit_flag == 1 || element_debug == 1)
     {
-        if (detour_is_active())
-        {
-            element_reminder();
-            return;
-        }
         // 坡道冷却期间不判断任何元素
         if (cooldown.ramp_active())
         {
@@ -1575,16 +1463,16 @@ void judge_element(void)
         bool no_ramp      = !ramp.active();
         bool no_roadblock = !roadblock.active();
         bool no_island    = island.left.none_type() && island.right.none_type();
-        // 斑马线（需十字/坡道/避障/环岛均未触发且非绕行）
+        // 斑马线（需十字/坡道/避障/环岛均未触发）
         if (no_cross && no_ramp && no_roadblock && no_island)
             search_zebra_line();
-        // 十字路口（需斑马线未确认、坡道/避障/环岛未触发且非绕行）
+        // 十字路口（需斑马线未确认、坡道/避障/环岛未触发）
         if (no_zebra && no_ramp && no_roadblock && no_island)
             search_cross_road();
-        // 坡道（需斑马线未确认、十字/避障/环岛未触发且非绕行）
+        // 坡道（需斑马线未确认、十字/避障/环岛未触发）
         if (no_zebra && no_cross && no_roadblock && no_island)
             search_ramp();
-        // 避障（需斑马线未确认、十字/坡道/环岛未触发且非绕行）
+        // 避障（需斑马线未确认、十字/坡道/环岛未触发）
         if (no_zebra && no_cross && no_ramp && no_island)
             search_roadblock();
         // 左环岛（需斑马线未确认、十字/坡道/避障/右环岛未触发）

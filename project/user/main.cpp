@@ -20,7 +20,7 @@ std::atomic<int16_t> remote_cmd_right{0}; // 遥控右轮速度命令（图像�
 #define THREAD_SPEED_PERIOD_MS      (5)
 #define THREAD_GYRO_PERIOD_MS       (10)
 #define THREAD_IMAGE_PERIOD_MS      (15) // 60帧
-#define THREAD_MODEL_PERIOD_MS      (25) // 40帧
+#define THREAD_MODEL_PERIOD_MS      (20) // 50帧
 #define THREAD_MENU_PERIOD_MS       (50)
 
 std::atomic<bool> system_running{true}; // 退出控制
@@ -157,24 +157,6 @@ void thread_speed_control()
             if (PIT_5ms_count % 2 == 0)
                 dir_inner_pid(); // 转向环(10ms)
             speed_control(snap); // 速度控制(5ms)
-            if (stop.misjudge_flag)
-            {
-                static uint16_t misjudge_count = 0;
-                if (detour.state != DETOUR_NORMAL)
-                {
-                    misjudge_count = 0;
-                }
-                else
-                {
-                    misjudge_count++;
-                    if (misjudge_count > 200) // 1.0s
-                    {
-                        stop.misjudge_flag = false;
-                        misjudge_count = 0;
-                        // Vehicle 直行通过由 detour.wait_red_clear 在红块消失后复位。
-                    }
-                }
-            }
             #elif 1 == USE_REMOTE_CONTROL
             // 远程遥控逻辑：读取上位机指令，直接驱动电机
             {
@@ -295,8 +277,13 @@ void thread_image_control()
                     float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
                     cv::threshold(gray_wrapper, img_buf, (OTSU_threshold - 10), 255, cv::THRESH_BINARY);
                     // 图像处理逻辑
-                    if (!stop.misjudge_flag)
-                        motor_control_stop();
+                    if (!detour.active())
+                    {
+                        if (detour.stop_guard())
+                            detour.tick_stop_guard();
+                        else
+                            motor_control_stop();
+                    }
                     search_image_edge();
                     middle_line.obtain_middle_line(boundary);
                     // 发布双缓冲快照供速度/陀螺仪线程读取
@@ -422,10 +409,7 @@ void thread_model()
                 stop.detect_RGB_red = false;
                 model_type = 0;
                 last_model_type = 0;
-                detour.state = DETOUR_NORMAL;
-                detour.dir = 0;
-                detour.slowdown_frames = 0;
-                detour.wait_red_clear = false;
+                detour.reset_state();
                 red_detect_count = 0;
                 next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
                 auto now = std::chrono::steady_clock::now();
@@ -436,53 +420,65 @@ void thread_model()
                 std::this_thread::sleep_until(next);
                 continue;
             }
-            // 绕行阶段与正常循迹使用不同的红色块检测区域
-            int16_t red_min_row = DETECT_MIN_ROW;
-            int16_t red_max_row = DETECT_MAX_ROW;
-            int16_t red_min_col = DETECT_MIN_COLUMN;
-            int16_t red_max_col = DETECT_MAX_COLUMN;
-
-            if (detour_is_active())
+            // 退出绕行后冷却期，防止立即重新检测到同一色块
+            detour.tick_cool();
+            debug_information::detour_debug(4); // 每40帧(~0.1s)输出一次
+            // 环岛1/2/4/5阶段不寻找红色色块，只有3阶段寻找
+            bool island_block_red = (island.left.active() && island.left.type != ISLAND_TYPE3)
+                                  || (island.right.active() && island.right.type != ISLAND_TYPE3);
+            if (island_block_red)
             {
-                // 绕行阶段：扩大检测区域到图像边界，以准确判断红色块是否真正消失
-                red_max_row = DETOUR_DETECT_MAX_ROW;
-                red_min_col = DETOUR_DETECT_MIN_COL;
-                red_max_col = DETOUR_DETECT_MAX_COL;
+                stop.detect_RGB_red = false;
+                next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                auto now = std::chrono::steady_clock::now();
+                if (next < now)
+                    next = now + std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                std::this_thread::sleep_until(next);
+                continue;
             }
-            else
+            // 冷却期间跳过红色色块检测
+            if (detour.cool())
             {
-                // 正常循迹：用赛道边界动态计算列边界（半分辨率→原始坐标×2）
-                uint8_t far_row = differ.far;
-                if (boundary.left[far_row].flag == 1 && boundary.right[far_row].flag == 1)
-                {
-                    int16_t left_col  = (int16_t)boundary.left[far_row].column * 2 + 10;   // 向内收缩10原始像素
-                    int16_t right_col = (int16_t)boundary.right[far_row].column * 2 - 10;
-                    if (left_col < right_col - 40)  // 最小有效宽度40
-                    {
-                        red_min_col = left_col;
-                        red_max_col = right_col;
-                    }
-                }
+                stop.detect_RGB_red = false;
+                next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                auto now = std::chrono::steady_clock::now();
+                if (next < now)
+                    next = now + std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                std::this_thread::sleep_until(next);
+                continue;
             }
-            // 红色色块检测：未检测到时每2帧检测一次，检测到后或转向阶段每帧都检测
-            if (stop.detect_RGB_red == true || detour_is_active())
+            // 红色色块检测：未检测到时每2帧检测一次，检测到后每帧都检测
+            if (stop.detect_RGB_red == true)
             {
-                detect_red_block(red_min_row, red_max_row, red_min_col, red_max_col);
+                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+                debug_information::detour_turn_debug(1); // 每次有效红块检测都输出
+                // 色块消失 → 绕行二阶段(继续保持偏移)
+                if (detour.active() && !stop.detect_RGB_red)
+                    detour.detour_keep_state();
                 // 检测到合格色块 → 进行模型推理
-                if (stop.detect_RGB_red == true && detour.rearm_frames == 0 && model_type == 0
-                    && Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
+                if (stop.detect_RGB_red == true && model_type == 0 && Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
                 {
                     if (Active_classifier.captureFrame())
                     {
                         Active_classifier.runInference();
                         detect_model();
+                        if (model_type == DETOUR_TURN_LEFT || model_type == DETOUR_TURN_RIGHT)
+                            detour.detour_turn_state(static_cast<detour_type_t>(model_type));
+                        else if (model_type == DETOUR_STRAIGHT)
+                        {
+                            // 直行：不进绕行，直接回到正常状态
+                            detour.reset_state();
+                            stop.detect_RGB_red = false;
+                            model_type = 0;
+                        }
                     }
                 }
             }
             else if (++red_detect_count >= 2)
             {
                 red_detect_count = 0;
-                detect_red_block(red_min_row, red_max_row, red_min_col, red_max_col);
+                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+                debug_information::detour_turn_debug(1); // 每次有效红块检测都输出
             }
         }
         else

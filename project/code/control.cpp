@@ -1,8 +1,7 @@
 #include "control.h"
 #include "sync_data.h"
-#include "detour.h"
 
-int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 80; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -67,9 +66,6 @@ void speed_control(const sync_snapshot& snap)
     encoder_dir_2.clear_count();
     encoder.left = filter_left.calculate(left);
     encoder.right = filter_right.calculate(right);
-    detour_accumulate_distance();  // 绕行里程累加(与编码器同步,不漏采样)
-    detour_dead_reckon_update();   // 航位推算参考中线(L3;DR关闭时退化为中心列)
-    detour_state_update();         // 推进绕行状态机(速度线程独占)
     if (!integral_limit_flag)
     {
         motor_departure(2000);
@@ -82,6 +78,39 @@ void speed_control(const sync_snapshot& snap)
         left_speed.step();
         right_speed.step();
         motor_control(7000);
+
+        // 记录100ms窗口内最大的前馈脉冲，避免每5ms打印影响实时控制。
+        struct ff_debug_sample_t
+        {
+            float set;
+            float actual;
+            float applied;
+            float out;
+        };
+        static ff_debug_sample_t left_peak = {};
+        static ff_debug_sample_t right_peak = {};
+        static uint8_t debug_count = 0;
+        auto update_peak = [](ff_debug_sample_t& peak, const pid_inc_t& pid)
+        {
+            if (fabsf(pid.forward.increment) >= fabsf(peak.applied))
+            {
+                peak = {pid.set, pid.actual, pid.forward.increment, pid.out};
+            }
+        };
+        update_peak(left_peak, left_speed);
+        update_peak(right_peak, right_speed);
+        if (++debug_count >= 20)
+        {
+            printf("[speed ff] pin L/R:%.2f/%.2f "
+                   "L{set:%.1f act:%.1f ff:%.1f out:%.1f} "
+                   "R{set:%.1f act:%.1f ff:%.1f out:%.1f}\r\n",
+                   left_speed.forward.pin, right_speed.forward.pin,
+                   left_peak.set, left_peak.actual, left_peak.applied, left_peak.out,
+                   right_peak.set, right_peak.actual, right_peak.applied, right_peak.out);
+            debug_count = 0;
+            left_peak = {};
+            right_peak = {};
+        }
     }
 }
 
@@ -180,21 +209,17 @@ void speed_calculate_dir(const sync_snapshot& snap)
                 set_speed = fuzzy.fuzzy_speed_control(snap.angle_line_copy.differ_far, constant_speed);
         }
         #endif
-        // 绕行阶段速度/差速:由显式状态机驱动
-        bool detour_active = detour_is_active();
-        bool slow_active   = (detour.state == DETOUR_SLOW_DOWN);
-        if (detour_active || slow_active)
+        if (detour.active())
         {
-            // DETOURING 用转弯速度系数;SLOW_DOWN 用减速系数
-            float speed_factor = detour_active ? TURN_SPEED : DETECT_DECREASE_SPEED;
-            float left_pulse  = set_speed * speed_factor;
-            float right_pulse = set_speed * speed_factor;
-            // 绕行期间差速钳位到 set_speed * speed_factor,内轮最低到 0
-            float speed_differ_out = gyro_dir_inner.actual_out;
-            float max_speed_differ_out = set_speed * speed_factor;
-            speed_differ_out = limit_value(speed_differ_out, max_speed_differ_out, -max_speed_differ_out);
-            left_speed.set  = (speed_differ_out > 0) ? left_pulse - speed_differ_out : left_pulse;
-            right_speed.set = (speed_differ_out < 0) ? right_pulse + speed_differ_out : right_pulse;
+            float detour_set_speed = set_speed * detour_speed_ratio();
+            left_speed.set  = (gyro_dir_inner.actual_out > 0) ? detour_set_speed - gyro_dir_inner.actual_out : detour_set_speed;
+            right_speed.set = (gyro_dir_inner.actual_out < 0) ? detour_set_speed + gyro_dir_inner.actual_out : detour_set_speed;
+        }
+        else if (stop.detect_RGB_red)
+        {
+            const float red_detect_speed = set_speed * RED_DECREASE_SPEED;
+            left_speed.set = red_detect_speed;
+            right_speed.set = red_detect_speed;
         }
         else if (snap.ramp_copy.active())
         {
@@ -208,7 +233,6 @@ void speed_calculate_dir(const sync_snapshot& snap)
             left_speed.set  = (gyro_dir_inner.actual_out > 0) ? set_speed - gyro_dir_inner.actual_out : set_speed;
             right_speed.set = (gyro_dir_inner.actual_out < 0) ? set_speed + gyro_dir_inner.actual_out : set_speed;
         }
-        detour_debug_print(); // 统一绕行调试输出(DETOUR_DEBUG=0 时空函数)
     }
 }
 
@@ -340,6 +364,20 @@ int16_t moving_filter_t::calculate(int16_t refresh_value)
     return (int16_t)(sum / FILTER_SIZE);
 }
 
+void forward_control_t::reset(void)
+{
+    last_set = pend_increment = increment = 0.0f;
+}
+
+void forward_control_t::step(float set)
+{
+    const float set_delta = set - last_set;
+    pend_increment += pin * set_delta;
+    increment = limit_value(pend_increment, limit_increment, -limit_increment);
+    pend_increment -= increment;
+    last_set = set;
+}
+
 /**
  * @brief PID初始化
  * @param void
@@ -352,7 +390,9 @@ void pid_inc_init(void)
     left_speed.Kp = 36.0f;                          // p参数 18.0 20.0 26.0
     left_speed.Ki = 3.2f;                           // i参数 3.0  7.5  4.8
     left_speed.Kd = 0.0f;                           // d参数 6.0  19.0 0.0
-    left_speed.pin = 0.0;                           // 前馈 2.0
+    left_speed.forward.pin = 4.8f;                  // 速度前馈初始值
+    left_speed.forward.limit_increment = PID_MAX_PIN;
+    left_speed.forward.reset();                     // 前馈状态初始化
     left_speed.err = 0.0;                           // 偏差值
     left_speed.last_err = 0.0;                      // 定义上一个偏差值
     left_speed.llast_err = 0.0;                     // 定义上上个偏差值
@@ -368,7 +408,9 @@ void pid_inc_init(void)
     right_speed.Kp = 36.0f;                         // p参数 15.0 17.0 23.0
     right_speed.Ki = 3.2f;                          // i参数 3.5  7.5  4.1
     right_speed.Kd = 0.0f;                          // d参数 10.0 20.0 0.0
-    right_speed.pin = 0.0;                          // 前馈 2.0
+    right_speed.forward.pin = 4.8f;                 // 速度前馈初始值
+    right_speed.forward.limit_increment = PID_MAX_PIN;
+    right_speed.forward.reset();                    // 前馈状态初始化
     right_speed.err = 0.0;                          // 偏差值
     right_speed.last_err = 0.0;                     // 定义上一个偏差值
     right_speed.llast_err = 0.0;                    // 定义上上个偏差值
@@ -384,7 +426,9 @@ void pid_inc_init(void)
 
 void pid_inc_t::reset(void)
 {
-    err = last_err = llast_err = set = actual = increment = proportion = integral = differential = out = actual_out = 0.0f;
+    err = last_err = llast_err = set = actual = increment = proportion = integral = differential =
+        out = actual_out = 0.0f;
+    forward.reset();
 }
 
 /**
@@ -397,22 +441,20 @@ void pid_inc_t::reset(void)
 void pid_inc_t::step(void)
 {
     // 更新误差
-    err = set - actual;                                                   // 偏差 = 期望 - 实际
+    err = set - actual;                                                     // 偏差 = 期望 - 实际
     // PID计算
-    proportion = Kp * (err - last_err);                                   // 比例 = Kp * (误差 - 上次误差)
-    integral = Ki * err;                                                  // 积分 = Ki * 误差
-    differential = Kd * (err - 2 * last_err + llast_err);                 // 微分 = Kd * (误差 - 2 * 上次误差 + 上上次误差)
+    proportion = Kp * (err - last_err);                                     // 比例 = Kp * (误差 - 上次误差)
+    integral = Ki * err;                                                    // 积分 = Ki * 误差
+    differential = Kd * (err - 2 * last_err + llast_err);                   // 微分 = Kd * (误差 - 2 * 上次误差 + 上上次误差)
     // 前馈控制
-    float forward_increment = (set - last_set) * pin;                     // 前馈增量
-    forward_increment = limit_value(forward_increment, 600, -600);        // 前馈限幅
+    forward.step(set);
     // 总体增量
-    increment = proportion + differential + integral + forward_increment; // 增量 = 比例 + 微分 + 积分 + 前馈增量
-    out += increment;                                                     // 输出 = 增量
-    out = limit_value(out, limit_actual_out, -limit_actual_out);          // 输出限幅
+    increment = proportion + differential + integral + forward.increment;  // 增量 = 比例 + 微分 + 积分 + 前馈增量
+    out += increment;                                                       // 输出 = 增量
+    out = limit_value(out, limit_actual_out, -limit_actual_out);            // 输出限幅
     // 更新数据
-    llast_err = last_err;                                                 // 上上次误差 = 上次误差
-    last_err = err;                                                       // 上次误差 = 误差
-    last_set = set;
+    llast_err = last_err;                                                   // 上上次误差 = 上次误差
+    last_err = err;                                                         // 上次误差 = 误差
 }
 //=================================================== 有刷电机控制 =================================================
 

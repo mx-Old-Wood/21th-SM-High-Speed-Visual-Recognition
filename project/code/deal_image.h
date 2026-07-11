@@ -336,8 +336,6 @@ extern uint8_t element_debug; // 菜单元素测试标志（跳过发车条件�
 
 void judge_element(void); // 判断元素
 void element_reminder(void); // 元素提醒
-void freeze_element_state_for_detour(void); // 绕行时冻结当前元素状态并清空运行态
-void restore_element_state_after_detour(void); // 绕行结束后恢复冻结的元素状态
 //=================================================== 调试 =================================================
 
 #endif 

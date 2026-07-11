@@ -6,13 +6,14 @@
 struct sync_snapshot; // 前向声明，定义在 sync_data.h
 
 //=================================================== 有刷电机控制 =================================================
-#define SYSTEM_ACC_TIME_MAX                 (200)   // 发车加速时间(x * 5ms)
-#define OVERLOAD_PWM_THRESHOLD              (3000)  // 过载PWM阈值
-#define OVERLOAD_SPEED_THRESHOLD            (50)    // 过载速度阈值
-#define FILTER_SIZE                         (4)     // 滤波窗口大小
-#define DETECT_DECREASE_SPEED               (0.2f)  // 红色色块减速速度系数
-#define TURN_SPEED                          (0.7f)  // 转弯速度系数
-#define ERROR_INTEGRAL                      (40)    // 积分分离
+#define SYSTEM_ACC_TIME_MAX                 (200)       // 发车加速时间(x * 5ms)
+#define OVERLOAD_PWM_THRESHOLD              (3000)      // 过载PWM阈值
+#define OVERLOAD_SPEED_THRESHOLD            (50)        // 过载速度阈值
+#define FILTER_SIZE                         (4)         // 滤波窗口大小
+#define DETECT_DECREASE_SPEED               (0.2f)      // 红色色块减速速度系数
+#define TURN_SPEED                          (0.7f)      // 转弯速度系数
+#define ERROR_INTEGRAL                      (40)        // 积分分离
+#define PID_MAX_PIN                         (800)       // PID前馈最大值
 
 extern int16_t set_speed;
 extern int16_t constant_speed;
@@ -40,9 +41,7 @@ struct motor_stop_t // 电机停止结构体（跨核共享：模型线程写入
     volatile uint8_t stop_flag;
     volatile uint8_t finish_stop_flag;
     volatile bool    detect_RGB_red;
-    volatile bool    misjudge_flag;
-
-    motor_stop_t() : stop_flag(0), finish_stop_flag(0), detect_RGB_red(false), misjudge_flag(false) {}
+    motor_stop_t() : stop_flag(0), finish_stop_flag(0), detect_RGB_red(false) {}
 };
 extern motor_stop_t stop;
 struct model_control_t // 模型控制速度结构体（跨核共享：速度线程写入/模型线程读取）
@@ -67,14 +66,25 @@ struct moving_filter_t // 滑动滤波结构体
 };
 extern moving_filter_t filter_left; // 左边电机滑动滤波
 extern moving_filter_t filter_right; // 右边电机滑动滤波
+struct forward_control_t // 前馈控制
+{
+    float pin;                      // 速度前馈系数
+    float last_set;                 // 上次目标速度
+    float pend_increment;           // 尚未施加的前馈增量
+    float increment;                // 实际施加的前馈增量
+    float limit_increment;          // 前馈增量限幅
+
+    forward_control_t() : pin(0), last_set(0), pend_increment(0), increment(0),
+                          limit_increment(PID_MAX_PIN) {}
+    void reset();
+    void step(float set);
+};
 struct pid_inc_t // 增量式PID
 {
     float Kp;                       // Kp
     float Ki;                       // Ki
     float Kd;                       // Kd
-    float pin;                      // 前馈
     float set;                      // 设定值
-    float last_set;                 // 上一次设定值
     float actual;                   // 真实值
     float err;                      // 偏差值
     float last_err;                 // 上次偏差值
@@ -83,15 +93,16 @@ struct pid_inc_t // 增量式PID
     float proportion;               // 比例
     float integral;                 // 积分
     float differential;             // 微分
+    forward_control_t forward;      // 前馈控制
     float limit_integral;           // 积分限幅
     float limit_actual_out;         // 输出限幅
     float out;                      // PID输出
     float actual_out;               // 实际输出
 
-    pid_inc_t() : Kp(0), Ki(0), Kd(0), pin(0), set(0), last_set(0), actual(0),
+    pid_inc_t() : Kp(0), Ki(0), Kd(0), set(0), actual(0),
                 err(0), last_err(0), llast_err(0), increment(0), proportion(0),
-                integral(0), differential(0), limit_integral(0), limit_actual_out(0),
-                out(0), actual_out(0) {}
+                integral(0), differential(0), forward(),
+                limit_integral(0), limit_actual_out(0), out(0), actual_out(0) {}
     void reset();
     void step();
 };

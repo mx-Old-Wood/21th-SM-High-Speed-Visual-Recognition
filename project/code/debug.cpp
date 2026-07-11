@@ -68,3 +68,67 @@ void debug_information::speed_debug(int16_t set_speed, uint16_t time, uint16_t p
         count = 0;
     }
 }
+
+//-------------------------------------------------------------------------------------------------------------------
+// 函数简介  绕行转向前图像调试记录
+// 参数说明  time  输出周期(有效检测次数)
+// 返回参数  void
+// 备注信息  红色色块检测到、模型尚未开始识别时，每time次输出最长白列、五行左右边界和当前图像误差
+//-------------------------------------------------------------------------------------------------------------------
+void debug_information::detour_turn_debug(uint16_t time)
+{
+    static uint16_t count = 0;
+    if (!stop.detect_RGB_red || model_type != 0 || detour.active())
+    {
+        count = 0;
+        return;
+    }
+    count++;
+    if (count < time)
+        return;
+    count = 0;
+
+    printf("\033[32m[detour turn] white row:%3d col:%3d  err:%7.2f\033[0m\r\n",
+           longest_white_column.row, longest_white_column.column, differ.differ_far);
+
+    const uint8_t start_row = DETOUR_ANGLE_LINE;
+    for (uint8_t offset = 0; offset < 5; offset++)
+    {
+        const uint8_t row = start_row - offset;
+        printf("\033[32m[detour turn] row:%3d  left row:%3d col:%3d  right row:%3d col:%3d\033[0m\r\n",
+               row,
+               boundary.left[row].row, boundary.left[row].column,
+               boundary.right[row].row, boundary.right[row].column);
+    }
+}
+
+//-------------------------------------------------------------------------------------------------------------------
+// 函数简介  绕行角度调试记录
+// 参数说明  time  输出周期(帧数)
+// 返回参数  void
+// 备注信息  每time帧输出: 当前相对角/起始yaw/返回yaw/最大角度/阶段/Phase2帧数/冷却
+//-------------------------------------------------------------------------------------------------------------------
+void debug_information::detour_debug(uint16_t time)
+{
+    static uint16_t count = 0;
+    static float period_max_angle = 0.0f;
+    if (detour.active())
+    {
+        float abs_angle = fabsf(detour.gyro_angle);
+        if (abs_angle > period_max_angle)
+            period_max_angle = abs_angle;
+    }
+    count++;
+    if (count >= time)
+    {
+        if (detour.active())
+        {
+            printf("\033[33m[detour] angle:%.1f start:%.1f return:%.1f max:%.1f phase:%d p2:%d cool:%d err:%.1f yaw_set:%.1f\033[0m\r\n",
+                   detour.gyro_angle, detour.start_yaw_angle, detour.return_yaw_angle,
+                   period_max_angle, detour.phase, detour.keep_count, detour.exit_cool_count,
+                   differ.differ_far, differ_dir_outer.actual_out);
+        }
+        count = 0;
+        period_max_angle = 0.0f;
+    }
+}
