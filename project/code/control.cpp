@@ -81,10 +81,12 @@ void speed_control(const sync_snapshot& snap)
         speed_calculate_dir(snap);
         left_speed.actual = (float)encoder.left;
         right_speed.actual = (float)encoder.right;
-        // 红色检测时临时增强前馈系数，set骤降时产生更大的负向增量实现快速制动
+        // 红块风险阶段临时增强前馈系数，set骤降时产生更大的负向增量实现快速制动。
+        // SLOW_DOWN 阶段即使红块短丢，也继续保持前馈，避免等待模型期间制动响应断续。
         float save_left_pin  = left_speed.forward.pin;
         float save_right_pin = right_speed.forward.pin;
-        if (stop.detect_RGB_red && !detour_is_active())
+        bool red_feedforward_active = (stop.detect_RGB_red || detour.state == DETOUR_SLOW_DOWN) && !detour_is_active();
+        if (red_feedforward_active)
         {
             left_speed.forward.pin  = RED_SPEED_FEEDFORWARD_PIN;
             right_speed.forward.pin = RED_SPEED_FEEDFORWARD_PIN;
