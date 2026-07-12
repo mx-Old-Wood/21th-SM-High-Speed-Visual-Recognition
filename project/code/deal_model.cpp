@@ -1,5 +1,4 @@
 #include "deal_model.h"
-#include "debug.h"
 
 // 色块检查
 uint8_t model_coord_flag = 0; // 0:未获取坐标 1:已获取坐标

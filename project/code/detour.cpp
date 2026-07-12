@@ -1,5 +1,4 @@
 #include "detour.h"
-#include "debug.h"
 
 DetourCtrl detour;
 

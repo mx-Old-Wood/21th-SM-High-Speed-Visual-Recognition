@@ -1,5 +1,4 @@
 #include "debug.h"
-#include "detour.h"
 #include <mutex>
 
 #if ENABLE_MODEL_CHAIN_PROFILER == 1

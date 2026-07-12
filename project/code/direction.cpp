@@ -1,6 +1,5 @@
 #include "direction.h"
 #include "sync_data.h"
-#include "detour.h"
 
 // gyroscope
 zf_device_imu imu_dev; // 定义陀螺仪的设备对象

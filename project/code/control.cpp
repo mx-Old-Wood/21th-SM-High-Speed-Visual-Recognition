@@ -1,6 +1,5 @@
 #include "control.h"
 #include "sync_data.h"
-#include "detour.h"
 
 int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;

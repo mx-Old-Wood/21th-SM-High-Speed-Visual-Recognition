@@ -1,6 +1,4 @@
 #include "get_image.h"
-#include "direction.h"
-#include "detour.h"
 
 // 原始图像
 uint8_t image_buffer[ROW][COL]; // 图像缓冲区
