@@ -1,7 +1,7 @@
 #include "control.h"
 #include "sync_data.h"
 
-int16_t set_speed = 80; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -28,7 +28,10 @@ moving_filter_t filter_right;
 bldc_control_t BLDC_control = 
 {
     .start_lock = false,        // BLDC发车锁
-    .bldc_constant_pwm = 600    // BLDC常规PWM
+    // ================  80   100   120   140   150   160   170   180    190   200 ================ //
+    // ================ 500   500   500   500   600   600   170   180    190   200 ================ //
+    .bldc_constant_pwm = 600,   // BLDC常规PWM
+    .bldc_red_pwm = 650
 };
 
 //=================================================== 有刷电机控制 =================================================
@@ -367,7 +370,7 @@ void pid_inc_init(void)
     left_speed.Kp = 36.0f;                          // p参数 18.0 20.0 26.0
     left_speed.Ki = 3.2f;                           // i参数 3.0  7.5  4.8
     left_speed.Kd = 0.0f;                           // d参数 6.0  19.0 0.0
-    left_speed.forward.pin = 4.8f;                  // 速度前馈初始值
+    left_speed.forward.pin = 3.8f;                  // 速度前馈初始值
     left_speed.forward.limit_increment = PID_MAX_PIN;
     left_speed.forward.reset();                     // 前馈状态初始化
     left_speed.err = 0.0;                           // 偏差值
@@ -385,7 +388,7 @@ void pid_inc_init(void)
     right_speed.Kp = 36.0f;                         // p参数 15.0 17.0 23.0
     right_speed.Ki = 3.2f;                          // i参数 3.5  7.5  4.1
     right_speed.Kd = 0.0f;                          // d参数 10.0 20.0 0.0
-    right_speed.forward.pin = 4.8f;                 // 速度前馈初始值
+    right_speed.forward.pin = 3.8f;                 // 速度前馈初始值
     right_speed.forward.limit_increment = PID_MAX_PIN;
     right_speed.forward.reset();                    // 前馈状态初始化
     right_speed.err = 0.0;                          // 偏差值

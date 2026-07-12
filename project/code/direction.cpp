@@ -21,19 +21,29 @@ float gyro_Kp = 1.28f;
 float gyro_Ki = 0.005f;
 float gyro_Kd = 1.6f;
 // 角度环 set_speed = 80
+// float angle_Kp = 6.4f;
+// float angle_Ki = 0.0f;
+// float angle_Kd = 1.6f;
+// float angle_island_Kp = 7.0f;
 float angle_Kp = 6.4f;
 float angle_Ki = 0.0f;
 float angle_Kd = 1.6f;
 float angle_island_Kp = 7.0f;
 // 偏差环
-// ==================  80   100   120   140   150   160   170  180   190   200 ================== //
-// ================== 500   500   500   500   600   600   170  180   190   200 ================== //
-float differ_Kp1[] = {  0,  0.1,  0.2,  0.3, 0.35, 0.35, 0.35,   0,    0,   0};
-float differ_Kp2[] = {1.0,  1.1,  1.2, 1.35, 1.45, 1.55, 1.65, 1.0,  1.0,  1.0};
-float differ_Kd[]  = {0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0, 0.0,  0.0,  0.0};
-float island_Kp1[] = {0.1, 0.15, 0.25, 0.35,  0.4,  0.4,  0.4, 0.4,  0.4, 0.45};
-float island_Kp2[] = {1.0, 1.15, 1.25, 1.35,  1.5, 1.55, 1.65, 1.6, 1.65, 1.7};
-float island_Kd[]  = {1.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0, 0.0,  0.0,  0.0};
+// ==================  80   100   120   140   150   160   170   180    190   200 ================== //
+// ================== 500   500   500   500   600   600   170   180    190   200 ================== //
+// float differ_Kp1[] = {  0,  0.1,  0.2,  0.3, 0.35, 0.35, 0.35,  0.4,  0.4,   0};
+// float differ_Kp2[] = {1.0,  1.1,  1.2, 1.35, 1.45, 1.55, 1.65,  1.7, 1.75,  1.0};
+// float differ_Kd[]  = {0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
+// float island_Kp1[] = {0.1, 0.15, 0.25, 0.35,  0.4,  0.4,  0.4,  0.4,  0.4, 0.45};
+// float island_Kp2[] = {1.0, 1.15, 1.25, 1.35,  1.5, 1.55, 1.65, 1.75,  1.8, 1.7};
+// float island_Kd[]  = {1.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
+float differ_Kp1[] = {  0,  0.1,  0.2,  0.3, 0.35, 0.35, 0.35,  0.4,  0.4,   0};
+float differ_Kp2[] = {1.0,  1.1,  1.2, 1.35, 1.45, 1.55, 1.65,  1.7, 1.75,  1.0};
+float differ_Kd[]  = {0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
+float island_Kp1[] = {0.1, 0.15, 0.25, 0.35,  0.4,  0.4,  0.4,  0.4,  0.4, 0.45};
+float island_Kp2[] = {1.0, 1.15, 1.25, 1.35,  1.5, 1.55, 1.65, 1.75,  1.8, 1.7};
+float island_Kd[]  = {1.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
 // 滤波
 low_pass_filter_t gyro_yaw_filter;
 
@@ -336,6 +346,10 @@ void dir_inner_init(void)
  */
 void dir_inner_pid(void)
 {
+    const float integral_ratio = detour.active() ? DETOUR_INNER_INTEGRAL : LIMIT_INNER_INTEGRAL;
+    const float output_ratio = detour.active() ? DETOUR_INNER_OUT : LIMIT_INNER_OUT;
+    gyro_dir_inner.limit_integral = set_speed * integral_ratio;
+    gyro_dir_inner.limit_actual_out = set_speed * output_ratio;
     // 角速度环
     float actual_filter = gyro_yaw_filter.apply(gyro.angular_velocity.yaw * GYRO_SCALE_FACTOR, INNER_FILTER_ALPHA);
     gyro_dir_inner.set    = differ_dir_outer.actual_out;
@@ -398,10 +412,22 @@ void differ_outer_pid(const sync_snapshot& snap)
         differ_dir_outer.last_err = differ_dir_outer.err;
         differ_dir_outer.out = differ_dir_outer.proportion;
         differ_dir_outer.actual_out = limit_value(differ_dir_outer.out, DETOUR_RETURN_YAW_MAX, -DETOUR_RETURN_YAW_MAX);
-        if (!detour.return_angle_reached() && fabsf(differ_dir_outer.actual_out) < DETOUR_RETURN_YAW_MIN)
-            differ_dir_outer.actual_out = (differ_dir_outer.err > 0.0f) ? DETOUR_RETURN_YAW_MIN : -DETOUR_RETURN_YAW_MIN;
-        else if (detour.return_angle_reached())
-            differ_dir_outer.actual_out = 0.0f;
+        if (!detour.return_angle_reached())
+        {
+            if (fabsf(differ_dir_outer.actual_out) < DETOUR_RETURN_YAW_MIN)
+                differ_dir_outer.actual_out = (differ_dir_outer.err > 0.0f) ? DETOUR_RETURN_YAW_MIN : -DETOUR_RETURN_YAW_MIN;
+        }
+        else
+        {
+            // 角度达到后由赛道轮廓误差调节返回角速度，接近目标轮廓时逐渐减弱。
+            float profile_yaw = 0.0f;
+            if (detour.return_profile_error > DETOUR_PROFILE_ERROR_MAX)
+            {
+                profile_yaw = DETOUR_RETURN_ANGLE_KP * detour.return_profile_error;
+                profile_yaw = limit_value(profile_yaw, DETOUR_RETURN_YAW_MAX, 0.0f);
+            }
+            differ_dir_outer.actual_out = (detour.type == DETOUR_TURN_RIGHT) ? profile_yaw : -profile_yaw;
+        }
         return;
     }
     if (return_angle_loop_active)

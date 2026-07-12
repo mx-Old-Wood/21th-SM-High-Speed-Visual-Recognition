@@ -70,11 +70,28 @@ void debug_information::speed_debug(int16_t set_speed, uint16_t time, uint16_t p
 }
 
 //-------------------------------------------------------------------------------------------------------------------
-// 函数简介  绕行转向前图像调试记录
-// 参数说明  time  输出周期(有效检测次数)
+// 函数简介  绕行转向前远端误差采样
+// 参数说明  time  采样周期(有效检测次数)
 // 返回参数  void
-// 备注信息  红色色块检测到、模型尚未开始识别时，每time次输出最长白列、五行左右边界和当前图像误差
+// 备注信息  从红色色块被检测到开始采样，直到模型给出识别结果
 //-------------------------------------------------------------------------------------------------------------------
+namespace
+{
+struct detour_far_error_stats_t
+{
+    bool active = false;
+    uint32_t count = 0;
+    double sum = 0.0;
+    float min = 0.0f;
+    float max = 0.0f;
+    double profile_sum[DETOUR_PROFILE_COUNT] = {};
+    float profile_min[DETOUR_PROFILE_COUNT] = {};
+    float profile_max[DETOUR_PROFILE_COUNT] = {};
+};
+
+detour_far_error_stats_t detour_far_error_stats;
+}
+
 void debug_information::detour_turn_debug(uint16_t time)
 {
     static uint16_t count = 0;
@@ -88,18 +105,71 @@ void debug_information::detour_turn_debug(uint16_t time)
         return;
     count = 0;
 
-    printf("\033[32m[detour turn] white row:%3d col:%3d  err:%7.2f\033[0m\r\n",
-           longest_white_column.row, longest_white_column.column, differ.differ_far);
-
-    const uint8_t start_row = DETOUR_ANGLE_LINE;
-    for (uint8_t offset = 0; offset < 5; offset++)
+    const float error = differ.differ_far;
+    if (!detour_far_error_stats.active)
     {
-        const uint8_t row = start_row - offset;
-        printf("\033[32m[detour turn] row:%3d  left row:%3d col:%3d  right row:%3d col:%3d\033[0m\r\n",
-               row,
-               boundary.left[row].row, boundary.left[row].column,
-               boundary.right[row].row, boundary.right[row].column);
+        detour_far_error_stats.active = true;
+        detour_far_error_stats.count = 0;
+        detour_far_error_stats.sum = 0.0;
+        detour_far_error_stats.min = error;
+        detour_far_error_stats.max = error;
+        for (uint8_t i = 0; i < DETOUR_PROFILE_COUNT; i++)
+        {
+            const float column = middle_line.middle[55 + i * 5].column;
+            detour_far_error_stats.profile_min[i] = column;
+            detour_far_error_stats.profile_max[i] = column;
+        }
     }
+    detour_far_error_stats.sum += error;
+    detour_far_error_stats.count++;
+    if (error < detour_far_error_stats.min) detour_far_error_stats.min = error;
+    if (error > detour_far_error_stats.max) detour_far_error_stats.max = error;
+    for (uint8_t i = 0; i < DETOUR_PROFILE_COUNT; i++)
+    {
+        const float column = middle_line.middle[55 + i * 5].column;
+        detour_far_error_stats.profile_sum[i] += column;
+        if (column < detour_far_error_stats.profile_min[i]) detour_far_error_stats.profile_min[i] = column;
+        if (column > detour_far_error_stats.profile_max[i]) detour_far_error_stats.profile_max[i] = column;
+    }
+}
+
+//-------------------------------------------------------------------------------------------------------------------
+// 函数简介  输出模型识别期间的远端误差统计
+// 参数说明  result  模型识别结果
+// 返回参数  void
+// 备注信息  样本超过两个时去掉一个最大值和一个最小值后求平均
+//-------------------------------------------------------------------------------------------------------------------
+float debug_information::detour_turn_result_debug(uint8_t result, float *middle_profile)
+{
+    if (middle_profile != nullptr)
+        memset(middle_profile, 0, sizeof(float) * DETOUR_PROFILE_COUNT);
+    if (!detour_far_error_stats.active || result == 0)
+        return 0.0f;
+
+    double trimmed_sum = detour_far_error_stats.sum;
+    uint32_t trimmed_count = detour_far_error_stats.count;
+    if (trimmed_count > 2)
+    {
+        trimmed_sum -= detour_far_error_stats.min + detour_far_error_stats.max;
+        trimmed_count -= 2;
+    }
+    const double average = trimmed_count > 0 ? trimmed_sum / trimmed_count : 0.0;
+    if (middle_profile != nullptr && trimmed_count > 0)
+    {
+        for (uint8_t i = 0; i < DETOUR_PROFILE_COUNT; i++)
+        {
+            double profile_sum = detour_far_error_stats.profile_sum[i];
+            if (detour_far_error_stats.count > 2)
+                profile_sum -= detour_far_error_stats.profile_min[i] + detour_far_error_stats.profile_max[i];
+            middle_profile[i] = (float)(profile_sum / trimmed_count);
+        }
+    }
+    printf("\033[32m[red model far error] type:%u avg:%.2f samples:%u min:%.2f max:%.2f\033[0m\r\n",
+           result, average, detour_far_error_stats.count,
+           detour_far_error_stats.min, detour_far_error_stats.max);
+
+    detour_far_error_stats = detour_far_error_stats_t{};
+    return static_cast<float>(average);
 }
 
 //-------------------------------------------------------------------------------------------------------------------
@@ -125,10 +195,11 @@ void debug_information::detour_debug(uint16_t time)
         {
             const int16_t middle_column = middle_line.middle[DETOUR_ANGLE_LINE].column;
             printf("\033[33m[turn] type:%d phase:%d ref:%d mid:%d img_err:%.1f raw_d:%.1f "
-                   "angle:%.1f max:%.1f p2:%d cool:%d\033[0m\r\n",
+                   "angle:%.1f max:%.1f prof:%.1f/%u p2:%d cool:%d\033[0m\r\n",
                    detour.type, detour.phase, detour.target_middle_column, middle_column,
                    differ.differ_far, differ.raw_delta, detour.gyro_angle,
-                   period_max_angle, detour.keep_count, detour.exit_cool_count);
+                   period_max_angle, detour.return_profile_error, detour.return_profile_confirm_count,
+                   detour.keep_count, detour.exit_cool_count);
             printf("\033[33m[turn pid] outer{k:%.2f/%.3f/%.2f e:%.1f p:%.1f i:%.1f d:%.1f yaw_set:%.1f} "
                    "inner{k:%.2f/%.3f/%.2f yaw:%.1f e:%.1f p:%.1f i:%.1f d:%.1f steer:%.1f} "
                    "wheel{set:%.1f/%.1f act:%.1f/%.1f}\033[0m\r\n",

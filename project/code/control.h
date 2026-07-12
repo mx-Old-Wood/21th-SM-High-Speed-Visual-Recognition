@@ -129,6 +129,7 @@ struct bldc_control_t // BLDC控制结构体
 {
     bool start_lock;
     uint16_t bldc_constant_pwm;
+    uint16_t bldc_red_pwm;
 
     void start(void);
 };

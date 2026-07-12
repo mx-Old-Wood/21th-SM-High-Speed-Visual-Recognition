@@ -446,7 +446,7 @@ void thread_model()
             }
             // 红色色块检测：每个模型线程周期都检测，首次发现后立即进行模型推理
             bool red_found = detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
-            debug_information::detour_turn_debug(1); // 每次有效红块检测都输出
+            debug_information::detour_turn_debug(1); // 每次有效红块检测都采集远端误差
             if (!red_found)
             {
                 // 色块消失 → 绕行二阶段(继续保持偏移)
@@ -460,8 +460,10 @@ void thread_model()
                 {
                     Active_classifier.runInference();
                     detect_model();
+                    float lock_middle_profile[DETOUR_PROFILE_COUNT] = {};
+                    const float lock_far_error = debug_information::detour_turn_result_debug(model_type, lock_middle_profile);
                     if (model_type == DETOUR_TURN_LEFT || model_type == DETOUR_TURN_RIGHT)
-                        detour.detour_turn_state(static_cast<detour_type_t>(model_type));
+                        detour.detour_turn_state(static_cast<detour_type_t>(model_type), lock_far_error, lock_middle_profile);
                     else if (model_type == DETOUR_STRAIGHT)
                     {
                         // 直行：不进绕行，直接回到正常状态
