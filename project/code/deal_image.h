@@ -202,12 +202,17 @@ void search_roadblock(void); // 搜索避障
 #define RAMP_JUDGE_WIDTH            (6)         // (赛道宽度 - 直道宽度)的阈值
 #define RAMP_JUDGE_TIMES            (10)        // 判断坡道的次数
 #define RAMP_DIFFER_ROW             (75)        // 坡道计算误差行
-#define RAMP_DISTANCE               (10000)     // 计算退出坡道的距离
+#define RAMP_DECREASE_DISTANCE      (8000)      // 计算退出坡道的距离
+#define RAMP_RECOVER_DISTANCE       (12000)     // 计算退出坡道的距离
+#define RAMP_DECREASE_SPEED_RATIO   (0.8f)      // 坡道退出第一阶段速度系数
+#define RAMP_RECOVER_SPEED_RATIO    (0.9f)      // 坡道退出第二阶段速度系数
 
 enum ramp_type_t : uint8_t
 {
     RAMP_NONE = 0,
     RAMP_DETECTED = 1,
+    RAMP_DECREASE = 2,
+    RAMP_RECOVER = 3,
 };
 
 struct ramp_t // 坡道
@@ -217,7 +222,9 @@ struct ramp_t // 坡道
 
     ramp_t() : type(RAMP_NONE), encoder_count(0) {}
     bool active(void) const { return type != RAMP_NONE; }
-    void start(void) { type = RAMP_DETECTED; }
+    bool decrease_type(void) const { return type == RAMP_DETECTED || type == RAMP_DECREASE; }
+    bool recover_type(void) const { return type == RAMP_RECOVER; }
+    void start(void) { type = RAMP_DETECTED; encoder_count = 0; }
     void reset_state(void) { type = RAMP_NONE; encoder_count = 0; }
 };
 extern ramp_t ramp;

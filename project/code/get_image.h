@@ -23,10 +23,10 @@ void display_image(void); // 屏幕显示图像
 #define DETECT_MAX_ROW              (180)               // 色块检测最大行
 #define DETECT_MIN_COLUMN           (70)                // 色块检测最小列
 #define DETECT_MAX_COLUMN           (250)               // 色块检测最大列
-// 绕行阶段扩大检测区域：最大行下移到底部，列扩到图像边界，以准确判断红色块是否真正消失
-#define DETOUR_DETECT_MAX_ROW       (195)               // 绕行时色块检测最大行
-#define DETOUR_DETECT_MIN_COL       (10)                // 绕行时色块检测最小列（接近图像左边界）
-#define DETOUR_DETECT_MAX_COL       (CAMERA_WIDTH - 10) // 绕行时色块检测最大列（接近图像右边界）
+// 绕行阶段扩大检测区域，以准确判断红色块是否真正消失
+#define DETOUR_DETECT_MAX_ROW       (195)
+#define DETOUR_DETECT_MIN_COL       (10)
+#define DETOUR_DETECT_MAX_COL       (CAMERA_WIDTH - 10)
 //=================================================== 识别色块区域 =================================================
 
 //=================================================== 图像处理 =================================================
@@ -102,7 +102,7 @@ extern middle_line_t middle_line;
 #define FAR_DIFFER_MAX              (60.0)              // 60.0 远端偏差最大
 #define MODEL_FAR_DIFFER_MAX        (100.0)             // 100.0 模型(绕行)远端偏差最大
 #define BLDC_DIFFER_MAX             (30.0)              // 30.0 BLDC偏差最大
-#define AMPLIFICATION_DIFFER        (20.0)              // 20.0 放大偏差标准值,二次项增大基准值
+#define AMPLIFICATION_DIFFER        (18.0)              // 18.0 放大偏差标准值,二次项增大基准值
 #define IMAGE_DIFFER_MAX            (240.0)             // 240.0 图像偏差最大
 #define MODEL_IMAGE_DIFFER_MAX      (300.0)             // 300.0 模型(绕行)图像偏差最大
 #define PID_DIFFER_MAX              (480.0)             // 480.0 PID图像偏差最大

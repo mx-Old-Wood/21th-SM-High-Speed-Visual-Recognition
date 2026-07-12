@@ -1,4 +1,5 @@
 #include "debug.h"
+#include "detour.h"
 #include <mutex>
 
 #if ENABLE_MODEL_CHAIN_PROFILER == 1
@@ -488,4 +489,79 @@ void debug_information::speed_debug(int16_t set_speed, uint16_t time, uint16_t p
         printf("\033[36m[speed debug] set_speed max:%.0f min:%.0f  accel max:%.0f min:%.0f  period:%dms\033[0m\r\n", max_speed, min_speed, max_accel, min_accel, period);
         count = 0;
     }
+}
+
+//-------------------------------------------------------------------------------------------------------------------
+// 函数简介  绕行转向前远端误差采样
+// 参数说明  time  采样周期(有效检测次数)
+// 返回参数  void
+// 备注信息  从红色色块被检测到开始采样，直到模型给出识别结果
+//-------------------------------------------------------------------------------------------------------------------
+namespace
+{
+struct detour_far_error_stats_t
+{
+    bool active = false;
+    uint32_t count = 0;
+    double sum = 0.0;
+    float min = 0.0f;
+    float max = 0.0f;
+};
+
+detour_far_error_stats_t detour_far_error_stats;
+}
+
+void debug_information::detour_turn_debug(uint16_t time)
+{
+    static uint16_t count = 0;
+    if (!stop.detect_RGB_red || model_type != 0 || detour_is_active())
+    {
+        count = 0;
+        return;
+    }
+    count++;
+    if (count < time)
+        return;
+    count = 0;
+
+    const float error = differ.differ_far;
+    if (!detour_far_error_stats.active)
+    {
+        detour_far_error_stats.active = true;
+        detour_far_error_stats.count = 0;
+        detour_far_error_stats.sum = 0.0;
+        detour_far_error_stats.min = error;
+        detour_far_error_stats.max = error;
+    }
+    detour_far_error_stats.sum += error;
+    detour_far_error_stats.count++;
+    if (error < detour_far_error_stats.min) detour_far_error_stats.min = error;
+    if (error > detour_far_error_stats.max) detour_far_error_stats.max = error;
+}
+
+//-------------------------------------------------------------------------------------------------------------------
+// 函数简介  输出模型识别期间的远端误差统计
+// 参数说明  result  模型识别结果
+// 返回参数  void
+// 备注信息  样本超过两个时去掉一个最大值和一个最小值后求平均
+//-------------------------------------------------------------------------------------------------------------------
+float debug_information::detour_turn_result_debug(uint8_t result)
+{
+    if (!detour_far_error_stats.active || result == 0)
+        return 0.0f;
+
+    double trimmed_sum = detour_far_error_stats.sum;
+    uint32_t trimmed_count = detour_far_error_stats.count;
+    if (trimmed_count > 2)
+    {
+        trimmed_sum -= detour_far_error_stats.min + detour_far_error_stats.max;
+        trimmed_count -= 2;
+    }
+    const double average = trimmed_count > 0 ? trimmed_sum / trimmed_count : 0.0;
+    printf("\033[32m[red model far error] type:%u avg:%.2f samples:%u min:%.2f max:%.2f\033[0m\r\n",
+           result, average, detour_far_error_stats.count,
+           detour_far_error_stats.min, detour_far_error_stats.max);
+
+    detour_far_error_stats = detour_far_error_stats_t{};
+    return static_cast<float>(average);
 }

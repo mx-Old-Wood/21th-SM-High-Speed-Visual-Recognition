@@ -29,7 +29,10 @@ moving_filter_t filter_right;
 bldc_control_t BLDC_control =
 {
     .start_lock = false,        // BLDC发车锁
-    .bldc_constant_pwm = 600    // BLDC常规PWM
+    // ================  80   100   120   140   150   160   170   180    190   200 ================ //
+    // ================ 500   500   500   500   600   600   170   180    190   200 ================ //
+    .bldc_constant_pwm = 600,   // BLDC常规PWM
+    .bldc_red_pwm = 650
 };
 
 //=================================================== 有刷电机控制 =================================================
@@ -79,8 +82,18 @@ void speed_control(const sync_snapshot& snap)
         speed_calculate_dir(snap);
         left_speed.actual = (float)encoder.left;
         right_speed.actual = (float)encoder.right;
+        // 红色检测时临时增强前馈系数，set骤降时产生更大的负向增量实现快速制动
+        float save_left_pin  = left_speed.forward.pin;
+        float save_right_pin = right_speed.forward.pin;
+        if (stop.detect_RGB_red && !detour_is_active())
+        {
+            left_speed.forward.pin  = RED_SPEED_FEEDFORWARD_PIN;
+            right_speed.forward.pin = RED_SPEED_FEEDFORWARD_PIN;
+        }
         left_speed.step();
         right_speed.step();
+        left_speed.forward.pin  = save_left_pin;
+        right_speed.forward.pin = save_right_pin;
         motor_control(7000);
     }
 }
@@ -249,6 +262,23 @@ void speed_calculate_dir(const sync_snapshot& snap)
             if (left_speed.set < 0) left_speed.set = 0;
             if (right_speed.set < 0) right_speed.set = 0;
         }
+        else if (stop.detect_RGB_red)
+        {
+            detour_speed_factor_smooth = DETECT_DECREASE_SPEED;
+            detour_ctrl_log_cnt = 0;
+            const float red_detect_speed = set_speed * DETECT_DECREASE_SPEED;
+            left_speed.set = red_detect_speed;
+            right_speed.set = red_detect_speed;
+        }
+        else if (snap.ramp_copy.active())
+        {
+            detour_speed_factor_smooth = DETECT_DECREASE_SPEED;
+            detour_ctrl_log_cnt = 0;
+            float speed_factor = snap.ramp_copy.decrease_type() ? RAMP_DECREASE_SPEED_RATIO : RAMP_RECOVER_SPEED_RATIO;
+            float ramp_set_speed = set_speed * speed_factor;
+            left_speed.set  = (gyro_dir_inner.actual_out > 0) ? ramp_set_speed - gyro_dir_inner.actual_out : ramp_set_speed;
+            right_speed.set = (gyro_dir_inner.actual_out < 0) ? ramp_set_speed + gyro_dir_inner.actual_out : ramp_set_speed;
+        }
         else
         {
             detour_speed_factor_smooth = DETECT_DECREASE_SPEED;
@@ -388,6 +418,20 @@ int16_t moving_filter_t::calculate(int16_t refresh_value)
     return (int16_t)(sum / FILTER_SIZE);
 }
 
+void forward_control_t::reset(void)
+{
+    last_set = pend_increment = increment = 0.0f;
+}
+
+void forward_control_t::step(float set)
+{
+    const float set_delta = set - last_set;
+    pend_increment += pin * set_delta;
+    increment = limit_value(pend_increment, limit_increment, -limit_increment);
+    pend_increment -= increment;
+    last_set = set;
+}
+
 /**
  * @brief PID初始化
  * @param void
@@ -399,8 +443,10 @@ void pid_inc_init(void)
 {
     left_speed.Kp = 36.0f;                          // p参数 18.0 20.0 26.0
     left_speed.Ki = 3.2f;                           // i参数 3.0  7.5  4.8
-    left_speed.Kd = 6.0f;                           // d参数 6.0  19.0 0.0
-    left_speed.pin = 0.0;                           // 前馈 2.0
+    left_speed.Kd = 0.0f;                           // d参数 6.0  19.0 0.0
+    left_speed.forward.pin = 3.8f;                  // 速度前馈初始值
+    left_speed.forward.limit_increment = PID_MAX_PIN;
+    left_speed.forward.reset();                     // 前馈状态初始化
     left_speed.err = 0.0;                           // 偏差值
     left_speed.last_err = 0.0;                      // 定义上一个偏差值
     left_speed.llast_err = 0.0;                     // 定义上上个偏差值
@@ -415,8 +461,10 @@ void pid_inc_init(void)
 
     right_speed.Kp = 36.0f;                         // p参数 15.0 17.0 23.0
     right_speed.Ki = 3.2f;                          // i参数 3.5  7.5  4.1
-    right_speed.Kd = 6.0f;                          // d参数 10.0 20.0 0.0
-    right_speed.pin = 0.0;                          // 前馈 2.0
+    right_speed.Kd = 0.0f;                          // d参数 10.0 20.0 0.0
+    right_speed.forward.pin = 3.8f;                 // 速度前馈初始值
+    right_speed.forward.limit_increment = PID_MAX_PIN;
+    right_speed.forward.reset();                    // 前馈状态初始化
     right_speed.err = 0.0;                          // 偏差值
     right_speed.last_err = 0.0;                     // 定义上一个偏差值
     right_speed.llast_err = 0.0;                    // 定义上上个偏差值
@@ -432,7 +480,9 @@ void pid_inc_init(void)
 
 void pid_inc_t::reset(void)
 {
-    err = last_err = llast_err = set = actual = increment = proportion = integral = differential = out = actual_out = 0.0f;
+    err = last_err = llast_err = set = actual = increment = proportion = integral = differential =
+        out = actual_out = 0.0f;
+    forward.reset();
 }
 
 /**
@@ -445,22 +495,20 @@ void pid_inc_t::reset(void)
 void pid_inc_t::step(void)
 {
     // 更新误差
-    err = set - actual;                                                   // 偏差 = 期望 - 实际
+    err = set - actual;                                                     // 偏差 = 期望 - 实际
     // PID计算
-    proportion = Kp * (err - last_err);                                   // 比例 = Kp * (误差 - 上次误差)
-    integral = Ki * err;                                                  // 积分 = Ki * 误差
-    differential = Kd * (err - 2 * last_err + llast_err);                 // 微分 = Kd * (误差 - 2 * 上次误差 + 上上次误差)
+    proportion = Kp * (err - last_err);                                     // 比例 = Kp * (误差 - 上次误差)
+    integral = Ki * err;                                                    // 积分 = Ki * 误差
+    differential = Kd * (err - 2 * last_err + llast_err);                   // 微分 = Kd * (误差 - 2 * 上次误差 + 上上次误差)
     // 前馈控制
-    float forward_increment = (set - last_set) * pin;                     // 前馈增量
-    forward_increment = limit_value(forward_increment, 600, -600);        // 前馈限幅
+    forward.step(set);
     // 总体增量
-    increment = proportion + differential + integral + forward_increment; // 增量 = 比例 + 微分 + 积分 + 前馈增量
-    out += increment;                                                     // 输出 = 增量
-    out = limit_value(out, limit_actual_out, -limit_actual_out);          // 输出限幅
+    increment = proportion + differential + integral + forward.increment;  // 增量 = 比例 + 微分 + 积分 + 前馈增量
+    out += increment;                                                       // 输出 = 增量
+    out = limit_value(out, limit_actual_out, -limit_actual_out);            // 输出限幅
     // 更新数据
-    llast_err = last_err;                                                 // 上上次误差 = 上次误差
-    last_err = err;                                                       // 上次误差 = 误差
-    last_set = set;
+    llast_err = last_err;                                                   // 上上次误差 = 上次误差
+    last_err = err;                                                         // 上次误差 = 误差
 }
 //=================================================== 有刷电机控制 =================================================
 

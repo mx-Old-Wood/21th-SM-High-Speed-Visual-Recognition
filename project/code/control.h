@@ -18,6 +18,8 @@ struct sync_snapshot; // 前向声明，定义在 sync_data.h
 #define DETOUR_STEER_FACTOR_MIN             (0.60f) // 绕行压速时差速转向权限下限,避免近障碍横移不足
 #define DETOUR_CUT_OUT_EARLY_STEER_FACTOR_MIN (0.85f) // CUT_OUT初段低速时提高差速权限,让yaw更早建立
 #define ERROR_INTEGRAL                      (40)    // 积分分离
+#define PID_MAX_PIN                         (800)       // PID前馈最大值
+#define RED_SPEED_FEEDFORWARD_PIN           (12.0f)     // 红色检测增强前馈系数(正常=4.8)
 
 extern int16_t set_speed;
 extern int16_t constant_speed;
@@ -72,14 +74,25 @@ struct moving_filter_t // 滑动滤波结构体
 };
 extern moving_filter_t filter_left; // 左边电机滑动滤波
 extern moving_filter_t filter_right; // 右边电机滑动滤波
+struct forward_control_t // 前馈控制
+{
+    float pin;                      // 速度前馈系数
+    float last_set;                 // 上次目标速度
+    float pend_increment;           // 尚未施加的前馈增量
+    float increment;                // 实际施加的前馈增量
+    float limit_increment;          // 前馈增量限幅
+
+    forward_control_t() : pin(0), last_set(0), pend_increment(0), increment(0),
+                          limit_increment(PID_MAX_PIN) {}
+    void reset();
+    void step(float set);
+};
 struct pid_inc_t // 增量式PID
 {
     float Kp;                       // Kp
     float Ki;                       // Ki
     float Kd;                       // Kd
-    float pin;                      // 前馈
     float set;                      // 设定值
-    float last_set;                 // 上一次设定值
     float actual;                   // 真实值
     float err;                      // 偏差值
     float last_err;                 // 上次偏差值
@@ -88,15 +101,16 @@ struct pid_inc_t // 增量式PID
     float proportion;               // 比例
     float integral;                 // 积分
     float differential;             // 微分
+    forward_control_t forward;      // 前馈控制
     float limit_integral;           // 积分限幅
     float limit_actual_out;         // 输出限幅
     float out;                      // PID输出
     float actual_out;               // 实际输出
 
-    pid_inc_t() : Kp(0), Ki(0), Kd(0), pin(0), set(0), last_set(0), actual(0),
+    pid_inc_t() : Kp(0), Ki(0), Kd(0), set(0), actual(0),
                 err(0), last_err(0), llast_err(0), increment(0), proportion(0),
-                integral(0), differential(0), limit_integral(0), limit_actual_out(0),
-                out(0), actual_out(0) {}
+                integral(0), differential(0), forward(),
+                limit_integral(0), limit_actual_out(0), out(0), actual_out(0) {}
     void reset();
     void step();
 };
@@ -122,6 +136,7 @@ struct bldc_control_t // BLDC控制结构体
 {
     bool start_lock;
     uint16_t bldc_constant_pwm;
+    uint16_t bldc_red_pwm;
 
     void start(void);
 };

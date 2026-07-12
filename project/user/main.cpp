@@ -481,6 +481,7 @@ void thread_model()
             else if (run_strict_red_detect)
                 detect_red_block(red_min_row, red_max_row, red_min_col, red_max_col);
             model_profiler.mark_detect();
+            debug_information::detour_turn_debug(1);
             if (stop.detect_RGB_red == true || detour_active_now)
             {
                 // 检测到合格色块 → 进行模型推理
@@ -500,6 +501,7 @@ void thread_model()
                             model_loop_inference = true;
                             detect_model();
                             model_profiler.mark_decide();
+                            debug_information::detour_turn_result_debug(model_type);
                         }
                     }
                 }

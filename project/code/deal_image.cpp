@@ -37,15 +37,16 @@ island_t island =
 zf_driver_gpio  beep(BEEP_PATH, O_RDWR);
 uint8_t element_debug = 0; // 菜单元素测试标志
 element_reminder_t element_reminder_state;
+
 struct detour_element_snapshot
 {
-    cooldown_t         cooldown_state;
-    crossroad_t        crossroad_state;
-    zebra_line_t       zebra_state;
-    roadblock_t        roadblock_state;
-    ramp_t             ramp_state;
-    island_t           island_state;
-    gyro_deal_element_t  gyro_state;
+    cooldown_t cooldown_state;
+    crossroad_t crossroad_state;
+    zebra_line_t zebra_state;
+    roadblock_t roadblock_state;
+    ramp_t ramp_state;
+    island_t island_state;
+    gyro_deal_element_t gyro_state;
     element_reminder_t element_reminder_state;
     bool valid;
 
@@ -67,11 +68,8 @@ static void clear_element_state_for_detour(void)
     crossroad.reset_state();
     crossroad.left_blank_height = 0;
     crossroad.right_blank_height = 0;
-
     zebra_line.reset_state();
-
     roadblock.reset_state();
-
     ramp.reset_state();
 
     island.out_island_flag = false;
@@ -89,7 +87,6 @@ static void clear_element_state_for_detour(void)
     island.right.type4_b = 0.0f;
 
     gyro_element.island = 0;
-
     element_reminder_state.reset_state();
     beep.set_level(0);
 }
@@ -828,10 +825,17 @@ void search_ramp(void)
         int16_t left_count = encoder.left;
         int16_t right_count = encoder.right;
         ramp.encoder_count += (int32_t)left_count + (int32_t)right_count;
-        if (ramp.encoder_count > RAMP_DISTANCE)
+        if (ramp.encoder_count < RAMP_DECREASE_DISTANCE)
+        {
+            ramp.type = RAMP_DECREASE;
+        }
+        else if (ramp.encoder_count < RAMP_RECOVER_DISTANCE)
+        {
+            ramp.type = RAMP_RECOVER;
+        }
+        else
         {
             ramp.reset_state();
-            ;
             cooldown.set_ramp(100); // 完成坡道后设置冷却时间
         }
         // printf("ramp.encoder_count = %d\n", ramp.encoder_count);
