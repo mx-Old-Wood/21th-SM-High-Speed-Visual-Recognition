@@ -11,6 +11,10 @@ static float detour_force_return_target(void);
 static bool detour_counter_yaw_active(void);
 static float detour_counter_yaw_target(void);
 static float detour_counter_yaw_step(void);
+static bool detour_yaw_return_finished(void);
+static void detour_yaw_return_start_if_needed(void);
+static float detour_yaw_return_limit_target(float target);
+static float detour_apply_yaw_return_progress_limit(float planned);
 static bool detour_pre_body_edge_target(float *target_col);
 static float detour_finalize_target(float target);
 static int16_t detour_current_red_bottom(void);
@@ -574,6 +578,24 @@ static void detour_sub_phase_update(void)
         if (sub_dist >= DETOUR_PARALLEL_HOLD_DIST ||
             detour.encoder_dist >= detour_d_back_current())
         {
+            detour_set_sub_phase(DETOUR_SUB_YAW_RETURN);
+        }
+        break;
+
+    case DETOUR_SUB_YAW_RETURN:
+        if (!detour.body_clear)
+        {
+            detour_set_sub_phase(DETOUR_SUB_FRONT_CLEAR_HOLD);
+            break;
+        }
+        if (!detour.yaw_return_active)
+        {
+            detour_yaw_return_start_if_needed();
+        }
+        if (!detour.yaw_return_active || detour_yaw_return_finished())
+        {
+            detour.yaw_return_active = false;
+            detour.yaw_return_done = true;
             detour_set_sub_phase(DETOUR_SUB_RETURN_HOME);
         }
         break;
@@ -730,6 +752,63 @@ static float detour_apply_pre_body_heading_cap(float target)
         }
     }
 
+    if (outward >= DETOUR_PRE_BODY_YAW_GUARD_HEADING)
+    {
+        float yaw_margin = detour.entry_near_red
+                           ? DETOUR_NEAR_PRE_BODY_YAW_GUARD_MARGIN
+                           : DETOUR_PRE_BODY_YAW_GUARD_MARGIN;
+        if (outward >= DETOUR_PRE_BODY_YAW_GUARD_STRONG_HEADING)
+        {
+            yaw_margin = detour.entry_near_red
+                         ? DETOUR_NEAR_PRE_BODY_YAW_GUARD_STRONG_MARGIN
+                         : DETOUR_PRE_BODY_YAW_GUARD_STRONG_MARGIN;
+        }
+        if (detour.front_clear)
+        {
+            float body_margin = detour.entry_near_red
+                                ? DETOUR_FRONT_CLEAR_NEAR_BODY_MARGIN
+                                : DETOUR_FRONT_CLEAR_BODY_MARGIN;
+            if (yaw_margin < body_margin)
+                yaw_margin = body_margin;
+        }
+
+        float out_limit = detour_pre_body_out_limit();
+        if (yaw_margin > out_limit)
+            yaw_margin = out_limit;
+
+        float yaw_guard_target = (detour.dir == 1) ? (ref - yaw_margin) : (ref + yaw_margin);
+        if (detour.red_guard_valid &&
+            detour.red_guard_lost <= DETOUR_FRONT_CUT_RED_LOST_FRAMES)
+        {
+            int16_t clearance = DETOUR_CORRIDOR_CLEARANCE;
+            if (detour.entry_near_red)
+                clearance += DETOUR_NEAR_RED_EXTRA_CLEARANCE;
+            if (detour.dir == 1)
+            {
+                float safe_max = (float)(detour.red_guard_left - clearance);
+                if (yaw_guard_target > safe_max)
+                    yaw_guard_target = safe_max;
+            }
+            else
+            {
+                float safe_min = (float)(detour.red_guard_right + clearance);
+                if (yaw_guard_target < safe_min)
+                    yaw_guard_target = safe_min;
+            }
+        }
+        if (detour.dir == 1)
+        {
+            if (target < yaw_guard_target)
+                target = yaw_guard_target;
+        }
+        else
+        {
+            if (target > yaw_guard_target)
+                target = yaw_guard_target;
+        }
+        detour.pre_body_yaw_guard_active = true;
+    }
+
     return target;
 }
 
@@ -869,6 +948,11 @@ static float detour_apply_sub_phase_target(float planned)
         planned = detour_apply_inward_floor(planned, target);
         planned = detour_apply_return_heading_cap(planned);
     }
+    else if (detour.sub_phase == DETOUR_SUB_YAW_RETURN)
+    {
+        planned = detour_apply_yaw_return_progress_limit(planned);
+        planned = detour_apply_return_heading_cap(planned);
+    }
     else if (detour.sub_phase == DETOUR_SUB_RETURN_HOME &&
              (detour.force_return_active || detour_force_return_needed()))
     {
@@ -898,6 +982,9 @@ static float detour_apply_sub_phase_hard_limit(float target)
     if (detour.sub_phase == DETOUR_SUB_SIDE_PARALLEL)
         return detour_apply_return_heading_cap(
             detour_apply_inward_floor(target, detour_parallel_hold_target()));
+    if (detour.sub_phase == DETOUR_SUB_YAW_RETURN)
+        return detour_apply_return_heading_cap(
+            detour_yaw_return_limit_target(target));
     if (detour.force_return_active || detour_force_return_needed())
         return detour_apply_return_heading_cap(
             detour_apply_inward_floor(target, detour_force_return_target()));
@@ -920,6 +1007,8 @@ static const char* detour_phase_name(void)
         return "COUNTER";
     case DETOUR_SUB_SIDE_PARALLEL:
         return "PARALLEL";
+    case DETOUR_SUB_YAW_RETURN:
+        return "YAW_RETURN";
     case DETOUR_SUB_RETURN_HOME:
         return "RETURN";
     default:
@@ -1396,6 +1485,40 @@ bool detour_cut_out_early_active(void)
            detour_outward_heading() < DETOUR_CUT_OUT_EARLY_YAW;
 }
 
+float detour_apply_yaw_safety_differ(float differ_out, float set_speed)
+{
+    if (detour.state != DETOUR_DETOURING ||
+        detour.body_clear ||
+        detour.dir < 1 || detour.dir > 2)
+    {
+        return differ_out;
+    }
+
+    float outward = detour_outward_heading();
+    if (outward < DETOUR_PRE_BODY_YAW_RATE_LIMIT_HEADING)
+        return differ_out;
+
+    float outward_sign = (detour.dir == 1) ? 1.0f : -1.0f;
+    bool still_turning_outward = (differ_out * outward_sign) > 0.0f;
+    if (still_turning_outward)
+        differ_out = 0.0f;
+
+    if (outward >= DETOUR_PRE_BODY_YAW_REVERSE_HEADING)
+    {
+        float reverse = set_speed * DETOUR_PRE_BODY_YAW_REVERSE_DIFF_RATIO;
+        if (reverse < DETOUR_PRE_BODY_YAW_REVERSE_DIFF_MIN)
+            reverse = DETOUR_PRE_BODY_YAW_REVERSE_DIFF_MIN;
+        float reverse_differ = -outward_sign * reverse;
+        if ((differ_out * outward_sign) >= 0.0f ||
+            fabsf(reverse_differ) > fabsf(differ_out))
+        {
+            differ_out = reverse_differ;
+        }
+    }
+
+    return differ_out;
+}
+
 static bool detour_is_outer_scene(void)
 {
     return detour.scene == DETOUR_SCENE_OUTER_CURVE ||
@@ -1764,6 +1887,11 @@ static float detour_apply_red_guard(float target)
     if (yaw_release_guard)
         release_guard = true;
     if (release_guard)
+    {
+        detour.red_guard_released = true;
+        return detour_apply_outer_guard_limit(target);
+    }
+    if (detour.body_clear && detour.sub_phase == DETOUR_SUB_YAW_RETURN)
     {
         detour.red_guard_released = true;
         return detour_apply_outer_guard_limit(target);
@@ -2454,6 +2582,19 @@ static bool detour_yaw_return_scene(void)
            detour.scene == DETOUR_SCENE_CROSS_OUTER;
 }
 
+static bool detour_yaw_return_phase_needed(void)
+{
+    if (detour.state != DETOUR_DETOURING ||
+        detour.sub_phase != DETOUR_SUB_YAW_RETURN ||
+        !detour.body_clear ||
+        detour.dir < 1 || detour.dir > 2)
+    {
+        return false;
+    }
+    return detour_outward_heading() >= DETOUR_YAW_RETURN_HEADING_TRIGGER ||
+           fabsf(detour.out_yaw_peak) >= DETOUR_YAW_RETURN_HEADING_TRIGGER;
+}
+
 static bool detour_yaw_return_heading_risk(void)
 {
     if (detour.scene != DETOUR_SCENE_STRAIGHT || detour.dir < 1 || detour.dir > 2)
@@ -2465,7 +2606,9 @@ static bool detour_yaw_return_heading_risk(void)
 
 static bool detour_yaw_return_needed(void)
 {
-    return detour_yaw_return_scene() || detour_yaw_return_heading_risk();
+    return detour_yaw_return_scene() ||
+           detour_yaw_return_heading_risk() ||
+           detour_yaw_return_phase_needed();
 }
 
 static float detour_outward_heading(void)
@@ -2489,7 +2632,18 @@ static float detour_yaw_return_reference(void)
 
 static float detour_yaw_return_target_abs(void)
 {
-    float target = fabsf(detour_yaw_return_reference()) * DETOUR_YAW_RETURN_RATIO;
+    float ratio = DETOUR_YAW_RETURN_RATIO;
+    if (detour.scene == DETOUR_SCENE_STRAIGHT)
+        ratio = DETOUR_YAW_RETURN_RATIO_STRAIGHT;
+    else if (detour.scene == DETOUR_SCENE_INNER_CURVE)
+        ratio = DETOUR_YAW_RETURN_RATIO_INNER;
+    else if (detour.scene == DETOUR_SCENE_OUTER_CURVE)
+        ratio = DETOUR_YAW_RETURN_RATIO_OUTER;
+    else if (detour.scene == DETOUR_SCENE_HAIRPIN_OUTER ||
+             detour.scene == DETOUR_SCENE_CROSS_OUTER)
+        ratio = DETOUR_YAW_RETURN_RATIO_CROSS;
+
+    float target = fabsf(detour_yaw_return_reference()) * ratio;
     if (target < DETOUR_YAW_RETURN_MIN)
         target = DETOUR_YAW_RETURN_MIN;
     if (target > DETOUR_YAW_RETURN_MAX)
@@ -2554,6 +2708,9 @@ static float detour_yaw_return_limit_target(float target)
                              ref - DETOUR_CROSS_RETURN_OUT_LIMIT);
     }
 
+    if (detour.body_clear && detour.sub_phase == DETOUR_SUB_YAW_RETURN)
+        return target;
+
     if (!red.valid || detour.dir < 1 || detour.dir > 2)
         return target;
 
@@ -2582,6 +2739,37 @@ static float detour_yaw_return_limit_target(float target)
         target = safe_right;
 
     return limit_value(target, (float)(RIGHT_BOUNDARY_COLUMN - 1), (float)(LEFT_BOUNDARY_COLUMN + 1));
+}
+
+static float detour_apply_straight_body_return_cap(float target)
+{
+    if (detour.state != DETOUR_DETOURING ||
+        !detour.body_clear ||
+        detour.scene != DETOUR_SCENE_STRAIGHT ||
+        detour.dir < 1 || detour.dir > 2 ||
+        detour.encoder_dist < detour_d_back_current())
+    {
+        return target;
+    }
+
+    float ref = (detour.entry_mid_col > 0.0f) ? detour.entry_mid_col : (float)START_MIDDLE_COLUMN;
+    float limit = DETOUR_STRAIGHT_BODY_RETURN_LIMIT;
+    if (limit < DETOUR_TARGET_OUT_RETURN_LIMIT)
+        limit = DETOUR_TARGET_OUT_RETURN_LIMIT;
+
+    if (detour.dir == 1)
+    {
+        float inward_max = ref + limit;
+        if (target > inward_max)
+            target = inward_max;
+    }
+    else
+    {
+        float inward_min = ref - limit;
+        if (target < inward_min)
+            target = inward_min;
+    }
+    return target;
 }
 
 static float detour_apply_yaw_return_progress_limit(float planned)
@@ -2841,9 +3029,11 @@ static float detour_limit_target_col(float target)
         target = limit_value(target, base_ref + curve_limit, base_ref - curve_limit);
     }
 
+    target = detour_apply_straight_body_return_cap(target);
     target = detour_apply_red_guard(target);
     target = detour_apply_sub_phase_hard_limit(target);
     target = detour_apply_return_heading_cap(target);
+    target = detour_apply_straight_body_return_cap(target);
     return limit_value(target, (float)(RIGHT_BOUNDARY_COLUMN - 1), (float)(LEFT_BOUNDARY_COLUMN + 1));
 }
 
@@ -3064,6 +3254,7 @@ float detour_differ(void)
     detour.straight_heading_guard_active = false;
     detour.hold_yaw_zero_active = false;
     detour.force_return_active = false;
+    detour.pre_body_yaw_guard_active = false;
     detour.front_cut_min_active = false;
     detour.front_cut_min_target = 0.0f;
     detour.front_cut_min_diff = 0.0f;
@@ -3082,7 +3273,8 @@ float detour_differ(void)
     bool pre_body_edge_ok = detour_pre_body_edge_target(&edge_col);
 
     bool heading_risk_return = (detour_yaw_return_heading_risk() ||
-                                detour_straight_heading_guard_needed()) &&
+                                detour_straight_heading_guard_needed() ||
+                                detour.sub_phase == DETOUR_SUB_YAW_RETURN) &&
                                !detour.yaw_return_done;
     if (detour_is_curve_scene() || heading_risk_return)
     {
@@ -3327,6 +3519,7 @@ void detour_state_update(void)
             detour.straight_heading_guard_active = false;
             detour.hold_yaw_zero_active = false;
             detour.force_return_active = false;
+            detour.pre_body_yaw_guard_active = false;
             detour_red_guard_reset();
             detour_red_guard_update();
             detour_init_corridor_target();
@@ -3478,6 +3671,7 @@ void detour_state_update(void)
             detour.straight_heading_guard_active = false;
             detour.hold_yaw_zero_active = false;
             detour.force_return_active = false;
+            detour.pre_body_yaw_guard_active = false;
             detour.cross_return_used = false;
             detour.cross_return_target = 0.0f;
             detour.cross_long_white_used = false;
@@ -3534,6 +3728,7 @@ void detour_state_update(void)
             detour.straight_heading_guard_active = false;
             detour.hold_yaw_zero_active = false;
             detour.force_return_active = false;
+            detour.pre_body_yaw_guard_active = false;
             detour.cross_return_used = false;
             detour.cross_return_target = 0.0f;
             detour.cross_long_white_used = false;
@@ -3582,7 +3777,7 @@ void detour_dead_reckon_update(void)
     if (detour.state == DETOUR_PRE_AIM)
         detour.pre_aim_yaw += yaw_delta;
 
-    if (detour_yaw_return_needed() &&
+    if (detour.dir >= 1 && detour.dir <= 2 &&
         !detour.yaw_return_active &&
         !detour.yaw_return_done &&
         detour.encoder_dist < detour_d_back_current())
@@ -3666,6 +3861,14 @@ float detour_speed_factor(float base_factor)
     {
         factor = DETOUR_COUNTER_YAW_SPEED_FACTOR;
     }
+    if (detour.state == DETOUR_DETOURING &&
+        !detour.body_clear &&
+        detour.dir >= 1 && detour.dir <= 2 &&
+        outward >= DETOUR_PRE_BODY_YAW_GUARD_STRONG_HEADING &&
+        factor > DETOUR_PRE_BODY_YAW_GUARD_SPEED_FACTOR)
+    {
+        factor = DETOUR_PRE_BODY_YAW_GUARD_SPEED_FACTOR;
+    }
     if (detour_cut_out_early_active() && factor > DETOUR_CUT_OUT_EARLY_SPEED_FACTOR)
     {
         factor = DETOUR_CUT_OUT_EARLY_SPEED_FACTOR;
@@ -3736,7 +3939,7 @@ void detour_debug_print(void)
                                    (!detour.red_guard_valid ||
                                     detour.red_guard_lost >= DETOUR_EXIT_RED_LOST_FRAMES));
             DetourRedBox red = detour_red_box_half();
-            printf("[DETOUR] run: phase=%s dir=%d dist=%d tgt=%.1f ref=%.1f src=%s lost=%d both=%d front=%d body=%d rv=%d rb=[%d,%d] rg=%d gz=[%d,%d] yaw=%.1f dev=%.1f exit=%d/%d/%d/%d/%d red=%d\n",
+            printf("[DETOUR] run: phase=%s dir=%d dist=%d tgt=%.1f ref=%.1f src=%s lost=%d both=%d front=%d body=%d rv=%d rb=[%d,%d] rg=%d gz=[%d,%d] yaw=%.1f pyg=%d dev=%.1f exit=%d/%d/%d/%d/%d red=%d\n",
                    detour_phase_name(), detour.dir, detour.encoder_dist,
                    detour.target_col, detour.ref_mid_col, detour_target_source_name(),
                    detour.lost_count, both_edge_valid ? 1 : 0,
@@ -3744,7 +3947,7 @@ void detour_debug_print(void)
                    red.valid ? 1 : 0, red.left, red.right,
                    detour.red_guard_valid ? 1 : 0,
                    detour.red_guard_left, detour.red_guard_right,
-                   detour.dr_heading, deviation,
+                   detour.dr_heading, detour.pre_body_yaw_guard_active ? 1 : 0, deviation,
                    normal_exit ? 1 : 0, relaxed_exit ? 1 : 0, center_exit ? 1 : 0,
                    red_exit_clear ? 1 : 0, force_exit ? 1 : 0,
                    stop.detect_RGB_red ? 1 : 0);

@@ -214,15 +214,17 @@ void speed_calculate_dir(const sync_snapshot& snap)
             float speed_differ_out = gyro_dir_inner.actual_out;
             float max_speed_differ_out = set_speed * steer_factor;
             speed_differ_out = limit_value(speed_differ_out, max_speed_differ_out, -max_speed_differ_out);
+            speed_differ_out = detour_apply_yaw_safety_differ(speed_differ_out, (float)set_speed);
+            speed_differ_out = limit_value(speed_differ_out, max_speed_differ_out, -max_speed_differ_out);
             if (cut_out_early)
             {
                 if (++detour_ctrl_log_cnt >= 20)
                 {
                     detour_ctrl_log_cnt = 0;
-                    printf("[DETOUR CTRL] cut_early=1 dist=%d yaw=%.1f target_sf=%.2f smooth_sf=%.2f steer=%.2f gyro=%.1f maxdiff=%.1f set=%d\n",
+                    printf("[DETOUR CTRL] cut_early=1 dist=%d yaw=%.1f target_sf=%.2f smooth_sf=%.2f steer=%.2f gyro=%.1f diff=%.1f maxdiff=%.1f set=%d\n",
                            detour.encoder_dist, detour.dr_heading,
                            target_speed_factor, speed_factor, steer_factor,
-                           gyro_dir_inner.actual_out, max_speed_differ_out, set_speed);
+                           gyro_dir_inner.actual_out, speed_differ_out, max_speed_differ_out, set_speed);
                 }
             }
             else

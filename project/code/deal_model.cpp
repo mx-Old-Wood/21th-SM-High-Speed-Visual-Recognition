@@ -2471,6 +2471,9 @@ void detect_model(void)
 
     constexpr float SingleShotConf  = 0.90f;    // 单帧高置信直出
     constexpr float AccumThreshold  = 1.20f;    // 累积阈值：2×0.6 / 3×0.4
+    constexpr int   SoftMaxFrames   = 3;        // 软兜底帧数：结果较确定时第3帧输出，缩短最坏链路
+    constexpr float SoftScore       = 1.00f;    // 第3帧软兜底分数阈值
+    constexpr float SoftMargin      = 0.35f;    // 第3帧软兜底领先第二名阈值
     constexpr int   MaxFrames       = 4;        // 兜底帧数
 
     float confidence = Active_classifier.getPredictionConfidence();
@@ -2482,26 +2485,38 @@ void detect_model(void)
 
     int best_class = -1;
     float best_score = 0.0f;
+    float second_score = 0.0f;
     for(int j = 0; j < NCNN_OUTPUT_CLASS_NUM; j++)
     {
         if(accum_score[j] > best_score)
         {
+            second_score = best_score;
             best_score = accum_score[j];
             best_class = j;
+        }
+        else if(accum_score[j] > second_score)
+        {
+            second_score = accum_score[j];
         }
     }
 
     bool single_shot = (confidence >= SingleShotConf);          // 单帧高分
     bool accum_hit = (best_score >= AccumThreshold);            // 累积达标
+    bool soft_timeout = (frame_count == SoftMaxFrames &&
+                         best_class >= 0 &&
+                         (best_score >= SoftScore ||
+                          (best_score - second_score) >= SoftMargin)); // 第3帧结果较确定,提前输出
     bool timed_out = (frame_count >= MaxFrames);                // 超时兜底
-    if (!model_finish_flag && (single_shot || accum_hit))
+    if (!model_finish_flag && (single_shot || accum_hit || soft_timeout))
     {
         model_type = model_index_categorize(best_class);
         model_finish_flag = true;
-        DetourChainProfiler::mark_model_decide(model_type, frame_count, "early");
-        printf("model output(early): %s (%.2f) | score: %.2f/%df | model type: %d\n",
+        const char* reason = soft_timeout ? "soft" : "early";
+        DetourChainProfiler::mark_model_decide(model_type, frame_count, reason);
+        printf("model output(%s): %s (%.2f) | score: %.2f/%df second=%.2f | model type: %d\n",
+               reason,
                Active_classifier.getPredictionLabel(), confidence,
-               best_score, frame_count, model_type);
+               best_score, frame_count, second_score, model_type);
     }
     else if (!model_finish_flag && timed_out)
     {

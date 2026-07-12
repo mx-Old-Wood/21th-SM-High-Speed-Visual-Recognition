@@ -29,6 +29,7 @@ enum DetourSubPhase
     DETOUR_SUB_CUT_OUT_FAST = 0,    // 快速切出到障碍外侧
     DETOUR_SUB_FRONT_CLEAR_HOLD,    // 车头清障后压住外甩,但不允许回到障碍前方
     DETOUR_SUB_SIDE_PARALLEL,       // 车身清障后短暂平行稳定
+    DETOUR_SUB_YAW_RETURN,          // 回收前先按绕出峰值比例回压姿态
     DETOUR_SUB_RETURN_HOME          // 障碍通过后回收
 };
 
@@ -75,6 +76,7 @@ enum DetourTargetSource
 #define DETOUR_STRAIGHT_TARGET_OUT_HOLD_MIN (12.0f) // 高速自适应后直道保持段外偏下限
 #define DETOUR_TARGET_OUT_RETURN_LIMIT (8.0f)  // 切回段目标外偏收缩到该上限
 #define DETOUR_STRAIGHT_TARGET_OUT_RETURN_MIN (6.0f) // 高速自适应后直道切回外偏下限
+#define DETOUR_STRAIGHT_BODY_RETURN_LIMIT (14.0f) // 直道车身清障后回收目标最大跨中线幅度,防反打窜邻道
 #define DETOUR_CURVE_SAFE_OFFSET       (8.0f)  // 弯道绕行基础避障偏移
 #define DETOUR_OUTER_SAFE_OFFSET       (5.0f)  // 外弯小幅避障偏移,防甩出视野
 #define DETOUR_INNER_BLEND             (0.45f) // 内弯: 走廊目标权重
@@ -174,6 +176,17 @@ enum DetourTargetSource
 #define DETOUR_NEAR_PRE_BODY_OUT_MAX   (24.0f) // 近障碍入场时车身未清障最大外偏
 #define DETOUR_NEAR_PRE_BODY_HEADING_OUT (15.0f) // 近障碍航向偏大时仍保留的外偏
 #define DETOUR_NEAR_PRE_BODY_RETURN_MARGIN (9.0f) // 近障碍未清障回正时保留的最小外侧余量
+#define DETOUR_PRE_BODY_YAW_GUARD_HEADING (28.0f) // 未清障外甩保护触发角,限制继续向邻道外甩
+#define DETOUR_PRE_BODY_YAW_GUARD_STRONG_HEADING (36.0f) // 未清障强外甩保护触发角
+#define DETOUR_PRE_BODY_YAW_GUARD_MARGIN (10.0f) // 未清障外甩保护保留的入口外侧余量
+#define DETOUR_NEAR_PRE_BODY_YAW_GUARD_MARGIN (12.0f) // 近障碍外甩保护保留的入口外侧余量
+#define DETOUR_PRE_BODY_YAW_GUARD_STRONG_MARGIN (7.0f) // 强外甩时允许更靠近入口中线,防窜道
+#define DETOUR_NEAR_PRE_BODY_YAW_GUARD_STRONG_MARGIN (9.0f) // 近障碍强外甩仍保留余量,防擦障碍
+#define DETOUR_PRE_BODY_YAW_GUARD_SPEED_FACTOR (0.20f) // 未清障强外甩时继续压速,避免yaw冲到60~70度
+#define DETOUR_PRE_BODY_YAW_RATE_LIMIT_HEADING (28.0f) // 未清障开始限制继续外向差速的yaw
+#define DETOUR_PRE_BODY_YAW_REVERSE_HEADING (36.0f) // 未清障开始主动反打压角的yaw
+#define DETOUR_PRE_BODY_YAW_REVERSE_DIFF_RATIO (0.45f) // 主动反打差速占set_speed比例
+#define DETOUR_PRE_BODY_YAW_REVERSE_DIFF_MIN (35.0f) // 主动反打最小差速
 // —— L2 丢线兜底缓漂 ——
 #define DETOUR_RECOVER_LOST_TRIGGER (2)     // 连续丢线到该帧数后,提前进入切回搜索/兜底
 #define DETOUR_RECOVER_CENTER_BAND  (12.0f) // 目标已接近中线时,提前进入切回搜索/兜底
@@ -215,6 +228,10 @@ enum DetourTargetSource
 #define DETOUR_CURVE_REF_ACCEPT_BAND  (12.0f) // 发卡/十字只接受接近入口的可见中线
 #define DETOUR_CROSS_GUARD_RELEASE_LOST_FRAMES (16) // 十字红块禁区释放需更长丢检确认
 #define DETOUR_YAW_RETURN_RATIO      (0.80f) // 外弯切回前,反向压回绕出角度的比例
+#define DETOUR_YAW_RETURN_RATIO_STRAIGHT (0.75f) // 直道绕行回压比例,先收姿态再回位置
+#define DETOUR_YAW_RETURN_RATIO_INNER (0.55f) // 内弯绕行回压比例,避免回压过头擦障碍
+#define DETOUR_YAW_RETURN_RATIO_OUTER (0.85f) // 外弯绕行回压比例,防外甩窜道
+#define DETOUR_YAW_RETURN_RATIO_CROSS (0.90f) // 十字/复杂分支回压比例,防跨分支
 #define DETOUR_YAW_RETURN_MIN        (5.0f)  // 反向压角最小目标角度
 #define DETOUR_YAW_RETURN_MAX        (30.0f) // 反向压角最大目标角度
 #define DETOUR_YAW_RETURN_MAX_DIST   (5200)  // 反向压角最大里程,防止长时间盲压
@@ -349,6 +366,7 @@ struct DetourCtrl
     bool     straight_heading_guard_active; // 直道绕行航向外甩保护是否介入
     bool     hold_yaw_zero_active;  // HOLD 丢线时航向回零辅助是否介入
     bool     force_return_active;   // 丢线/外偏风险下强制向原赛道回收
+    bool     pre_body_yaw_guard_active; // 车身未清障外甩保护是否介入
     bool     front_cut_min_active;  // 车头未清障最低切出指令是否介入
     float    front_cut_min_target;  // 最低切出指令对应目标列
     float    front_cut_min_diff;    // 最低切出指令幅度
@@ -389,6 +407,7 @@ struct DetourCtrl
           pre_aim_target_diff(0), pre_aim_yaw_target(0), pre_aim_cmd_diff(0), pre_aim_yaw(0), pre_aim_exit_reason(0),
           out_yaw_peak(0), yaw_return_start(0), yaw_return_target(0), yaw_return_start_dist(0),
           yaw_return_active(false), yaw_return_done(false), straight_heading_guard_active(false), hold_yaw_zero_active(false), force_return_active(false),
+          pre_body_yaw_guard_active(false),
           front_cut_min_active(false), front_cut_min_target(0), front_cut_min_diff(0),
           red_guard_valid(false), front_clear(false), body_clear(false), red_guard_left(0), red_guard_right(0), red_guard_lost(0),
           red_guard_clamped(false), red_guard_before(0),
@@ -411,5 +430,6 @@ void    detour_dead_reckon_update(void); // 速度线程里积分航向、算参
 void    detour_debug_print(void);        // 统一调试输出(节流+事件)
 float   detour_speed_factor(float base_factor); // 绕行速度系数,按航向/红块风险自适应压速
 bool    detour_cut_out_early_active(void); // CUT_OUT初段yaw未建立的低速强转向窗口
+float   detour_apply_yaw_safety_differ(float differ_out, float set_speed); // 未清障yaw过大时限制/反打差速
 
 #endif
