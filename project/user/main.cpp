@@ -399,7 +399,6 @@ void thread_model()
     // 单核系统：模型线程绑定 CPU0，优先级70
     thread_cpu_and_priority(0, 70);
     auto next = std::chrono::steady_clock::now();
-    static uint8_t red_detect_count = 0;
     while (system_running.load())
     {
         if (system_self_lock && green_detect && BLDC_control.start_lock)
@@ -410,7 +409,6 @@ void thread_model()
                 model_type = 0;
                 last_model_type = 0;
                 detour.reset_state();
-                red_detect_count = 0;
                 next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
                 auto now = std::chrono::steady_clock::now();
                 if (next < now)
@@ -422,10 +420,9 @@ void thread_model()
             }
             // 退出绕行后冷却期，防止立即重新检测到同一色块
             detour.tick_cool();
-            debug_information::detour_debug(4); // 每40帧(~0.1s)输出一次
+            debug_information::detour_debug(5); // 模型线程20ms一帧，每100ms输出一次
             // 环岛1/2/4/5阶段不寻找红色色块，只有3阶段寻找
-            bool island_block_red = (island.left.active() && island.left.type != ISLAND_TYPE3)
-                                  || (island.right.active() && island.right.type != ISLAND_TYPE3);
+            bool island_block_red = (island.left.active() && island.left.type != ISLAND_TYPE3) || (island.right.active() && island.right.type != ISLAND_TYPE3);
             if (island_block_red)
             {
                 stop.detect_RGB_red = false;
@@ -447,38 +444,32 @@ void thread_model()
                 std::this_thread::sleep_until(next);
                 continue;
             }
-            // 红色色块检测：未检测到时每2帧检测一次，检测到后每帧都检测
-            if (stop.detect_RGB_red == true)
+            // 红色色块检测：每个模型线程周期都检测，首次发现后立即进行模型推理
+            bool red_found = detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+            debug_information::detour_turn_debug(1); // 每次有效红块检测都输出
+            if (!red_found)
             {
-                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
-                debug_information::detour_turn_debug(1); // 每次有效红块检测都输出
                 // 色块消失 → 绕行二阶段(继续保持偏移)
-                if (detour.active() && !stop.detect_RGB_red)
+                if (detour.active())
                     detour.detour_keep_state();
-                // 检测到合格色块 → 进行模型推理
-                if (stop.detect_RGB_red == true && model_type == 0 && Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
+            }
+            // 检测到合格色块 → 进行模型推理
+            else if (model_type == 0 && Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
+            {
+                if (Active_classifier.captureFrame())
                 {
-                    if (Active_classifier.captureFrame())
+                    Active_classifier.runInference();
+                    detect_model();
+                    if (model_type == DETOUR_TURN_LEFT || model_type == DETOUR_TURN_RIGHT)
+                        detour.detour_turn_state(static_cast<detour_type_t>(model_type));
+                    else if (model_type == DETOUR_STRAIGHT)
                     {
-                        Active_classifier.runInference();
-                        detect_model();
-                        if (model_type == DETOUR_TURN_LEFT || model_type == DETOUR_TURN_RIGHT)
-                            detour.detour_turn_state(static_cast<detour_type_t>(model_type));
-                        else if (model_type == DETOUR_STRAIGHT)
-                        {
-                            // 直行：不进绕行，直接回到正常状态
-                            detour.reset_state();
-                            stop.detect_RGB_red = false;
-                            model_type = 0;
-                        }
+                        // 直行：不进绕行，直接回到正常状态
+                        detour.reset_state();
+                        stop.detect_RGB_red = false;
+                        model_type = 0;
                     }
                 }
-            }
-            else if (++red_detect_count >= 2)
-            {
-                red_detect_count = 0;
-                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
-                debug_information::detour_turn_debug(1); // 每次有效红块检测都输出
             }
         }
         else

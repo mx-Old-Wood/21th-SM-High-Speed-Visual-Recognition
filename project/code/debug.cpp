@@ -106,7 +106,7 @@ void debug_information::detour_turn_debug(uint16_t time)
 // 函数简介  绕行角度调试记录
 // 参数说明  time  输出周期(帧数)
 // 返回参数  void
-// 备注信息  每time帧输出: 当前相对角/起始yaw/返回yaw/最大角度/阶段/Phase2帧数/冷却
+// 备注信息  每time帧输出绕行状态、图像偏差、双环PID和左右轮速度，供转向调参
 //-------------------------------------------------------------------------------------------------------------------
 void debug_information::detour_debug(uint16_t time)
 {
@@ -123,10 +123,22 @@ void debug_information::detour_debug(uint16_t time)
     {
         if (detour.active())
         {
-            printf("\033[33m[detour] angle:%.1f start:%.1f return:%.1f max:%.1f phase:%d p2:%d cool:%d err:%.1f yaw_set:%.1f\033[0m\r\n",
-                   detour.gyro_angle, detour.start_yaw_angle, detour.return_yaw_angle,
-                   period_max_angle, detour.phase, detour.keep_count, detour.exit_cool_count,
-                   differ.differ_far, differ_dir_outer.actual_out);
+            const int16_t middle_column = middle_line.middle[DETOUR_ANGLE_LINE].column;
+            printf("\033[33m[turn] type:%d phase:%d ref:%d mid:%d img_err:%.1f raw_d:%.1f "
+                   "angle:%.1f max:%.1f p2:%d cool:%d\033[0m\r\n",
+                   detour.type, detour.phase, detour.target_middle_column, middle_column,
+                   differ.differ_far, differ.raw_delta, detour.gyro_angle,
+                   period_max_angle, detour.keep_count, detour.exit_cool_count);
+            printf("\033[33m[turn pid] outer{k:%.2f/%.3f/%.2f e:%.1f p:%.1f i:%.1f d:%.1f yaw_set:%.1f} "
+                   "inner{k:%.2f/%.3f/%.2f yaw:%.1f e:%.1f p:%.1f i:%.1f d:%.1f steer:%.1f} "
+                   "wheel{set:%.1f/%.1f act:%.1f/%.1f}\033[0m\r\n",
+                   differ_dir_outer.Kp, differ_dir_outer.Ki, differ_dir_outer.Kd,
+                   differ_dir_outer.err, differ_dir_outer.proportion, differ_dir_outer.integral,
+                   differ_dir_outer.differential, differ_dir_outer.actual_out,
+                   gyro_dir_inner.Kp, gyro_dir_inner.Ki, gyro_dir_inner.Kd,
+                   gyro_dir_inner.actual, gyro_dir_inner.err, gyro_dir_inner.proportion,
+                   gyro_dir_inner.integral, gyro_dir_inner.differential, gyro_dir_inner.actual_out,
+                   left_speed.set, right_speed.set, left_speed.actual, right_speed.actual);
         }
         count = 0;
         period_max_angle = 0.0f;

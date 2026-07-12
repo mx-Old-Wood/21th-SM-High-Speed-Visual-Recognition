@@ -10,10 +10,11 @@ struct sync_snapshot; // 前向声明，定义在 sync_data.h
 #define OVERLOAD_PWM_THRESHOLD              (3000)      // 过载PWM阈值
 #define OVERLOAD_SPEED_THRESHOLD            (50)        // 过载速度阈值
 #define FILTER_SIZE                         (4)         // 滤波窗口大小
-#define DETECT_DECREASE_SPEED               (0.2f)      // 红色色块减速速度系数
-#define TURN_SPEED                          (0.7f)      // 转弯速度系数
+#define DETECT_DECREASE_SPEED               (0.1f)      // 红色色块减速速度系数
+#define TURN_SPEED                          (0.8f)      // 转弯速度系数
 #define ERROR_INTEGRAL                      (40)        // 积分分离
 #define PID_MAX_PIN                         (800)       // PID前馈最大值
+#define RED_SPEED_FEEDFORWARD_PIN           (12.0f)     // 红色检测增强前馈系数(正常=4.8)
 
 extern int16_t set_speed;
 extern int16_t constant_speed;

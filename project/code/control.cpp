@@ -75,42 +75,19 @@ void speed_control(const sync_snapshot& snap)
         speed_calculate_dir(snap);
         left_speed.actual = (float)encoder.left;
         right_speed.actual = (float)encoder.right;
+        // 红色检测时临时增强前馈系数，set骤降时产生更大的负向增量实现快速制动
+        float save_left_pin  = left_speed.forward.pin;
+        float save_right_pin = right_speed.forward.pin;
+        if (stop.detect_RGB_red && !detour.active())
+        {
+            left_speed.forward.pin  = RED_SPEED_FEEDFORWARD_PIN;
+            right_speed.forward.pin = RED_SPEED_FEEDFORWARD_PIN;
+        }
         left_speed.step();
         right_speed.step();
+        left_speed.forward.pin  = save_left_pin;
+        right_speed.forward.pin = save_right_pin;
         motor_control(7000);
-
-        // 记录100ms窗口内最大的前馈脉冲，避免每5ms打印影响实时控制。
-        struct ff_debug_sample_t
-        {
-            float set;
-            float actual;
-            float applied;
-            float out;
-        };
-        static ff_debug_sample_t left_peak = {};
-        static ff_debug_sample_t right_peak = {};
-        static uint8_t debug_count = 0;
-        auto update_peak = [](ff_debug_sample_t& peak, const pid_inc_t& pid)
-        {
-            if (fabsf(pid.forward.increment) >= fabsf(peak.applied))
-            {
-                peak = {pid.set, pid.actual, pid.forward.increment, pid.out};
-            }
-        };
-        update_peak(left_peak, left_speed);
-        update_peak(right_peak, right_speed);
-        if (++debug_count >= 20)
-        {
-            printf("[speed ff] pin L/R:%.2f/%.2f "
-                   "L{set:%.1f act:%.1f ff:%.1f out:%.1f} "
-                   "R{set:%.1f act:%.1f ff:%.1f out:%.1f}\r\n",
-                   left_speed.forward.pin, right_speed.forward.pin,
-                   left_peak.set, left_peak.actual, left_peak.applied, left_peak.out,
-                   right_peak.set, right_peak.actual, right_peak.applied, right_peak.out);
-            debug_count = 0;
-            left_peak = {};
-            right_peak = {};
-        }
     }
 }
 
@@ -217,7 +194,7 @@ void speed_calculate_dir(const sync_snapshot& snap)
         }
         else if (stop.detect_RGB_red)
         {
-            const float red_detect_speed = set_speed * RED_DECREASE_SPEED;
+            const float red_detect_speed = set_speed * DETECT_DECREASE_SPEED;
             left_speed.set = red_detect_speed;
             right_speed.set = red_detect_speed;
         }
