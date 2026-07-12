@@ -1,6 +1,5 @@
 #include "zf_common_headfile.hpp"
 #include "../code/sync_data.h"
-#include "../code/detour.h"
 #include <sys/mman.h>
 #include <pthread.h>
 #include <sched.h>
@@ -8,7 +7,6 @@
 #include <cerrno>
 #include <cstring>
 #include <mutex>
-#include <atomic>
 #include <unistd.h>
 
 // 远程遥控参数
@@ -20,7 +18,7 @@ std::atomic<int16_t> remote_cmd_right{0}; // 遥控右轮速度命令（图像�
 #define THREAD_SPEED_PERIOD_MS      (5)
 #define THREAD_GYRO_PERIOD_MS       (10)
 #define THREAD_IMAGE_PERIOD_MS      (15) // 60帧
-#define THREAD_MODEL_PERIOD_MS      (25) // 40帧
+#define THREAD_MODEL_PERIOD_MS      (20) // 50帧
 #define THREAD_MENU_PERIOD_MS       (50)
 
 std::atomic<bool> system_running{true}; // 退出控制
@@ -412,18 +410,23 @@ void thread_model()
     // 设置CPU1，优先级70
     thread_cpu_and_priority(1, 70);
     auto next = std::chrono::steady_clock::now();
-    static uint8_t red_detect_count = 0;
+    ModelChainProfiler model_profiler;
     while (system_running.load())
     {
-        if (system_self_lock && green_detect && BLDC_control.start_lock)
+        bool model_loop_active = (system_self_lock && green_detect && BLDC_control.start_lock);
+        bool model_loop_capture = false;
+        bool model_loop_inference = false;
+        model_profiler.begin(model_loop_active);
+        if (model_loop_active)
         {
             // 绕行阶段与正常循迹使用不同的红色块检测区域
             int16_t red_min_row = DETECT_MIN_ROW;
             int16_t red_max_row = DETECT_MAX_ROW;
             int16_t red_min_col = DETECT_MIN_COLUMN;
             int16_t red_max_col = DETECT_MAX_COLUMN;
+            bool detour_active_now = detour_is_active();
 
-            if (detour_is_active())
+            if (detour_active_now)
             {
                 // 绕行阶段：扩大检测区域到图像边界，以准确判断红色块是否真正消失
                 red_max_row = DETOUR_DETECT_MAX_ROW;
@@ -445,31 +448,79 @@ void thread_model()
                     }
                 }
             }
-            // 红色色块检测：未检测到时每2帧检测一次，检测到后或转向阶段每帧都检测
-            if (stop.detect_RGB_red == true || detour_is_active())
+            // 红色色块检测：常态未见红时先快速粗检；粗检命中或已见红/绕行阶段再跑严格/轻量检测
+#if ENABLE_RED_LIGHT_AFTER_MODEL == 1
+            bool use_light_red_detect = detour_active_now && model_type != 0;
+#else
+            bool use_light_red_detect = false;
+#endif
+            bool run_strict_red_detect = true;
+            if (!use_light_red_detect && !detour_active_now && model_type == 0 &&
+                stop.detect_RGB_red == false && Red.found == false)
             {
-                detect_red_block(red_min_row, red_max_row, red_min_col, red_max_col);
-                // 检测到合格色块 → 进行模型推理
-                if (stop.detect_RGB_red == true && detour.rearm_frames == 0 && model_type == 0
-                    && Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
+                run_strict_red_detect =
+                    detect_red_block_precheck_fast(red_min_row, red_max_row,
+                                                   red_min_col, red_max_col);
+                if (!run_strict_red_detect)
                 {
-                    if (Active_classifier.captureFrame())
-                    {
-                        Active_classifier.runInference();
-                        detect_model();
-                    }
+                    stop.detect_RGB_red = false;
+                    model_coord_flag = 0;
+                    Red.found = false;
+                    Red.area = 0.0f;
+                    Red.angle = 0.0f;
+                    Red.bounding_box = cv::Rect();
+                    Red.rotated_box = cv::RotatedRect();
+                    Red.quad_valid = false;
+                    Red.panel_valid = false;
+                    Red.panel_score = 0.0f;
                 }
             }
-            else if (++red_detect_count >= 2)
-            {
-                red_detect_count = 0;
+
+            if (use_light_red_detect)
+                detect_red_block_light(red_min_row, red_max_row, red_min_col, red_max_col);
+            else if (run_strict_red_detect)
                 detect_red_block(red_min_row, red_max_row, red_min_col, red_max_col);
+            model_profiler.mark_detect();
+            if (stop.detect_RGB_red == true || detour_active_now)
+            {
+                // 检测到合格色块 → 进行模型推理
+                if (stop.detect_RGB_red == true && detour.rearm_frames == 0 && model_type == 0
+                    && Red.found
+                    && Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
+                {
+                    bool capture_ok = Active_classifier.captureFrame();
+                    model_profiler.mark_capture(capture_ok);
+                    if (capture_ok)
+                    {
+                        model_loop_capture = true;
+                        bool infer_ok = Active_classifier.runInference();
+                        model_profiler.mark_infer(infer_ok);
+                        if (infer_ok)
+                        {
+                            model_loop_inference = true;
+                            detect_model();
+                            model_profiler.mark_decide();
+                        }
+                    }
+                }
             }
         }
         else
         {
             // 菜单模式：空闲
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        if (model_loop_active)
+        {
+            long long infer_us = model_loop_inference ? Active_classifier.getLastInferenceTime() : 0;
+            long long roi_us = model_loop_capture ? red_roi_time_us : 0;
+            model_profiler.finish(THREAD_MODEL_PERIOD_MS,
+                                  stop.detect_RGB_red,
+                                  Red.found,
+                                  model_loop_inference,
+                                  roi_us,
+                                  infer_us,
+                                  model_type);
         }
         next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
         auto now = std::chrono::steady_clock::now();

@@ -201,7 +201,7 @@ void upper_display_image(void)
         image_buffer[r][roi_right] = WHITE;
     }
     // 绘制红色色块矩形框 (灰度坐标)
-    if (stop.detect_RGB_red)
+    if (stop.detect_RGB_red && Red.found)
     {
         const auto& bb = Red.bounding_box;
         int16_t bx = bb.x / 2;

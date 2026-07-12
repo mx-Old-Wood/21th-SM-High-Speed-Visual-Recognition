@@ -184,9 +184,11 @@ void speed_calculate_dir(const sync_snapshot& snap)
         bool detour_active = detour_is_active();
         bool slow_active   = (detour.state == DETOUR_SLOW_DOWN);
         static float detour_speed_factor_smooth = DETECT_DECREASE_SPEED;
+        static uint8_t detour_ctrl_log_cnt = 0;
         if (detour_active || slow_active)
         {
             float target_speed_factor = detour_active ? detour_speed_factor(TURN_SPEED) : DETECT_DECREASE_SPEED;
+            bool cut_out_early = detour_active && detour_cut_out_early_active();
             float step = (target_speed_factor > detour_speed_factor_smooth)
                          ? DETOUR_SPEED_FACTOR_RISE_STEP
                          : DETOUR_SPEED_FACTOR_FALL_STEP;
@@ -205,11 +207,28 @@ void speed_calculate_dir(const sync_snapshot& snap)
                 steer_factor = DETOUR_STEER_FACTOR_MIN;
             else if (slow_active && steer_factor < DETOUR_SLOW_STEER_FACTOR_MIN)
                 steer_factor = DETOUR_SLOW_STEER_FACTOR_MIN;
+            if (cut_out_early && steer_factor < DETOUR_CUT_OUT_EARLY_STEER_FACTOR_MIN)
+                steer_factor = DETOUR_CUT_OUT_EARLY_STEER_FACTOR_MIN;
 
             // 绕行期间前进速度与差速权限分离:压低前进速度时仍保留横移能力。
             float speed_differ_out = gyro_dir_inner.actual_out;
             float max_speed_differ_out = set_speed * steer_factor;
             speed_differ_out = limit_value(speed_differ_out, max_speed_differ_out, -max_speed_differ_out);
+            if (cut_out_early)
+            {
+                if (++detour_ctrl_log_cnt >= 20)
+                {
+                    detour_ctrl_log_cnt = 0;
+                    printf("[DETOUR CTRL] cut_early=1 dist=%d yaw=%.1f target_sf=%.2f smooth_sf=%.2f steer=%.2f gyro=%.1f maxdiff=%.1f set=%d\n",
+                           detour.encoder_dist, detour.dr_heading,
+                           target_speed_factor, speed_factor, steer_factor,
+                           gyro_dir_inner.actual_out, max_speed_differ_out, set_speed);
+                }
+            }
+            else
+            {
+                detour_ctrl_log_cnt = 0;
+            }
             if (speed_differ_out > 0)
             {
                 left_speed.set = left_pulse - speed_differ_out;
@@ -231,6 +250,7 @@ void speed_calculate_dir(const sync_snapshot& snap)
         else
         {
             detour_speed_factor_smooth = DETECT_DECREASE_SPEED;
+            detour_ctrl_log_cnt = 0;
             left_speed.set  = (gyro_dir_inner.actual_out > 0) ? set_speed - gyro_dir_inner.actual_out : set_speed;
             right_speed.set = (gyro_dir_inner.actual_out < 0) ? set_speed + gyro_dir_inner.actual_out : set_speed;
         }

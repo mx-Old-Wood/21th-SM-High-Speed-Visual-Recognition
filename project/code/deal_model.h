@@ -11,6 +11,26 @@
 #define  DEAL_MODEL_AREA            (60.0)     // 模型识别最小面积阈值 彩钻风100 35cm,灵眼100 30cm
 #define  MAX_MODEL_AREA             (1000.0)     // 模型识别最大面积阈值 20cm 600.0
 #define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
+#define  ENABLE_RED_FAST_PRECHECK   (1)         // 常态未见红时,先用RGB565快速粗检门控严格红检测
+#define  RED_FAST_ROW_STEP          (2)         // 快速粗检行步进,降低常态CPU占用
+#define  RED_FAST_COL_STEP          (2)         // 快速粗检列步进,降低常态CPU占用
+#define  RED_FAST_MIN_TOTAL_PIXELS  (10)        // 快速粗检最小红色采样点数
+#define  RED_FAST_MIN_HIT_ROWS      (1)         // 快速粗检最小命中行数
+#define  RED_FAST_MIN_ROW_PIXELS    (5)         // 快速粗检单行最小红色采样点数
+#define  RED_FAST_MIN_RUN           (3)         // 快速粗检单行最小连续红色采样点数
+#define  RED_FAST_MIN_BOTTOM_ROW    (80)        // 快速粗检最小底边行号,仅作严格检测门控所以偏宽
+#define  ENABLE_RED_LOOSE_PRECHECK  (1)         // HSV轻量检测,用于绕行后维护红块状态
+#define  ENABLE_RED_LOOSE_EARLY_SLOWDOWN (0)    // 严格检测失败后不再用宽松检测直接触发提前减速
+#define  ENABLE_RED_LIGHT_AFTER_MODEL (1)       // 绕行模型已输出后,使用轻量红检测维护红块状态
+#define  RED_LOOSE_MIN_AREA         (30.0f)     // 宽松/轻量检测最小轮廓面积,过滤赛道红色小噪点
+#define  RED_LOOSE_MAX_AREA         (2200.0f)   // 宽松/轻量检测最大轮廓面积
+#define  RED_LOOSE_MIN_WIDTH        (16)        // 宽松/轻量检测最小外接框宽度
+#define  RED_LOOSE_MIN_HEIGHT       (6)         // 宽松/轻量检测最小外接框高度
+#define  RED_LOOSE_MIN_BOTTOM_ROW   (92)        // 宽松/轻量检测最小底边行号,过滤靠上的远处/噪点误触发
+#define  RED_LOOSE_MIN_ASPECT       (1.25f)     // 宽松/轻量检测最小宽高比,红条应偏横向
+#define  RED_LOOSE_CENTER_TOLERANCE (0.04f)     // 宽松/轻量检测中心容差
+#define  RED_LOOSE_ROW_EXPAND_UP    (22)        // 宽松/轻量检测向上扩展像素
+#define  RED_LOOSE_COL_EXPAND       (12)        // 宽松/轻量检测左右扩展像素
 
 struct FindBlockResult // 寻找红色色块结果结构体
 {
@@ -69,6 +89,8 @@ extern RedRuntimeState g_red_runtime;
 #define g_red_roi_locked_valid      (g_red_runtime.locked_valid)
 
 bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col);      // 搜索红色色块
+bool detect_red_block_precheck_fast(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // RGB565快速粗检,仅作为严格检测门控
+bool detect_red_block_light(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 轻量红色检测,仅维护减速/绕行红块状态
 float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col);   // 搜索绿色色块
 //=================================================== 色块识别 =================================================
 

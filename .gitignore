@@ -48,3 +48,4 @@ buildroot-2405/seekfree_overlay/usr/lib/*.so.*
 
 # Local docs / planning notes (not for upload)
 docs/
+agent.md

@@ -1,4 +1,5 @@
 #include "deal_model.h"
+#include "debug.h"
 
 // 色块检查
 uint8_t model_coord_flag = 0; // 0:未获取坐标 1:已获取坐标
@@ -34,10 +35,294 @@ constexpr float kCoarseHullShortScale = 1.24f;  // 粗提取凸包短轴放大�
 constexpr int kRedTimingLogInterval = 10;        // 红色色块耗时日志打印间隔（帧）
 constexpr int kLocalSearchMinMarginX = 56;       // 局部搜索时 X 方向最小内边距（像素）
 constexpr int kLocalSearchMinMarginY = 40;       // 局部搜索时 Y 方向最小内边距（像素）
+constexpr int kRedTrackMaskMargin = 5;           // 红色检测赛道边界内缩,减少边线外干扰
 
 // 各来源策略被选中的次数统计（用于调试和分析策略命中率）
 unsigned int g_red_quad_pick_counts[RedQuadSourceCount] = {0};
 unsigned int g_red_quad_pick_total = 0;          // 总选中次数
+bool g_red_loose_precheck_latched = false;       // 宽松预检触发日志锁存,避免连续刷屏
+bool g_red_detection_chain_reset_request = false; // 轻量检测后,下次严格检测前重置严格链路平滑状态
+
+struct LooseRedResult
+{
+    bool found = false;
+    cv::Rect rect;
+    float area = 0.0f;
+    double cx = 0.0;
+    double cy = 0.0;
+};
+
+struct FastRedResult
+{
+    bool found = false;
+    int total_red = 0;
+    int hit_rows = 0;
+    int best_run = 0;
+    int bottom_row = 0;
+    double cx = 0.0;
+    double cy = 0.0;
+};
+
+void clear_formal_red_result(void)
+{
+    Red.found = false;
+    Red.angle = 0.0f;
+    Red.area = 0.0f;
+    Red.rotated_box = cv::RotatedRect();
+    Red.bounding_box = cv::Rect();
+    Red.quad_valid = false;
+    Red.panel_valid = false;
+    Red.panel_score = 0.0f;
+}
+
+bool get_reliable_track_bounds(int16_t uvc_row, int16_t col_min, int16_t col_max,
+                               int16_t& left_bound, int16_t& right_bound)
+{
+    int16_t gray_r = std::clamp<int16_t>(uvc_row / 2, 0, ROW - 1);
+    if (boundary.left[gray_r].flag != 1 || boundary.right[gray_r].flag != 1)
+        return false;
+
+    left_bound = static_cast<int16_t>(boundary.left[gray_r].column * 2 + kRedTrackMaskMargin);
+    right_bound = static_cast<int16_t>(boundary.right[gray_r].column * 2 - kRedTrackMaskMargin);
+    left_bound = std::max(left_bound, col_min);
+    right_bound = std::min(right_bound, col_max);
+    return left_bound < right_bound;
+}
+
+static inline bool is_red_bgr565_fast(uint16_t pixel)
+{
+    auto red_like = [](int r5, int g6, int b5) -> bool
+    {
+        int r = (r5 * 255) / 31;
+        int g = (g6 * 255) / 63;
+        int b = (b5 * 255) / 31;
+        return (r >= 96) &&
+               (r > g + 24) &&
+               (r > b + 18) &&
+               (r * 100 >= g * 135) &&
+               (r * 100 >= b * 115);
+    };
+
+    int low5 = pixel & 0x1F;
+    int mid6 = (pixel >> 5) & 0x3F;
+    int high5 = (pixel >> 11) & 0x1F;
+    return red_like(low5, mid6, high5) || red_like(high5, mid6, low5);
+}
+
+bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
+                                         int16_t min_col, int16_t max_col,
+                                         FastRedResult* result = nullptr)
+{
+    if (result != nullptr)
+        *result = FastRedResult();
+    auto detect_start = std::chrono::high_resolution_clock::now();
+    auto update_detect_time = [&]()
+    {
+        auto detect_end = std::chrono::high_resolution_clock::now();
+        red_detect_time_us =
+            std::chrono::duration_cast<std::chrono::microseconds>(detect_end - detect_start).count();
+    };
+
+#if ENABLE_RED_FAST_PRECHECK == 1
+    if (rgb_image_ptr == nullptr)
+    {
+        update_detect_time();
+        return false;
+    }
+
+    int16_t row_min = std::max<int16_t>(0, std::min(min_row, max_row));
+    int16_t row_max = std::min<int16_t>(UVC_HEIGHT, std::max(min_row, max_row));
+    int16_t col_min = std::max<int16_t>(0, std::min(min_col, max_col));
+    int16_t col_max = std::min<int16_t>(UVC_WIDTH, std::max(min_col, max_col));
+    if (row_max <= row_min || col_max <= col_min)
+    {
+        update_detect_time();
+        return false;
+    }
+
+    int total_red = 0;
+    int hit_rows = 0;
+    int best_run = 0;
+    int bottom_row = 0;
+    int red_samples = 0;
+    long long sum_col = 0;
+    long long sum_row = 0;
+
+    for (int16_t r = row_min; r < row_max; r += RED_FAST_ROW_STEP)
+    {
+        int16_t left_bound = 0;
+        int16_t right_bound = 0;
+        if (!get_reliable_track_bounds(r, col_min, col_max, left_bound, right_bound))
+            continue;
+
+        int row_red = 0;
+        int row_run = 0;
+        int row_best_run = 0;
+        const uint16_t* row_ptr = rgb_image_ptr + r * UVC_WIDTH;
+        for (int16_t c = left_bound; c < right_bound; c += RED_FAST_COL_STEP)
+        {
+            if (is_red_bgr565_fast(row_ptr[c]))
+            {
+                row_red++;
+                row_run++;
+                row_best_run = std::max(row_best_run, row_run);
+                red_samples++;
+                sum_col += c;
+                sum_row += r;
+            }
+            else
+            {
+                row_run = 0;
+            }
+        }
+
+        if (row_red >= RED_FAST_MIN_ROW_PIXELS || row_best_run >= RED_FAST_MIN_RUN)
+        {
+            hit_rows++;
+            bottom_row = r;
+            total_red += row_red;
+            best_run = std::max(best_run, row_best_run);
+        }
+    }
+
+    bool found = (total_red >= RED_FAST_MIN_TOTAL_PIXELS) &&
+                 (hit_rows >= RED_FAST_MIN_HIT_ROWS) &&
+                 (best_run >= RED_FAST_MIN_RUN) &&
+                 (bottom_row >= RED_FAST_MIN_BOTTOM_ROW);
+    if (result != nullptr)
+    {
+        result->found = found;
+        result->total_red = total_red;
+        result->hit_rows = hit_rows;
+        result->best_run = best_run;
+        result->bottom_row = bottom_row;
+        if (red_samples > 0)
+        {
+            result->cx = static_cast<double>(sum_col) / static_cast<double>(red_samples);
+            result->cy = static_cast<double>(sum_row) / static_cast<double>(red_samples);
+        }
+    }
+    update_detect_time();
+    return found;
+#else
+    (void)min_row;
+    (void)max_row;
+    (void)min_col;
+    (void)max_col;
+    update_detect_time();
+    return true;
+#endif
+}
+
+[[maybe_unused]] bool detect_red_block_loose_precheck(int16_t min_row, int16_t max_row,
+                                                      int16_t min_col, int16_t max_col,
+                                                      LooseRedResult& result)
+{
+    result = LooseRedResult();
+#if ENABLE_RED_LOOSE_PRECHECK == 1
+    if (rgb_image_ptr == nullptr) return false;
+
+    int16_t row_min = std::min(min_row, max_row);
+    int16_t row_max = std::max(min_row, max_row);
+    int16_t col_min = std::min(min_col, max_col);
+    int16_t col_max = std::max(min_col, max_col);
+    row_min = std::max(static_cast<int16_t>(0),
+                       static_cast<int16_t>(row_min - RED_LOOSE_ROW_EXPAND_UP));
+    row_max = std::min(static_cast<int16_t>(UVC_HEIGHT), row_max);
+    col_min = std::max(static_cast<int16_t>(0),
+                       static_cast<int16_t>(col_min - RED_LOOSE_COL_EXPAND));
+    col_max = std::min(static_cast<int16_t>(UVC_WIDTH),
+                       static_cast<int16_t>(col_max + RED_LOOSE_COL_EXPAND));
+    if (row_max <= row_min || col_max <= col_min) return false;
+
+    int16_t roi_w = col_max - col_min;
+    int16_t roi_h = row_max - row_min;
+    static cv::Mat roi_rgb565;
+    roi_rgb565.create(roi_h, roi_w, CV_8UC2);
+    for (int16_t r = 0; r < roi_h; r++)
+    {
+        memcpy(roi_rgb565.ptr(r), rgb_image_ptr + (row_min + r) * UVC_WIDTH + col_min, roi_w * 2);
+    }
+
+    static cv::Mat roi_bgr, hsv;
+    cv::cvtColor(roi_rgb565, roi_bgr, cv::COLOR_BGR5652BGR);
+    cv::cvtColor(roi_bgr, hsv, cv::COLOR_BGR2HSV);
+
+    static cv::Mat mask1, mask2, red_mask;
+    mask1.create(roi_h, roi_w, CV_8UC1);
+    mask2.create(roi_h, roi_w, CV_8UC1);
+    red_mask.create(roi_h, roi_w, CV_8UC1);
+    mask1.setTo(cv::Scalar(0));
+    mask2.setTo(cv::Scalar(0));
+    red_mask.setTo(cv::Scalar(0));
+
+    for (int16_t r = row_min; r < row_max; r++)
+    {
+        int16_t local_r = r - row_min;
+        int16_t left_bound = 0;
+        int16_t right_bound = 0;
+        if (!get_reliable_track_bounds(r, col_min, col_max, left_bound, right_bound))
+            continue;
+
+        int16_t local_left = left_bound - col_min;
+        int16_t local_right = right_bound - col_min;
+        cv::Mat hsv_span = hsv.row(local_r).colRange(local_left, local_right);
+        cv::Mat mask1_span = mask1.row(local_r).colRange(local_left, local_right);
+        cv::Mat mask2_span = mask2.row(local_r).colRange(local_left, local_right);
+        cv::Mat red_span = red_mask.row(local_r).colRange(local_left, local_right);
+        cv::inRange(hsv_span, cv::Scalar(0, 100, 100), cv::Scalar(10, 255, 255), mask1_span);
+        cv::inRange(hsv_span, cv::Scalar(160, 100, 100), cv::Scalar(179, 255, 255), mask2_span);
+        cv::bitwise_or(mask1_span, mask2_span, red_span);
+    }
+    if (cv::countNonZero(red_mask) == 0) return false;
+
+    static std::vector<std::vector<cv::Point>> contours;
+    contours.clear();
+    cv::findContours(red_mask, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+
+    float best_score = -1e9f;
+    for (size_t i = 0; i < contours.size(); ++i)
+    {
+        float area = static_cast<float>(cv::contourArea(contours[i]));
+        if (area < RED_LOOSE_MIN_AREA || area > RED_LOOSE_MAX_AREA) continue;
+        cv::Rect rect = cv::boundingRect(contours[i]);
+        int global_bottom = row_min + rect.y + rect.height;
+        if (rect.width < RED_LOOSE_MIN_WIDTH || rect.height < RED_LOOSE_MIN_HEIGHT) continue;
+        if (global_bottom < RED_LOOSE_MIN_BOTTOM_ROW) continue;
+        if (static_cast<float>(rect.width) < static_cast<float>(rect.height) * RED_LOOSE_MIN_ASPECT) continue;
+        if (rect.height > rect.width * 2) continue;
+        cv::Moments m = cv::moments(contours[i]);
+        if (m.m00 == 0.0) continue;
+
+        double cx = m.m10 / m.m00 + col_min;
+        double cy = m.m01 / m.m00 + row_min;
+        bool box_center =
+            ((cx - col_min) >= (col_max - col_min) * RED_LOOSE_CENTER_TOLERANCE) &&
+            ((cx - col_min) <= (col_max - col_min) * (1.0f - RED_LOOSE_CENTER_TOLERANCE));
+        if (!box_center) continue;
+
+        float bottom_y = static_cast<float>(global_bottom);
+        float center_offset = std::fabs(static_cast<float>(cx) - (col_min + col_max) * 0.5f);
+        float score = area + bottom_y * 2.5f + rect.width * 0.7f - center_offset * 0.6f;
+        if (score > best_score)
+        {
+            best_score = score;
+            result.found = true;
+            result.rect = cv::Rect(rect.x + col_min, rect.y + row_min, rect.width, rect.height);
+            result.area = area;
+            result.cx = cx;
+            result.cy = cy;
+        }
+    }
+    return result.found;
+#else
+    (void)min_row;
+    (void)max_row;
+    (void)min_col;
+    (void)max_col;
+    return false;
+#endif
+}
 
 std::string build_default_model_roi_path(const char* prefix, int frame_count)
 {
@@ -822,6 +1107,12 @@ static bool validate_red_strip(const cv::Mat& mask_img,
 
 } // namespace
 
+bool detect_red_block_precheck_fast(int16_t min_row, int16_t max_row,
+                                    int16_t min_col, int16_t max_col)
+{
+    return detect_red_block_precheck_fast_impl(min_row, max_row, min_col, max_col);
+}
+
 /**
  * @brief 搜索红色色块
  * @param void
@@ -863,15 +1154,8 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     {
         stop.detect_RGB_red = false;
         model_coord_flag = 0;                                       //清除坐标系
-        Red.found = false;
-        Red.angle = 0.0f;
-        Red.area = 0.0f;
-        Red.rotated_box = cv::RotatedRect();                        //清空最小外接矩形
-        Red.bounding_box = cv::Rect();                              //清空边界框
-        Red.quad_valid = false;                                     //清除角点标志位
+        clear_formal_red_result();
         zero_quad(Red.quad);                                        //清除角点
-        Red.panel_valid = false;
-        Red.panel_score = 0.0f;
         zero_quad(Red.panel_quad);                                  //验证后的面板四点归零
         smooth_rr = cv::RotatedRect();                              //平滑后的旋转矩形清空
         smooth_valid = false;
@@ -903,6 +1187,11 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         zero_quad(red_debug_refined_quad);
         zero_quad(g_red_roi_locked_quad);
     };
+    if (g_red_detection_chain_reset_request)
+    {
+        reset_red_detection_state();
+        g_red_detection_chain_reset_request = false;
+    }
 
     bool find_block = false;
     if (rgb_image_ptr == nullptr)
@@ -1013,27 +1302,9 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         for(int16_t r = row_min; r < row_max; r++)
         {
             int16_t local_r = r - row_min;
-            int16_t gray_r = r / 2;
-            int16_t left_bound = col_min;
-            int16_t right_bound = col_max;
-            if(boundary.left[gray_r].flag == 1 && boundary.right[gray_r].flag == 1)
-            {
-                left_bound = (boundary.left[gray_r].column * 2) + 5;
-                right_bound = (boundary.right[gray_r].column * 2) - 5;
-            }
-            else if(boundary.left[gray_r].flag == 1 && boundary.right[gray_r].flag == 0)
-            {
-                left_bound = (boundary.left[gray_r].column * 2) + 5;
-                right_bound = (boundary.right[boundary.right_last_point.row + 5].column * 2) - 5;
-            }
-            else if(boundary.left[gray_r].flag == 0 && boundary.right[gray_r].flag == 1)
-            {
-                left_bound = (boundary.left[boundary.left_last_point.row + 5].column * 2) + 5;
-                right_bound = (boundary.right[gray_r].column * 2) - 5;
-            }
-            left_bound = std::max(left_bound, col_min);
-            right_bound = std::min(right_bound, col_max);
-            if(left_bound >= right_bound) continue;
+            int16_t left_bound = 0;
+            int16_t right_bound = 0;
+            if (!get_reliable_track_bounds(r, col_min, col_max, left_bound, right_bound)) continue;
     
             int16_t local_left = left_bound - col_min;
             int16_t local_right = right_bound - col_min;
@@ -1919,7 +2190,8 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             copy_quad(Red.panel_quad, best_panel_quad);
         }
         find_block = best_candidate_valid;
-        if(find_block && model_coord_flag == 0)
+        bool first_red_coord = (find_block && model_coord_flag == 0);
+        if(first_red_coord)
         {
             model_coord_flag = 1;
             model_control.block_x = (uint8_t)(best_cx/2); // y 轴坐标
@@ -1954,6 +2226,13 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             }
             Red.angle = local_rr.angle;
             Red.found = true;
+            g_red_loose_precheck_latched = false;
+            if (first_red_coord)
+            {
+                int red_bottom = (Red.bounding_box.y + Red.bounding_box.height - 1) / 2;
+                DetourChainProfiler::mark_red(model_control.block_y, model_control.block_x,
+                                              red_bottom, Red.area);
+            }
             update_detect_time();
             return true;
         }
@@ -1961,6 +2240,79 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     }
     // 所有搜索窗耗尽
     reset_red_detection_state();
+#if ENABLE_RED_LOOSE_EARLY_SLOWDOWN == 1
+    {
+        LooseRedResult loose_result;
+        if (detect_red_block_loose_precheck(full_row_min, full_row_max,
+                                            full_col_min, full_col_max,
+                                            loose_result))
+        {
+            stop.detect_RGB_red = true;
+            model_coord_flag = 1;
+            model_control.block_x = (uint8_t)std::clamp<int>(static_cast<int>(std::lround(loose_result.cx / 2.0)), 0, 255);
+            model_control.block_y = (uint8_t)std::clamp<int>(static_cast<int>(std::lround(loose_result.cy / 2.0)), 0, 255);
+            model_control.middle_end_row = middle_line.middle_end_row + 5;
+            model_control.middle_end_column =
+                middle_line.middle[middle_line.middle_end_row + 5].column - START_MIDDLE_COLUMN;
+            red_debug_strategy_name = "Loose";
+            red_debug_candidate_name = "Color";
+            if (!g_red_loose_precheck_latched)
+            {
+                g_red_loose_precheck_latched = true;
+                printf("[RED LOOSE] early slowdown: area=%.1f rect=(%d,%d,%d,%d) center=(%.1f,%.1f) bottom=%d\n",
+                       loose_result.area,
+                       loose_result.rect.x, loose_result.rect.y,
+                       loose_result.rect.width, loose_result.rect.height,
+                       loose_result.cx, loose_result.cy,
+                       loose_result.rect.y + loose_result.rect.height);
+            }
+            update_detect_time();
+            return true;
+        }
+    }
+#endif
+    g_red_loose_precheck_latched = false;
+    update_detect_time();
+    return false;
+}
+
+bool detect_red_block_light(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
+{
+    auto detect_start = std::chrono::high_resolution_clock::now();
+    auto update_detect_time = [&]()
+    {
+        auto detect_end = std::chrono::high_resolution_clock::now();
+        red_detect_time_us =
+            std::chrono::duration_cast<std::chrono::microseconds>(detect_end - detect_start).count();
+    };
+
+    clear_formal_red_result();
+    zero_quad(Red.quad);
+    zero_quad(Red.panel_quad);
+    Red.quad_valid = false;
+    Red.panel_valid = false;
+    g_red_detection_chain_reset_request = true;
+    red_debug_strategy_name = "Light";
+    red_debug_candidate_name = "Color";
+
+    LooseRedResult light_result;
+    if (detect_red_block_loose_precheck(min_row, max_row, min_col, max_col, light_result))
+    {
+        stop.detect_RGB_red = true;
+        model_coord_flag = 1;
+        model_control.block_x = (uint8_t)std::clamp<int>(
+            static_cast<int>(std::lround(light_result.cx / 2.0)), 0, 255);
+        model_control.block_y = (uint8_t)std::clamp<int>(
+            static_cast<int>(std::lround(light_result.cy / 2.0)), 0, 255);
+        model_control.middle_end_row = middle_line.middle_end_row + 5;
+        model_control.middle_end_column =
+            middle_line.middle[middle_line.middle_end_row + 5].column - START_MIDDLE_COLUMN;
+        update_detect_time();
+        return true;
+    }
+
+    stop.detect_RGB_red = false;
+    model_coord_flag = 0;
     update_detect_time();
     return false;
 }
@@ -2105,6 +2457,7 @@ void detect_model(void)
     if(i >= 2)
     {
         model_type = 2;
+        DetourChainProfiler::mark_model_decide(model_type, i, "testing");
         printf("model type: %d\n", model_type);
     }
     if(i >= 4) // 假设0.03s识别完模型
@@ -2145,6 +2498,7 @@ void detect_model(void)
     {
         model_type = model_index_categorize(best_class);
         model_finish_flag = true;
+        DetourChainProfiler::mark_model_decide(model_type, frame_count, "early");
         printf("model output(early): %s (%.2f) | score: %.2f/%df | model type: %d\n",
                Active_classifier.getPredictionLabel(), confidence,
                best_score, frame_count, model_type);
@@ -2154,12 +2508,14 @@ void detect_model(void)
         if (best_class >= 0)
         {
             model_type = model_index_categorize(best_class);
+            DetourChainProfiler::mark_model_decide(model_type, frame_count, "timeout");
             printf("model output(timeout): best=%d score=%.2f/%df | model type: %d\n",
                    best_class, best_score, frame_count, model_type);
         }
         else
         {
             model_type = 3;  // 无有效预测，默认载具直行
+            DetourChainProfiler::mark_model_decide(model_type, frame_count, "failed");
             printf("model output failed (no valid pred in %df); model type: %d (default Vehicle)\n",
                    frame_count, model_type);
         }

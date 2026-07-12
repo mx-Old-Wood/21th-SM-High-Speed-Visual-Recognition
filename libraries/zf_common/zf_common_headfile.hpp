@@ -114,7 +114,6 @@
 #include "menu.h"
 #include "system_initialization.h"
 #include "upper_computer.h"
-#include "detour.h"
 //===================================================用户自定义文件===================================================
 
 #endif

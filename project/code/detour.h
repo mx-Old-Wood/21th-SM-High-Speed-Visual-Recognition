@@ -132,6 +132,11 @@ enum DetourTargetSource
 #define DETOUR_PRE_BODY_EDGE_STEP   (4.0f)  // 车身未清障前,边线目标单帧步进,避免切出角度突变
 #define DETOUR_PRE_BODY_EDGE_STEP_SPEED_GAIN (0.5f) // 高速下边线目标步进增益
 #define DETOUR_PRE_BODY_EDGE_STEP_MAX (7.0f) // 车身未清障前边线目标最大步进
+#define DETOUR_CUT_OUT_EDGE_STEP    (6.5f)  // CUT_OUT车头未清障时目标逼近步进,只加快切出速度不改最终目标
+#define DETOUR_CUT_OUT_STEP_SPEED_GAIN (0.8f) // 高速下CUT_OUT步进增益
+#define DETOUR_CUT_OUT_EDGE_STEP_MAX (10.0f) // CUT_OUT目标逼近最大步进
+#define DETOUR_CUT_URGENT_BOTTOM_ROW (56)    // 入口红块底边达到该行视为紧急切出
+#define DETOUR_CUT_URGENT_AREA      (70.0f)  // 入口红块面积达到该值视为紧急切出
 #define DETOUR_PRE_BODY_OUT_START   (8.0f)  // 车身未清障前起始允许外偏,防入口目标一步打满
 #define DETOUR_PRE_BODY_OUT_RAMP    (10.0f) // 车身未清障前随里程逐步放开的外偏增量
 #define DETOUR_PRE_BODY_OUT_RAMP_DIST (3600) // 外偏包络放开到最大所需里程
@@ -202,6 +207,9 @@ enum DetourTargetSource
 #define DETOUR_NEAR_RED_CLEAR_DIST    (5600)  // 近障碍入场时,该里程前优先保证切出间隙
 #define DETOUR_NEAR_RED_EXTRA_CLEARANCE (8)   // 近障碍入场额外红块安全边界
 #define DETOUR_NEAR_RED_SPEED_FACTOR  (0.32f) // 近障碍切出速度系数上限
+#define DETOUR_CUT_OUT_EARLY_SPEED_FACTOR (0.24f) // CUT_OUT初段yaw未建立前速度系数上限,降低正面撞风险
+#define DETOUR_CUT_OUT_EARLY_YAW      (10.0f) // CUT_OUT初段认为横向转角已建立的外向yaw阈值
+#define DETOUR_CUT_OUT_EARLY_DIST     (3000)  // CUT_OUT初段低速保护最大里程
 #define DETOUR_CROSS_RETURN_TARGET_LIMIT (16.0f) // 十字最长白列/局部回归相对入口中线最大切回幅度
 #define DETOUR_CURVE_REF_LIMIT        (8.0f)  // 发卡/十字绕行参考中线相对入口的最大漂移
 #define DETOUR_CURVE_REF_ACCEPT_BAND  (12.0f) // 发卡/十字只接受接近入口的可见中线
@@ -325,6 +333,7 @@ struct DetourCtrl
     bool     entry_element_cross;   // 入口是否由正常循迹十字上下文二次确认
     int16_t  entry_cross_blank;     // 入口十字空白高度快照
     bool     entry_near_red;        // 入口红块是否已贴近车头,用于切出保护
+    bool     entry_cut_urgent;      // 入口是否需要紧急切出响应(不改变最终目标,只加快逼近)
     int16_t  entry_red_bottom;      // 入口红块底部行快照
     float    pre_aim_target_diff;   // 预瞄目标图像误差
     float    pre_aim_yaw_target;    // 预瞄阶段累计转角目标
@@ -376,7 +385,7 @@ struct DetourCtrl
           scene(DETOUR_SCENE_STRAIGHT), sub_phase(DETOUR_SUB_CUT_OUT_FAST), sub_phase_start_dist(0), parallel_target_col(0),
           entry_curve_score(0), entry_white_center(0),
           entry_branch_rows(0), entry_branch_score(0), entry_element_cross(false), entry_cross_blank(0),
-          entry_near_red(false), entry_red_bottom(0),
+          entry_near_red(false), entry_cut_urgent(false), entry_red_bottom(0),
           pre_aim_target_diff(0), pre_aim_yaw_target(0), pre_aim_cmd_diff(0), pre_aim_yaw(0), pre_aim_exit_reason(0),
           out_yaw_peak(0), yaw_return_start(0), yaw_return_target(0), yaw_return_start_dist(0),
           yaw_return_active(false), yaw_return_done(false), straight_heading_guard_active(false), hold_yaw_zero_active(false), force_return_active(false),
@@ -401,5 +410,6 @@ void    detour_accumulate_distance(void);// 速度线程里累加里程(DETOURIN
 void    detour_dead_reckon_update(void); // 速度线程里积分航向、算参考中线列(L3)
 void    detour_debug_print(void);        // 统一调试输出(节流+事件)
 float   detour_speed_factor(float base_factor); // 绕行速度系数,按航向/红块风险自适应压速
+bool    detour_cut_out_early_active(void); // CUT_OUT初段yaw未建立的低速强转向窗口
 
 #endif
