@@ -1,4 +1,5 @@
 #include "deal_model.h"
+#include "debug.h"
 
 // 色块检查
 uint8_t model_coord_flag = 0; // 0:未获取坐标 1:已获取坐标
@@ -35,6 +36,8 @@ constexpr int kRedTimingLogInterval = 10;        // 红色色块耗时日志打�
 constexpr int kLocalSearchMinMarginX = 56;       // 局部搜索时 X 方向最小内边距（像素）
 constexpr int kLocalSearchMinMarginY = 40;       // 局部搜索时 Y 方向最小内边距（像素）
 constexpr int kRedTrackMaskMargin = 5;           // 红色检测赛道边界内缩,减少边线外干扰
+constexpr float kModelRoiMinSourceHeight = 11.0f; // 透视源区高度下限,为10像素校验留浮点余量
+constexpr int kModelRoiTrackingResetGapMs = 120;  // 较长调用间隔视为新目标,防止几何平滑跨障碍污染
 
 // 各来源策略被选中的次数统计（用于调试和分析策略命中率）
 unsigned int g_red_quad_pick_counts[RedQuadSourceCount] = {0};
@@ -2680,6 +2683,7 @@ int16_t majority_vote_get(MajorityVoteFilter *filter)
 bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
                    bool draw_result, cv::Mat* warped_symbol_roi)
 {
+    ModelChainProfiler::set_roi_result(ModelRoiResult::NotRun);
     auto roi_start = std::chrono::high_resolution_clock::now();
     auto update_roi_time = [&]()
     {
@@ -2687,6 +2691,12 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
         red_roi_time_us =
             std::chrono::duration_cast<std::chrono::microseconds>(roi_end - roi_start).count();
         red_chain_time_us = red_detect_time_us + red_roi_time_us;
+    };
+    auto finish_roi = [&](ModelRoiResult result)
+    {
+        ModelChainProfiler::set_roi_result(result);
+        update_roi_time();
+        return result == ModelRoiResult::Success;
     };
     static float smooth_top_width = 0.0f;
     static float smooth_roi_height = 0.0f;
@@ -2697,6 +2707,23 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     static cv::Point2f smooth_side_dir(1.0f, 0.0f);
     static cv::Point2f smooth_bottom_center(0.0f, 0.0f);
     static bool smooth_geo_valid = false;
+    static std::chrono::steady_clock::time_point last_roi_call;
+    auto roi_call_now = std::chrono::steady_clock::now();
+    bool reset_roi_tracking =
+        last_roi_call.time_since_epoch().count() != 0 &&
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            roi_call_now - last_roi_call).count() > kModelRoiTrackingResetGapMs;
+    last_roi_call = roi_call_now;
+    if (reset_roi_tracking)
+    {
+        smooth_top_width = 0.0f;
+        smooth_roi_height = 0.0f;
+        smooth_top_valid = false;
+        smooth_up_dir = cv::Point2f(0.0f, -1.0f);
+        smooth_side_dir = cv::Point2f(1.0f, 0.0f);
+        smooth_bottom_center = cv::Point2f(0.0f, 0.0f);
+        smooth_geo_valid = false;
+    }
     auto safe_normalize =
         [](const cv::Point2f& vec, const cv::Point2f& fallback) -> cv::Point2f
     {
@@ -2713,8 +2740,8 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     if (!Red.found)
     {
         smooth_top_valid = false;
-        update_roi_time();
-        return false;
+        smooth_geo_valid = false;
+        return finish_roi(ModelRoiResult::NoFormalRed);
     }
 
     cv::Point2f upper_left, upper_right, lower_right, lower_left;
@@ -2742,8 +2769,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     float red_height = cv::norm(up_dir);
     if (red_height < 1.0f)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::RedHeight);
     }
 
     up_dir /= red_height;
@@ -2751,8 +2777,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     float top_edge_width = cv::norm(top_edge_vec);
     if (top_edge_width < 1.0f)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::RedWidth);
     }
     cv::Point2f bottom_edge_vec = lower_right - lower_left;
     float bottom_edge_width = cv::norm(bottom_edge_vec);
@@ -2816,8 +2841,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     float bottom_width = cv::norm(bottom_right_anchor - bottom_left_anchor);
     if (bottom_width < 1.0f)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::AnchorWidth);
     }
 
     // 符号区高度自适应：直道时符号紧贴红条上方，弯道时透视拉伸需要更多高度
@@ -2840,6 +2864,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     roi_height_meas = std::clamp(roi_height_meas,
                                  red_height * (height_mult - 0.20f) + top_margin_px * 0.40f,
                                  red_height * (height_mult + clamp_upper_margin + 0.12f * far_ratio) + top_margin_px);
+    roi_height_meas = std::max(roi_height_meas, kModelRoiMinSourceHeight);
 
     float top_expand = bottom_width * (0.015f + 0.020f * far_ratio + 0.030f * curve_ratio);
     float top_width_meas = std::clamp(bottom_width + top_expand * 2.0f,
@@ -2860,6 +2885,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
         smooth_top_width = top_width_meas;
         smooth_top_valid = true;
     }
+    smooth_roi_height = std::max(smooth_roi_height, kModelRoiMinSourceHeight);
 
     if (curve_ratio < 0.18f)
     {
@@ -2885,6 +2911,30 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     cv::Point2f src_bottom_right = bottom_right_anchor;
     cv::Point2f src_top_left = top_center - side_dir * (smooth_top_width * 0.5f);
     cv::Point2f src_top_right = top_center + side_dir * (smooth_top_width * 0.5f);
+
+    // 高度不足时扩展原图中红条上方的真实符号区，而不是只放大透视输出画布。
+    auto required_top_growth = [&](const cv::Point2f& top, const cv::Point2f& bottom)
+    {
+        cv::Point2f side = top - bottom;
+        float length = cv::norm(side);
+        if (length >= kModelRoiMinSourceHeight)
+            return 0.0f;
+
+        // |side + up_dir * grow| = min_height 的正根，up_dir 已归一化。
+        float projection = side.dot(up_dir);
+        float radicand = projection * projection +
+                         kModelRoiMinSourceHeight * kModelRoiMinSourceHeight -
+                         length * length;
+        return -projection + std::sqrt(std::max(0.0f, radicand));
+    };
+    float grow = std::max(required_top_growth(src_top_left, src_bottom_left),
+                          required_top_growth(src_top_right, src_bottom_right));
+    if (grow > 0.0f)
+    {
+        grow += 0.5f;
+        src_top_left += up_dir * grow;
+        src_top_right += up_dir * grow;
+    }
     cv::Point2f src_pts[4] = {
         src_top_left,
         src_top_right,
@@ -2898,10 +2948,13 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     float dst_height = cv::max(cv::norm(src_pts[0] - src_pts[3]), cv::norm(src_pts[1] - src_pts[2]));
     dst_width  = std::min(dst_width,  200.0f);
     dst_height = std::min(dst_height, 300.0f);
-    if (dst_width < 10.0f || dst_height < 10.0f)
+    if (dst_width < 10.0f)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::WarpWidth);
+    }
+    if (dst_height < 10.0f)
+    {
+        return finish_roi(ModelRoiResult::WarpHeight);
     }
 
     int iw = static_cast<int>(dst_width);
@@ -2926,8 +2979,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     int crop_h = std::min(src_bgr.rows - crop_y, static_cast<int>(std::ceil(max_y - min_y)) + pad * 2);
     if (crop_w <= 0 || crop_h <= 0)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::Crop);
     }
 
     cv::Mat crop_img = src_bgr(cv::Rect(crop_x, crop_y, crop_w, crop_h));
@@ -2947,8 +2999,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
         crop_x, crop_y, ih, far_ratio);
     if (symbol_bottom < 4)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::SymbolBottom);
     }
     cv::Mat symbol_roi = roi_img(cv::Range(0, symbol_bottom), cv::Range::all()).clone();
     finalize_model_symbol_roi(symbol_roi, roi_img, warped_symbol_roi);
@@ -2961,8 +3012,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     if (cv::invert(perspective_mat, inv_M) <= 0.0)
     {
         roi_img.release();
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::InverseTransform);
     }
     std::vector<cv::Point2f> cls_warped_vec(cls_warped, cls_warped + 4);
     std::vector<cv::Point2f> cls_crop_vec;
@@ -2979,8 +3029,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     {
         roi_img.release();
         roi_rect = cv::Rect();
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::OutputRect);
     }
 
     // ---- 逆透视：分类区4角点映射回原图 → 画绿框 ----
@@ -3010,17 +3059,14 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
 
     if (roi_img.empty())
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::OutputEmpty);
     }
     if (roi_img.rows * roi_img.cols <= ROI_MIN_AREA)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::OutputSmall);
     }
 
-    update_roi_time();
-    return true;
+    return finish_roi(ModelRoiResult::Success);
 }
 //=================================================== 模型识别 =================================================
 
@@ -3157,8 +3203,10 @@ bool TFLiteCameraClassifier::init(zf_device_uvc* uvc)
  */
 bool TFLiteCameraClassifier::captureFrame()
 {
+    ModelChainProfiler::set_roi_result(ModelRoiResult::NotRun);
     if (uvc_ptr_ == nullptr)
     {
+        ModelChainProfiler::set_roi_result(ModelRoiResult::NotReady);
         return false;
     }
 
@@ -3167,12 +3215,14 @@ bool TFLiteCameraClassifier::captureFrame()
     if (camera.get_frame_bgr(src_img_) != 0)
     {
         printf("TFLITE第%d帧:图像为空 (BGR直通)\n", frame_count_ + 1);
+        ModelChainProfiler::set_roi_result(ModelRoiResult::FrameUnavailable);
         return false;
     }
 #else
     // BGR565 路径: BGR565(5-6-5bit) → BGR(8bit) 精度损失 (兼容旧逻辑)
     if (rgb_image_ptr == nullptr)
     {
+        ModelChainProfiler::set_roi_result(ModelRoiResult::FrameUnavailable);
         return false;
     }
 
@@ -3181,6 +3231,7 @@ bool TFLiteCameraClassifier::captureFrame()
     if (src_img_.empty())
     {
         printf("TFLITE第%d帧:图像为空\n", frame_count_ + 1);
+        ModelChainProfiler::set_roi_result(ModelRoiResult::FrameUnavailable);
         return false;
     }
 #endif
@@ -3483,9 +3534,11 @@ bool NCNNCameraClassifier::init()
  */
 bool NCNNCameraClassifier::captureFrame()
 {
+    ModelChainProfiler::set_roi_result(ModelRoiResult::NotRun);
     if (!initialized_)
     {
         printf("NCNN: 模型未初始化，请先调用 init()\n");
+        ModelChainProfiler::set_roi_result(ModelRoiResult::NotReady);
         return false;
     }
 
@@ -3494,12 +3547,14 @@ bool NCNNCameraClassifier::captureFrame()
     if (camera.get_frame_bgr(src_img_) != 0)
     {
         printf("NCNN: 第%d帧:图像为空 (BGR直通)\n", frame_count_ + 1);
+        ModelChainProfiler::set_roi_result(ModelRoiResult::FrameUnavailable);
         return false;
     }
 #else
     // BGR565 路径: BGR565(5-6-5bit) → BGR(8bit) 精度损失 (兼容旧逻辑)
     if (rgb_image_ptr == nullptr)
     {
+        ModelChainProfiler::set_roi_result(ModelRoiResult::FrameUnavailable);
         return false;
     }
 
@@ -3508,6 +3563,7 @@ bool NCNNCameraClassifier::captureFrame()
     if (src_img_.empty())
     {
         printf("NCNN: 第%d帧:图像为空\n", frame_count_ + 1);
+        ModelChainProfiler::set_roi_result(ModelRoiResult::FrameUnavailable);
         return false;
     }
 #endif

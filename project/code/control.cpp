@@ -203,6 +203,7 @@ void speed_calculate_dir(const sync_snapshot& snap)
         {
             float target_speed_factor = detour_active ? detour_speed_factor(TURN_SPEED) : DETECT_DECREASE_SPEED;
             bool cut_out_early = detour_active && detour_cut_out_early_active();
+            bool cut_out_yaw_lag = detour_active && detour_cut_out_yaw_lag_active();
             float step = (target_speed_factor > detour_speed_factor_smooth)
                          ? DETOUR_SPEED_FACTOR_RISE_STEP
                          : DETOUR_SPEED_FACTOR_FALL_STEP;
@@ -230,15 +231,13 @@ void speed_calculate_dir(const sync_snapshot& snap)
             speed_differ_out = limit_value(speed_differ_out, max_speed_differ_out, -max_speed_differ_out);
             speed_differ_out = detour_apply_yaw_safety_differ(speed_differ_out, (float)set_speed);
             speed_differ_out = limit_value(speed_differ_out, max_speed_differ_out, -max_speed_differ_out);
+            bool log_cut_out_ctrl = false;
             if (cut_out_early)
             {
                 if (++detour_ctrl_log_cnt >= 20)
                 {
                     detour_ctrl_log_cnt = 0;
-                    printf("[DETOUR CTRL] cut_early=1 dist=%d yaw=%.1f target_sf=%.2f smooth_sf=%.2f steer=%.2f gyro=%.1f diff=%.1f maxdiff=%.1f set=%d\n",
-                           detour.encoder_dist, detour.dr_heading,
-                           target_speed_factor, speed_factor, steer_factor,
-                           gyro_dir_inner.actual_out, speed_differ_out, max_speed_differ_out, set_speed);
+                    log_cut_out_ctrl = true;
                 }
             }
             else
@@ -262,6 +261,27 @@ void speed_calculate_dir(const sync_snapshot& snap)
             }
             if (left_speed.set < 0) left_speed.set = 0;
             if (right_speed.set < 0) right_speed.set = 0;
+            float outer_wheel_cap = set_speed * DETOUR_STEER_FACTOR_MIN;
+            if (cut_out_yaw_lag)
+            {
+                // yaw建立滞后时只限制外轮前冲;内轮保持非负,不引入反转冲击。
+                if (detour.dir == 1 && right_speed.set > outer_wheel_cap)
+                    right_speed.set = outer_wheel_cap;
+                else if (detour.dir == 2 && left_speed.set > outer_wheel_cap)
+                    left_speed.set = outer_wheel_cap;
+            }
+            if (log_cut_out_ctrl)
+            {
+                printf("[DETOUR CTRL] cut_early=1 dist=%d yaw=%.1f yawrate=%.1f "
+                       "target_sf=%.2f smooth_sf=%.2f steer=%.2f gyro=%.1f "
+                       "diff=%.1f maxdiff=%.1f lag=%d outercap=%.1f "
+                       "base=%d wheel=%.0f/%d,%.0f/%d\n",
+                       detour.encoder_dist, detour.dr_heading, gyro.angular_velocity.yaw,
+                       target_speed_factor, speed_factor, steer_factor,
+                       gyro_dir_inner.actual_out, speed_differ_out, max_speed_differ_out,
+                       cut_out_yaw_lag ? 1 : 0, outer_wheel_cap, set_speed,
+                       left_speed.set, encoder.left, right_speed.set, encoder.right);
+            }
         }
         else if (stop.detect_RGB_red)
         {

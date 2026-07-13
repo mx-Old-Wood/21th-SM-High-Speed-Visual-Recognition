@@ -1,5 +1,7 @@
 #include "debug.h"
+#include <atomic>
 #include <mutex>
+#include <string>
 
 #if ENABLE_MODEL_CHAIN_PROFILER == 1
 namespace
@@ -25,6 +27,34 @@ static float avg_ms(long long sum, uint32_t count)
 static float ms(long long value)
 {
     return static_cast<float>(value) / 1000.0f;
+}
+
+static std::atomic<uint8_t> g_last_model_roi_result{
+    static_cast<uint8_t>(ModelRoiResult::NotRun)};
+
+static const char* model_roi_result_name(ModelRoiResult result)
+{
+    switch (result)
+    {
+    case ModelRoiResult::NotReady:         return "not_ready";
+    case ModelRoiResult::FrameUnavailable: return "frame";
+    case ModelRoiResult::NoFormalRed:       return "no_red";
+    case ModelRoiResult::RedHeight:         return "red_h";
+    case ModelRoiResult::RedWidth:          return "red_w";
+    case ModelRoiResult::AnchorWidth:       return "anchor";
+    case ModelRoiResult::WarpWidth:         return "warp_w";
+    case ModelRoiResult::WarpHeight:        return "warp_h";
+    case ModelRoiResult::Crop:              return "crop";
+    case ModelRoiResult::SymbolBottom:      return "symbol";
+    case ModelRoiResult::InverseTransform:  return "inverse";
+    case ModelRoiResult::OutputRect:        return "rect";
+    case ModelRoiResult::OutputEmpty:       return "empty";
+    case ModelRoiResult::OutputSmall:       return "small";
+    case ModelRoiResult::NotRun:            return "not_run";
+    case ModelRoiResult::Success:           return "ok";
+    case ModelRoiResult::Count:             break;
+    }
+    return "unknown";
 }
 }
 #endif
@@ -308,6 +338,27 @@ void ModelChainProfiler::mark_detect(void)
 #endif
 }
 
+void ModelChainProfiler::mark_gate(ModelGateState state)
+{
+#if ENABLE_MODEL_CHAIN_PROFILER == 1
+    if (!active_) return;
+    uint8_t index = static_cast<uint8_t>(state);
+    if (index < static_cast<uint8_t>(ModelGateState::Count))
+        window_gate_counts_[index]++;
+#else
+    (void)state;
+#endif
+}
+
+void ModelChainProfiler::set_roi_result(ModelRoiResult result)
+{
+#if ENABLE_MODEL_CHAIN_PROFILER == 1
+    g_last_model_roi_result.store(static_cast<uint8_t>(result), std::memory_order_relaxed);
+#else
+    (void)result;
+#endif
+}
+
 void ModelChainProfiler::mark_capture(bool capture_ok)
 {
 #if ENABLE_MODEL_CHAIN_PROFILER == 1
@@ -315,6 +366,13 @@ void ModelChainProfiler::mark_capture(bool capture_ok)
     capture_end_ = clock::now();
     capture_ok_ = capture_ok;
     capture_marked_ = true;
+    uint8_t result = g_last_model_roi_result.load(std::memory_order_relaxed);
+    if (result < static_cast<uint8_t>(ModelRoiResult::Count))
+        window_roi_counts_[result]++;
+    if (capture_ok)
+        window_capture_ok_++;
+    else
+        window_capture_fail_++;
 #else
     (void)capture_ok;
 #endif
@@ -327,6 +385,8 @@ void ModelChainProfiler::mark_infer(bool infer_ok)
     infer_end_ = clock::now();
     infer_ok_ = infer_ok;
     infer_marked_ = true;
+    if (!infer_ok)
+        window_infer_fail_++;
 #else
     (void)infer_ok;
 #endif
@@ -362,6 +422,13 @@ void ModelChainProfiler::finish(int period_ms, bool red, bool strict, bool infer
     add_sample(last_loop_us_, window_loop_sum_us_, window_loop_max_us_);
     add_sample(last_detect_us_, window_detect_sum_us_, window_detect_max_us_);
     add_sample(last_capture_us_, window_capture_sum_us_, window_capture_max_us_);
+    if (capture_marked_)
+    {
+        if (capture_ok_)
+            add_sample(last_capture_us_, window_capture_ok_sum_us_, window_capture_ok_max_us_);
+        else
+            add_sample(last_capture_us_, window_capture_fail_sum_us_, window_capture_fail_max_us_);
+    }
     add_sample(last_roi_us_, window_roi_sum_us_, window_roi_max_us_);
     add_sample(last_run_us_, window_run_sum_us_, window_run_max_us_);
     add_sample(last_infer_us_, window_infer_sum_us_, window_infer_max_us_);
@@ -392,15 +459,70 @@ void ModelChainProfiler::finish(int period_ms, bool red, bool strict, bool infer
                red ? 1 : 0, strict ? 1 : 0, capture_ok_ ? 1 : 0,
                window_infer_, window_count_, model);
 
+        const uint32_t gate_rearm = window_gate_counts_[static_cast<uint8_t>(ModelGateState::Rearm)];
+        const uint32_t gate_formal = window_gate_counts_[static_cast<uint8_t>(ModelGateState::NoFormalRed)];
+        const uint32_t gate_area_low = window_gate_counts_[static_cast<uint8_t>(ModelGateState::AreaLow)];
+        const uint32_t gate_area_high = window_gate_counts_[static_cast<uint8_t>(ModelGateState::AreaHigh)];
+        const uint32_t gate_ready = window_gate_counts_[static_cast<uint8_t>(ModelGateState::Ready)];
+        bool path_relevant = gate_rearm != 0 || gate_formal != 0 ||
+                             gate_area_low != 0 || gate_area_high != 0 ||
+                             gate_ready != 0 || window_capture_fail_ != 0 ||
+                             window_infer_fail_ != 0;
+        if (path_relevant)
+        {
+            std::string roi_failures;
+            for (uint8_t i = static_cast<uint8_t>(ModelRoiResult::NotRun);
+                 i < static_cast<uint8_t>(ModelRoiResult::Count); i++)
+            {
+                if (i == static_cast<uint8_t>(ModelRoiResult::Success))
+                    continue;
+                uint32_t count = window_roi_counts_[i];
+                if (count == 0)
+                    continue;
+                if (!roi_failures.empty())
+                    roi_failures += ',';
+                roi_failures += model_roi_result_name(static_cast<ModelRoiResult>(i));
+                roi_failures += ':';
+                roi_failures += std::to_string(count);
+            }
+            if (roi_failures.empty())
+                roi_failures = "-";
+
+            printf("[MODEL PATH] gate fast=%u no_red=%u hold=%u rearm=%u formal=%u "
+                   "area=%u/%u ready=%u cap=%u/%u cap_ok=%.2f/%.2fms "
+                   "cap_fail=%.2f/%.2fms infer_fail=%u roi_fail={%s}\n",
+                   window_gate_counts_[static_cast<uint8_t>(ModelGateState::FastReject)],
+                   window_gate_counts_[static_cast<uint8_t>(ModelGateState::NoRed)],
+                   window_gate_counts_[static_cast<uint8_t>(ModelGateState::Maintenance)],
+                   gate_rearm, gate_formal, gate_area_low, gate_area_high, gate_ready,
+                   window_capture_ok_, window_capture_fail_,
+                   avg_ms(window_capture_ok_sum_us_, window_capture_ok_),
+                   ms(window_capture_ok_max_us_),
+                   avg_ms(window_capture_fail_sum_us_, window_capture_fail_),
+                   ms(window_capture_fail_max_us_),
+                   window_infer_fail_, roi_failures.c_str());
+        }
+
         window_count_ = 0;
         window_timeout_ = 0;
         window_infer_ = 0;
+        for (uint32_t& count : window_gate_counts_)
+            count = 0;
+        for (uint32_t& count : window_roi_counts_)
+            count = 0;
+        window_capture_ok_ = 0;
+        window_capture_fail_ = 0;
+        window_infer_fail_ = 0;
         window_loop_sum_us_ = 0;
         window_loop_max_us_ = 0;
         window_detect_sum_us_ = 0;
         window_detect_max_us_ = 0;
         window_capture_sum_us_ = 0;
         window_capture_max_us_ = 0;
+        window_capture_ok_sum_us_ = 0;
+        window_capture_ok_max_us_ = 0;
+        window_capture_fail_sum_us_ = 0;
+        window_capture_fail_max_us_ = 0;
         window_roi_sum_us_ = 0;
         window_roi_max_us_ = 0;
         window_run_sum_us_ = 0;

@@ -482,27 +482,53 @@ void thread_model()
                 detect_red_block(red_min_row, red_max_row, red_min_col, red_max_col);
             model_profiler.mark_detect();
             debug_information::detour_turn_debug(1);
-            if (stop.detect_RGB_red == true || detour_active_now)
+
+            if (!stop.detect_RGB_red)
             {
-                // 检测到合格色块 → 进行模型推理
-                if (stop.detect_RGB_red == true && detour.rearm_frames == 0 && model_type == 0
-                    && Red.found
-                    && Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
+                if (detour_active_now)
+                    model_profiler.mark_gate(ModelGateState::Maintenance);
+                else if (!run_strict_red_detect)
+                    model_profiler.mark_gate(ModelGateState::FastReject);
+                else
+                    model_profiler.mark_gate(ModelGateState::NoRed);
+            }
+            else if (detour.rearm_frames != 0)
+            {
+                model_profiler.mark_gate(ModelGateState::Rearm);
+            }
+            else if (model_type != 0)
+            {
+                model_profiler.mark_gate(ModelGateState::Maintenance);
+            }
+            else if (!Red.found)
+            {
+                model_profiler.mark_gate(ModelGateState::NoFormalRed);
+            }
+            else if (Red.area <= DEAL_MODEL_AREA)
+            {
+                model_profiler.mark_gate(ModelGateState::AreaLow);
+            }
+            else if (Red.area >= MAX_MODEL_AREA)
+            {
+                model_profiler.mark_gate(ModelGateState::AreaHigh);
+            }
+            else
+            {
+                // 严格红块和面积门控通过，尝试生成 ROI 并推理。
+                model_profiler.mark_gate(ModelGateState::Ready);
+                bool capture_ok = Active_classifier.captureFrame();
+                model_profiler.mark_capture(capture_ok);
+                if (capture_ok)
                 {
-                    bool capture_ok = Active_classifier.captureFrame();
-                    model_profiler.mark_capture(capture_ok);
-                    if (capture_ok)
+                    model_loop_capture = true;
+                    bool infer_ok = Active_classifier.runInference();
+                    model_profiler.mark_infer(infer_ok);
+                    if (infer_ok)
                     {
-                        model_loop_capture = true;
-                        bool infer_ok = Active_classifier.runInference();
-                        model_profiler.mark_infer(infer_ok);
-                        if (infer_ok)
-                        {
-                            model_loop_inference = true;
-                            detect_model();
-                            model_profiler.mark_decide();
-                            debug_information::detour_turn_result_debug(model_type);
-                        }
+                        model_loop_inference = true;
+                        detect_model();
+                        model_profiler.mark_decide();
+                        debug_information::detour_turn_result_debug(model_type);
                     }
                 }
             }

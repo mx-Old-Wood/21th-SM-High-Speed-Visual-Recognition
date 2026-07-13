@@ -7,16 +7,52 @@
 #define MODEL_CHAIN_PROFILER_PERIOD (40) // 每N个运行周期打印一次窗口统计
 #define ENABLE_DETOUR_CHAIN_PROFILER (1) // 1: 打印红块->模型->绕行关键链路计时 0: 关闭
 
+enum class ModelGateState : uint8_t
+{
+    FastReject = 0,
+    NoRed,
+    Maintenance,
+    Rearm,
+    NoFormalRed,
+    AreaLow,
+    AreaHigh,
+    Ready,
+    Count
+};
+
+enum class ModelRoiResult : uint8_t
+{
+    NotRun = 0,
+    Success,
+    NotReady,
+    FrameUnavailable,
+    NoFormalRed,
+    RedHeight,
+    RedWidth,
+    AnchorWidth,
+    WarpWidth,
+    WarpHeight,
+    Crop,
+    SymbolBottom,
+    InverseTransform,
+    OutputRect,
+    OutputEmpty,
+    OutputSmall,
+    Count
+};
+
 class ModelChainProfiler
 {
 public:
     void begin(bool active);
     void mark_detect(void);
+    void mark_gate(ModelGateState state);
     void mark_capture(bool capture_ok);
     void mark_infer(bool infer_ok);
     void mark_decide(void);
     void finish(int period_ms, bool red, bool strict, bool inference,
                 long long roi_us, long long infer_us, uint8_t model);
+    static void set_roi_result(ModelRoiResult result);
 
 private:
     using clock = std::chrono::steady_clock;
@@ -39,12 +75,21 @@ private:
     uint32_t window_count_ = 0;
     uint32_t window_timeout_ = 0;
     uint32_t window_infer_ = 0;
+    uint32_t window_gate_counts_[static_cast<uint8_t>(ModelGateState::Count)] = {0};
+    uint32_t window_roi_counts_[static_cast<uint8_t>(ModelRoiResult::Count)] = {0};
+    uint32_t window_capture_ok_ = 0;
+    uint32_t window_capture_fail_ = 0;
+    uint32_t window_infer_fail_ = 0;
     long long window_loop_sum_us_ = 0;
     long long window_loop_max_us_ = 0;
     long long window_detect_sum_us_ = 0;
     long long window_detect_max_us_ = 0;
     long long window_capture_sum_us_ = 0;
     long long window_capture_max_us_ = 0;
+    long long window_capture_ok_sum_us_ = 0;
+    long long window_capture_ok_max_us_ = 0;
+    long long window_capture_fail_sum_us_ = 0;
+    long long window_capture_fail_max_us_ = 0;
     long long window_roi_sum_us_ = 0;
     long long window_roi_max_us_ = 0;
     long long window_run_sum_us_ = 0;
