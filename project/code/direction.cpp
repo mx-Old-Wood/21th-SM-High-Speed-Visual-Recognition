@@ -21,29 +21,16 @@ float gyro_Kp = 1.28f;
 float gyro_Ki = 0.005f;
 float gyro_Kd = 1.6f;
 // 角度环 set_speed = 80
-// float angle_Kp = 6.4f;
-// float angle_Ki = 0.0f;
-// float angle_Kd = 1.6f;
-// float angle_island_Kp = 7.0f;
-float angle_Kp = 6.4f;
+float angle_Kp = 7.2f;
 float angle_Ki = 0.0f;
-float angle_Kd = 1.6f;
-float angle_island_Kp = 7.0f;
+float angle_Kd = 0.0f;
 // 偏差环
-// ==================  80   100   120   140   150   160   170   180    190   200 ================== //
-// ================== 500   500   500   500   600   600   170   180    190   200 ================== //
-// float differ_Kp1[] = {  0,  0.1,  0.2,  0.3, 0.35, 0.35, 0.35,  0.4,  0.4,   0};
-// float differ_Kp2[] = {1.0,  1.1,  1.2, 1.35, 1.45, 1.55, 1.65,  1.7, 1.75,  1.0};
-// float differ_Kd[]  = {0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
-// float island_Kp1[] = {0.1, 0.15, 0.25, 0.35,  0.4,  0.4,  0.4,  0.4,  0.4, 0.45};
-// float island_Kp2[] = {1.0, 1.15, 1.25, 1.35,  1.5, 1.55, 1.65, 1.75,  1.8, 1.7};
-// float island_Kd[]  = {1.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
-float differ_Kp1[] = {  0,  0.1,  0.2,  0.3, 0.35, 0.35, 0.35,  0.4,  0.4,   0};
-float differ_Kp2[] = {1.0,  1.1,  1.2, 1.35, 1.45, 1.55, 1.65,  1.7, 1.75,  1.0};
-float differ_Kd[]  = {0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
-float island_Kp1[] = {0.1, 0.15, 0.25, 0.35,  0.4,  0.4,  0.4,  0.4,  0.4, 0.45};
-float island_Kp2[] = {1.0, 1.15, 1.25, 1.35,  1.5, 1.55, 1.65, 1.75,  1.8, 1.7};
-float island_Kd[]  = {1.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
+// ==================  80    100   120  140  150   160   170   180   190   200 ================== //
+// ================== 500    500   500  500  500   600   170   180   190   200 ================== //
+float differ_Kp[] = { 1.0,  1.15, 1.25, 1.4, 1.5, 1.45, 1.48,  1.5, 1.53,  1.8};
+float differ_Kd[]  = { 0.0,  0.0,  0.0, 0.0, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
+float island_Kp[] = { 1.0,  1.25, 1.35, 1.5, 1.6, 1.45, 1.48,  1.5, 1.53,  1.9};
+float island_Kd[]  = { 0.0,  0.0,  0.0, 0.0, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
 // 滤波
 low_pass_filter_t gyro_yaw_filter;
 
@@ -245,16 +232,26 @@ void gyroscope_t::get_angle(void)
  */
 void gyro_deal_element_t::deal(const sync_snapshot& snap)
 {
-    // 环岛积分
-    if (snap.island_copy.left.active() || snap.island_copy.right.active())
+    bool island_active = snap.island_copy.left.active() || snap.island_copy.right.active();
+    static bool was_island_active = false;
+    static float last_yaw_island = 0.0f;
+    if (!island_active)
     {
-        gyro.get_angle();
-        static float last_yaw;
-        float delta_angle = gyro.angle.yaw - last_yaw;
-        delta_angle += (delta_angle >  180.0f) ? -360.0f : (delta_angle < -180.0f) ?  360.0f : 0.0f;
-        last_yaw = gyro.angle.yaw;
-        gyro_element.island += delta_angle;
+        was_island_active = false;
+        return;
     }
+
+    gyro.get_angle();
+    float delta = 0.0f;
+    if (was_island_active)
+    {
+        delta = gyro.angle.yaw - last_yaw_island;
+        delta += (delta > 180.0f) ? -360.0f :
+                 (delta < -180.0f) ? 360.0f : 0.0f;
+    }
+    last_yaw_island = gyro.angle.yaw;
+    was_island_active = true;
+    gyro_element.island += delta;
 }
 
 /**
@@ -437,8 +434,8 @@ void differ_outer_init(void)
  */
 void differ_outer_pid(const sync_snapshot& snap)
 {
-    bool island_statue = (snap.island_copy.left.active() || snap.island_copy.right.active());
-    differ_dir_outer.Kp = island_statue ? angle_island_Kp : angle_Kp;
+    // 环岛增益已在图像偏差层由island_Kp/Kd处理，此处保持统一角速度外环。
+    differ_dir_outer.Kp = angle_Kp;
     differ_dir_outer.err = snap.angle_line_copy.differ_far;
     differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;
     // 绕行期间不累积积分，防止BIAS偏移导致饱和

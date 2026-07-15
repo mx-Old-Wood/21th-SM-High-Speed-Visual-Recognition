@@ -6,10 +6,11 @@
 struct sync_snapshot; // 前向声明，定义在 sync_data.h
 
 //=================================================== 有刷电机控制 =================================================
-#define SYSTEM_ACC_TIME_MAX                 (200)   // 发车加速时间(x * 5ms)
-#define OVERLOAD_PWM_THRESHOLD              (3000)  // 过载PWM阈值
-#define OVERLOAD_SPEED_THRESHOLD            (50)    // 过载速度阈值
-#define FILTER_SIZE                         (4)     // 滤波窗口大小
+#define SYSTEM_ACC_TIME_MAX                 (300)   // 发车目标轮速S曲线时间(300 * 5ms = 1.5s)
+#define DEPARTURE_PWM_MAX_STEP              (10.0f) // 发车阶段每5ms最大PWM变化量
+#define OVERLOAD_PWM_THRESHOLD              (3000)  // 堵转判断PWM阈值
+#define OVERLOAD_SPEED_THRESHOLD            (50)    // 堵转判断轮速阈值
+#define FILTER_SIZE                         (4)      // 滤波窗口大小
 #define DETOUR_SLOW_SPEED_FACTOR            (0.05f) // SLOW_DOWN强制压速，方向继续由正常循迹控制
 #define DETOUR_SLOW_DIFF_RATIO              (0.35f) // SLOW_DOWN差速上限占当前低速基准的比例
 #define DETOUR_CUT_OUT_ENTRY_SPEED_FACTOR   (0.05f) // 进入CUT_OUT时重置为低速强建角起点
@@ -17,6 +18,9 @@ struct sync_snapshot; // 前向声明，定义在 sync_data.h
 #define DETOUR_SPEED_FACTOR_RISE_STEP       (0.02f) // SLOW_DOWN 到绕行速度系数的爬升步长(5ms/次)
 #define DETOUR_SPEED_FACTOR_FALL_STEP       (0.04f) // 绕行风险压速时速度系数下降步长(5ms/次)
 #define DETOUR_STEER_FACTOR_MIN             (0.60f) // 绕行压速时差速转向权限下限,避免近障碍横移不足
+#define WHEEL_IN_STEPP                      (0.18f) // 普通入弯每5ms轮速目标最大下降比例
+#define WHEEL_OUT_STEPP                     (0.24f) // 普通出弯每5ms轮速目标最大上升比例
+#define ACCEL_RATIO                         (0.2f)  // 普通/坡道外轮加速系数，内轮减速系数为1
 #define ERROR_INTEGRAL                      (40)    // 积分分离
 #define PID_MAX_PIN                         (800)       // PID前馈最大值
 #define RED_SPEED_FEEDFORWARD_PIN           (16.0f)     // 红块减速时增强制动前馈(正常=4.8)
@@ -36,12 +40,6 @@ extern zf_driver_gpio  drv8701e_dir_1; // 电机1方向引脚
 extern zf_driver_gpio  drv8701e_dir_2; // 电机2方向引脚
 extern zf_driver_pwm   drv8701e_pwm_1; // 电机1PWM引脚
 extern zf_driver_pwm   drv8701e_pwm_2; // 电机2PWM引脚
-struct departure_t // 发车结构体
-{
-    int16_t limit_start_pwm;    // 起始PWM限幅
-    int16_t limit_pwm_max;      // 最大PWM限幅
-};
-extern departure_t departure;
 struct motor_stop_t // 电机停止结构体（跨核共享：模型线程写入/速度线程读取）
 {
     volatile uint8_t stop_flag;
@@ -102,7 +100,6 @@ struct pid_inc_t // 增量式PID
     float integral;                 // 积分
     float differential;             // 微分
     forward_control_t forward;      // 前馈控制
-    float limit_integral;           // 积分限幅
     float limit_actual_out;         // 输出限幅
     float out;                      // PID输出
     float actual_out;               // 实际输出
@@ -110,18 +107,17 @@ struct pid_inc_t // 增量式PID
     pid_inc_t() : Kp(0), Ki(0), Kd(0), set(0), actual(0),
                 err(0), last_err(0), llast_err(0), increment(0), proportion(0),
                 integral(0), differential(0), forward(),
-                limit_integral(0), limit_actual_out(0), out(0), actual_out(0) {}
-    void reset();
+                limit_actual_out(0), out(0), actual_out(0) {}
     void step();
 };
 extern pid_inc_t right_speed, left_speed;
 
 void motor_init(void); // 电机初始化
 void speed_control(const sync_snapshot& snap); // 速度控制
-void motor_departure(int16_t max_acc_pwm); // 发车限幅
+void motor_departure(void); // 发车目标轮速S曲线
 void speed_calculate_dir(const sync_snapshot& snap); // 计算速度大小和方向
 void motor_control(float out_max); // 电机控制
-void prevent_motor_rotation(void); // 防止电机疯转
+void prevent_motor_rotation(void); // 堵转保护
 void motor_control_stop(void); // 电机控制停止
 void pid_inc_init(void); // PID初始化
 //=================================================== 有刷电机控制 =================================================
@@ -131,14 +127,28 @@ void pid_inc_init(void); // PID初始化
 #define  BLDC_MIN_PWM               (500)   // BLDC最小PWM
 #define  BLDC_MAX_PWM               (900)   // BLDC最大PWM
 #define  BLDC_START_WAIT_TIME       (1000)  // BLDC起动等待时间(ms)
+#define  BLDC_CURVE_THRESHOLD       (8.0f)  // 进入弯道PWM的偏差阈值
+#define  BLDC_CURVE_PWM_INCREMENT   (40)    // 弯道相对常规PWM增量
+#define  BLDC_ISLAND_PWM_INCREMENT  (30)    // 环岛相对常规PWM增量
+#define  BLDC_RAMP_PWM_INCREMENT    (40)    // 坡道相对常规PWM增量
+#define  BLDC_RED_PWM_INCREMENT     (40)    // 红色色块相对常规PWM增量
 
+enum bldc_mode_t
+{
+    NORMAL = 0,
+    CURVE = 1,
+    RED = 2,
+    ISLAND = 3,
+    RAMP = 4,
+    STOP = 5,
+};
 struct bldc_control_t // BLDC控制结构体
 {
     bool start_lock;
     uint16_t bldc_constant_pwm;
-    uint16_t bldc_red_pwm;
 
     void start(void);
+    void control(float err);
 };
 extern bldc_control_t BLDC_control;
 //=================================================== BLDC 电机控制 =================================================

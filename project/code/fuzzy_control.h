@@ -5,14 +5,15 @@
 
 // 速度映射参数
 #define FZ_ERROR_MAX            (40.0f)     // 偏差最大值(abs)，对应最低速度
-#define FZ_SPEED_MIN_RATIO      (0.95f)     // 最小速度比例（急弯）
-#define FZ_SPEED_MAX_RATIO      (1.05f)     // 最大速度比例（直道）
-#define FZ_ISLAND_MIN_SPEED     (0.9f)      // 环岛最小速度比例
-#define FZ_ISLAND_MAX_SPEED     (1.0f)      // 环岛最大速度比例
-#define FZ_DEC_MAX_STEP         (3.0f)      // 减速步进限幅
-#define FZ_ACC_MAX_STEP         (0.125f)    // 加速步进限幅
-#define FZ_EC_WINDOW            (20)        // EC 计算窗口（帧数，20×5ms=100ms）
-#define FZ_EC_WEIGHT            (0.5f)      // EC 在 danger 分数中的权重
+#define FZ_SPEED_MIN_RATIO      (0.85f)     // 最小速度比例（急弯）
+#define FZ_SPEED_MAX_RATIO      (1.1f)      // 最大速度比例（直道）
+#define FZ_ISLAND_MIN_SPEED     (0.85f)     // 环岛最小速度比例
+#define FZ_ISLAND_MAX_SPEED     (1.05f)     // 环岛最大速度比例
+#define FZ_DEC_MAX_STEP         (5.0f)      // 减速步进限幅
+#define FZ_ACC_MAX_STEP         (0.2f)      // 加速步进限幅
+#define FZ_EC_WINDOW            (10)        // EC 计算窗口（帧数，10×5ms=50ms）
+#define FZ_EC_WEIGHT            (0.8f)      // EC 在 danger 分数中的权重
+#define FZ_DANGER_DECAY_MAX     (2.0f)      // danger 每帧最大下降量，防止弯中噪声假出弯
 #define FZ_CONTROL_SPPEED       (1)         // 速度控制开关
 
 class FuzzyController
@@ -32,6 +33,7 @@ private:
     uint8_t hist_fill;                   // 历史窗口已填充数量
     float   speed_max_ratio;             // 当前实例的最大速度比例
     float   speed_min_ratio;             // 当前实例的最小速度比例
+    float   filter_danger;               // 滤波后的 danger（下降限幅，防噪声假出弯）
 };
 
 #endif

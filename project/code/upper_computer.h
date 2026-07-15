@@ -10,6 +10,8 @@
 #define USE_OSCILLOSCOPE            (0) // 是否使用示波器模式（使用示波器模式关闭图传）
 #define USE_REMOTE_CONTROL          (0) // 是否使用远程遥控
 #define USE_DATA_FEEDBACK           (0) // 是否使用数据反馈
+#define UDP_TARGET_IP               "10.230.250.144" // 上位机目标 IP 10.230.250.144 192.168.43.7
+#define UDP_TARGET_PORT             (8080)         // 上位机目标端口
 
 typedef enum // 图像模式
 {

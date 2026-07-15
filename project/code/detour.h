@@ -75,7 +75,7 @@ enum DetourSteerMode
 #define DETOUR_RETURN_CONFIRM_FRAMES      (3)
 #define DETOUR_RETURN_REVOKE_LOSSES       (2)
 #define DETOUR_RETURN_EDGE_WIDTH_MIN_RATIO (0.45f) // 返回侧单边候选拒绝过窄碎片
-#define DETOUR_RETURN_EDGE_WIDTH_MAX_RATIO (1.25f) // 返回侧单边候选拒绝十字合并宽白域
+#define DETOUR_RETURN_EDGE_WIDTH_MAX_RATIO (1.35f) // 边线跟踪容许十字开口短时变宽；走廊退出仍有绝对宽度限制
 #define DETOUR_RETURN_EDGE_CROSS_MAX_STEP  (12)    // 已确认返回边线跨中心时的最大帧间变化
 #define DETOUR_RETURN_SIDE_POSITION_GAIN   (2.0f)  // 合格候选中轻度偏好更靠返回侧的边线
 
@@ -211,8 +211,9 @@ struct DetourCtrl
     bool     return_timeout_logged;
     bool     return_single_candidate;
     uint8_t  return_single_confirm_count;
-    bool     return_single_confirmed; // 只授权已确认十字的二级有界搜索
-    uint8_t  return_single_edge_col;  // 已确认返回侧边线的连续性参考
+    uint8_t  return_single_loss_count;
+    bool     return_single_confirmed; // PASS/RETURN已确认的同一条返回边线
+    uint8_t  return_single_edge_col;  // 已确认返回边线的连续性参考
     bool     return_corridor_candidate;
     uint8_t  return_corridor_confirm_count;
     uint8_t  return_corridor_loss_count;
@@ -269,7 +270,8 @@ struct DetourCtrl
           debug_pass_front_margin(0), return_start_dist(0),
           return_lateral_guard_reached(false), return_timeout_logged(false),
           return_single_candidate(false), return_single_confirm_count(0),
-          return_single_confirmed(false), return_single_edge_col(0),
+          return_single_loss_count(0), return_single_confirmed(false),
+          return_single_edge_col(0),
           return_corridor_candidate(false),
           return_corridor_confirm_count(0), return_corridor_loss_count(0),
           return_corridor_confirmed(false),

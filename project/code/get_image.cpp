@@ -8,8 +8,9 @@ white_column_t longest_white_column;
 middle_line_t middle_line;
 // 远端/BLDC/环岛 前瞻行查表
 // ======================= 80 100 120 140 150 160 170 180 190 200 ===================== //
-uint8_t far_prospect[]  = {62, 61, 60, 58, 57, 56, 55, 54, 53, 52};
-uint8_t BLDC_prospect[] = {51, 51, 51, 51, 51, 51, 51, 51, 51, 51};
+uint8_t far_prospect[]    = {62, 61, 60, 58, 57, 56, 55, 54, 53, 52};
+uint8_t island_prospect[] = {60, 59, 58, 56, 55, 54, 53, 52, 51, 50};
+uint8_t BLDC_prospect[]   = {46, 46, 46, 46, 46, 46, 46, 46, 46, 46};
 // 处理图像偏差
 differ_t differ =
 {
@@ -718,9 +719,7 @@ void differ_t::deal_differ(void)
     differ_decision = differ_far;
     // image differ PID
     bool island_type = (island.left.active() || island.right.active());
-    bool island_compensate = (island.left.type3() || island.right.type3()); // 仅环岛三阶段使用Kp1
-    float image_differ_err = (island_compensate ? island_Kp1[SET_DIFFER_TYPE] : differ_Kp1[SET_DIFFER_TYPE]) * (differ_far * fabs(differ_far))/AMPLIFICATION_DIFFER
-                           + (island_type ? island_Kp2[SET_DIFFER_TYPE] : differ_Kp2[SET_DIFFER_TYPE]) * differ_far
+    float image_differ_err = (island_type ? island_Kp[SET_DIFFER_TYPE] : differ_Kp[SET_DIFFER_TYPE]) * differ_far
                            + (island_type ? island_Kd[SET_DIFFER_TYPE] : differ_Kd[SET_DIFFER_TYPE]) * (differ_far - last_differ_far);
     // 模型转向/回赛道阶段使用更大的图像偏差上限
     bool detour_control = detour_is_active();
@@ -737,13 +736,16 @@ void differ_t::deal_differ(void)
  */
 void differ_t::calculate_far(void)
 {
+    uint8_t far_line;
+    bool island_type = (island.left.active() || island.right.active());
+    uint8_t* prospect_table = island_type ? island_prospect : far_prospect;
     #if 1 == FZ_CONTROL_SPPEED
-        int16_t base_line = (int16_t)far_prospect[SET_DIFFER_TYPE];
-        int16_t offset = (constant_speed - set_speed) / 5; // 速度每+5行号-1，每-5行号+1
-        offset = (int16_t)limit_value((float)offset, 4.0f, -8.0f); // 范围[-8, +4]
-        uint8_t far_line = (uint8_t)limit_value((float)(base_line + offset), (float)WANT_START_ROW, (float)WANT_END_ROW);
+        int16_t base_line = (int16_t)prospect_table[SET_DIFFER_TYPE];
+        int16_t offset = (constant_speed - set_speed) / 5;
+        offset = (int16_t)limit_value((float)offset, 4.0f, -8.0f);
+        far_line = (uint8_t)limit_value((float)(base_line + offset), (float)WANT_START_ROW, (float)WANT_END_ROW);
     #else
-        uint8_t far_line = far_prospect[SET_DIFFER_TYPE];
+        far_line = prospect_table[SET_DIFFER_TYPE];
     #endif
     if (ramp.active()) // 坡道
     {

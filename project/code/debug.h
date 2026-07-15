@@ -110,7 +110,8 @@ private:
 class debug_information
 {
 public:
-    static void differ_debug(float error, uint16_t time);
+    static void far_differ_debug(float error, uint16_t time);
+    static void BLDC_differ_debug(float error, uint16_t time);
     static void speed_debug(int16_t set_speed, uint16_t time, uint16_t period);
     static void detour_turn_debug(uint16_t time); // 红块检测后，每time次采集一次远端误差
     static float detour_turn_result_debug(uint8_t result); // 输出并返回锁定的远端误差

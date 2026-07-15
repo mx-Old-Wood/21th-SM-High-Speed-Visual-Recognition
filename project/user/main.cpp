@@ -139,6 +139,7 @@ void thread_speed_control()
                 gyro_element.island = 0.0f;
                 roadblock.reset_state();
                 ramp.reset_state();
+                start_misjudge.reset_state();
                 stop.stop_flag = 0;
                 system_self_lock = false; // 切回菜单
                 #if 1 == USE_BLDC
@@ -280,7 +281,7 @@ void thread_image_control()
             else
             {
                 #if 1 == USE_BLDC
-                esc_set_duty(stop.stop_flag == 2 ? BLDC_MIN_PWM : BLDC_control.bldc_constant_pwm);
+                BLDC_control.control(differ.differ_BLDC);
                 #endif
             }
             // 图像控制逻辑，一次加锁完成采集+灰度+彩色转换
@@ -362,7 +363,8 @@ void thread_image_control()
                         }
                         #endif
                     }
-                    // debug_information::differ_debug(differ_dir_outer.err, 20);
+                    // debug_information::BLDC_differ_debug(differ.differ_BLDC, 5);
+                    // debug_information::far_differ_debug(differ_dir_outer.err, 20);
                     // ips200.displayimage_rgb565(rgb_image_ptr, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
                     // ips200.displayimage_gray(gray_image_ptr, COL, ROW); // 显示二值化图像
                     // display_image();
@@ -413,7 +415,9 @@ void thread_model()
     ModelChainProfiler model_profiler;
     while (system_running.load())
     {
-        bool model_loop_active = (system_self_lock && green_detect && BLDC_control.start_lock);
+        // 环岛等元素不屏蔽模型；绕行接管时由元素快照负责冻结和恢复。
+        bool model_loop_active = system_self_lock && green_detect &&
+                                 BLDC_control.start_lock && integral_limit_flag;
         bool model_loop_capture = false;
         bool model_loop_inference = false;
         model_profiler.begin(model_loop_active);

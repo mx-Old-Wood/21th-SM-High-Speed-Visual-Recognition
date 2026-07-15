@@ -550,7 +550,7 @@ void ModelChainProfiler::finish(int period_ms, bool red, bool strict, bool infer
 // 返回参数  void
 // 备注信息  自动追踪最大/最小值，每time帧通过串口输出
 //-------------------------------------------------------------------------------------------------------------------
-void debug_information::differ_debug(float error, uint16_t time)
+void debug_information::far_differ_debug(float error, uint16_t time)
 {
     static uint16_t count = 0;
     static float max_error = -1e6f;
@@ -560,7 +560,29 @@ void debug_information::differ_debug(float error, uint16_t time)
     count++;
     if (count >= time)
     {
-        printf("\033[35m[differ debug] err:%.2f max:%.2f min:%.2f period:%d\033[0m\r\n", error, max_error, min_error, time);
+        printf("\033[35m[far differ debug] err:%.2f max:%.2f min:%.2f period:%d\033[0m\r\n", error, max_error, min_error, time);
+        count = 0;
+    }
+}
+
+//-------------------------------------------------------------------------------------------------------------------
+// 函数简介  BLDC差速调试记录
+// 参数说明  error 当前差速偏差
+// 参数说明  time  输出周期(帧数)
+// 返回参数  void
+// 备注信息  自动追踪最大/最小值，每time帧通过串口输出
+//-------------------------------------------------------------------------------------------------------------------
+void debug_information::BLDC_differ_debug(float error, uint16_t time)
+{
+    static uint16_t count = 0;
+    static float max_error = -1e6f;
+    static float min_error =  1e6f;
+    if (error > max_error) max_error = error;
+    if (error < min_error) min_error = error;
+    count++;
+    if (count >= time)
+    {
+        printf("\033[35m[BLDC differ debug] err:%.2f max:%.2f min:%.2f period:%d\033[0m\r\n", error, max_error, min_error, time);
         count = 0;
     }
 }

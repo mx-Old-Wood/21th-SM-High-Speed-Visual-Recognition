@@ -1,244 +1,264 @@
-# LS2K0300 智能车竞赛 — 多线程实时控制系统
+# LS2K0300 智能车多线程控制系统
 
-## 项目简介
+基于龙芯 LS2K0300（LoongArch64）与 Linux 的智能车控制工程。项目将图像处理、模型识别、姿态解算、速度/转向控制和菜单交互拆分为 5 个周期线程，并集成 UVC 摄像头、IPS200、IMU、编码器、DRV8701E、TFLite Micro、ncnn 与逐飞助手通信组件。
 
-本项目是基于**龙芯 LS2K0300**（LoongArch64 架构）芯片的智能车竞赛解决方案，采用 **C++17 多线程实时架构**，实现了视觉循迹、赛道元素识别、双环 PID 转向控制、增量式 PID 速度控制及 TFLite / ncnn 模型推理功能。
+> [!CAUTION]
+> 程序会直接初始化 PWM、方向 GPIO 和编码器。首次运行前请架空驱动轮、确认急停方式，并核对板卡引脚与电机方向。不要在车辆落地且无人看护时使用 `sudo` 启动。
 
-| 类别 | 说明 |
-|------|------|
-| **主控芯片** | 龙芯 LS2K0300 双核处理器（LoongArch64） |
-| **操作系统** | Linux（推荐 RT-PREEMPT 实时内核） |
-| **摄像头** | UVC 摄像头（MT9V03X），320×240 @ 60fps |
-| **IMU** | ICM-20602 / IMU963RA 六轴/九轴陀螺仪 |
-| **电机驱动** | DRV8701E 有刷电机 + 编码器（可选 BLDC 无刷） |
-| **显示屏** | IPS200（240×320 触摸屏） |
+## 当前状态
 
----
+- 目标平台：LS2K0300 / LoongArch64 / Linux
+- 语言标准：C++17、C99
+- 摄像头：`/dev/video0`，320 x 240 @ 60 FPS，默认 YUY2
+- 赛道处理图：160 x 120 灰度/二值图
+- 显示设备：`/dev/fb0`
+- 默认推理后端：ncnn，6 分类，单推理线程
+- 默认网络功能：TCP、UDP 图传、遥控和数据反馈均关闭
+- 退出方式：`SIGINT` 或 `SIGTERM`，例如 `Ctrl+C`
 
-## 多线程实时架构
+当前默认的 ncnn 模型文件不在仓库中。启动程序前，运行目录必须包含：
 
-5 个独立线程绑定到 LS2K0300 双核 CPU，使用 `SCHED_FIFO` 实时调度：
-
-| 线程 | 核心 | 周期 | 优先级 | 功能 |
-|------|------|------|--------|------|
-| `thread_speed_control` | CPU0 | 5ms | 80 | 速度控制 + 双环 PID + 差速输出 |
-| `thread_gyro` | CPU0 | 10ms | 50 | IMU 数据采集 + 四元数解算 + 角度积分 |
-| `thread_image_control` | CPU1 | 15ms | 60 | 图像采集 + OTSU 二值化 + 赛道分析 + 图传 |
-| `thread_model` | CPU1 | 40ms | 70 | TFLite 模型推理 + 色块分类 |
-| `thread_menu` | CPU0 | 50ms | 30 | 菜单 UI + 按键交互 + 发车检测 |
-
-线程间通过 `std::atomic` 变量无锁通信（`model_infer_request`、`remote_cmd_left/right` 等）。
-
----
-
-## 项目结构
-
+```text
+tiny_classifier_fp32.ncnn.param
+tiny_classifier_fp32.ncnn.bin
 ```
+
+若改用 TFLite Micro，模型数据已由 `project/model/loong_cnn_model_simple.h` 编入程序，但该示例模型仍需按实际赛题重新训练和替换。
+
+## 系统架构
+
+程序入口位于 `project/user/main.cpp`。启动时依次锁定内存、初始化设备和推理后端，再创建 5 个工作线程。
+
+| 线程 | 请求 CPU | 周期 | `SCHED_FIFO` 优先级 | 主要职责 |
+|---|---:|---:|---:|---|
+| `thread_speed_control` | 0 | 5 ms | 80 | 编码器采样、速度 PID、转向双环调度和电机输出 |
+| `thread_model` | 1 | 20 ms | 70 | 红色色块检测、ROI 生成、模型推理和绕行决策 |
+| `thread_image_control` | 1 | 15 ms | 60 | 采图、OTSU 二值化、边界/中线/赛道元素处理和图传 |
+| `thread_gyro` | 0 | 10 ms | 50 | IMU 采样、四元数解算和角度积分 |
+| `thread_menu` | 0 | 50 ms | 30 | 菜单交互与绿色发车检测 |
+
+这里的 CPU 编号和周期是线程请求值，不是硬实时保证：
+
+- 如果 CPU0 不在进程允许的亲和性集合中，程序会回退到第一个可用 CPU。
+- 设置实时优先级失败只会打印警告，程序仍会继续运行。
+- 单次处理超期时，下一周期从当前时间重新计算，避免持续追赶过期任务。
+- `mlockall` 和 `SCHED_FIFO` 通常需要 root 或相应 capability；生产运行建议使用 RT-PREEMPT 内核并实测调度抖动。
+
+### 数据流
+
+```text
+UVC Camera
+    |
+    +--> image thread --> 灰度/二值化 --> 边界与中线 --> 赛道元素
+    |                         |
+    |                         +--> 双缓冲 sync_snapshot
+    |                                  |            |
+    |                                  v            v
+    |                             speed thread   gyro thread
+    |
+    +--> model thread --> 红块 ROI --> ncnn/TFLM --> detour 状态机
+                                                        |
+编码器 ------------------------------------------------+--> PWM/GPIO
+```
+
+图像线程通过 `sync_data` 的双缓冲快照发布边界、中线和赛道元素，速度线程与陀螺仪线程在一个周期内读取同一份已发布数据。摄像头内部使用互斥锁保护帧缓冲；运行状态和遥控命令使用原子变量。其他历史共享状态仍包含 `volatile`/普通全局变量，继续扩展并发逻辑时应先明确唯一写入者，必要时改为原子变量或快照字段。
+
+## 运行流程
+
+1. 捕获 `SIGINT`/`SIGTERM`，尝试执行 `mlockall`。
+2. 初始化 TCP（默认跳过）、电机、IPS200、摄像头、推理后端、IMU、PID 和菜单。
+3. 创建 5 个周期线程，并请求 CPU 亲和性与实时优先级。
+4. 菜单确认发车后，等待绿色区域满足阈值。
+5. 图像线程开始循迹；可选 BLDC 完成起转后，速度、IMU 和模型线程进入工作状态。
+6. 斑马线、停车条件或异常保护触发后关闭电机输出并返回菜单状态。
+7. 收到退出信号后，各线程结束循环并由主线程回收。
+
+核心控制链为：
+
+```text
+图像远端偏差
+    -> 偏差外环（20 ms）
+    -> 目标横摆角速度
+    -> 陀螺仪内环（10 ms）
+    -> 左右轮差速
+    -> 速度增量式 PID（5 ms）
+    -> PWM
+```
+
+模型线程先检测红色块并生成归一化 ROI，再执行分类。分类结果驱动当前
+`CUT_OUT -> PASS -> RETURN` 绕行状态机；进入绕行后冻结已有赛道元素，退出时再恢复。
+环岛所有阶段均允许红块检测、模型分类和绕行；只有发车 S 曲线未完成、绕行冷却、已有分类结果或红块/ROI 门控不通过时不重复推理。
+
+## 目录结构
+
+```text
 Thread/
 ├── README.md
 ├── libraries/
-│   ├── zf_common/                      # 通用工具（FIFO、字体、函数库）
-│   ├── zf_device/                      # 设备驱动封装
-│   │   ├── zf_device_imu.cpp/hpp       # 陀螺仪驱动
-│   │   ├── zf_device_ips200_fb.cpp/hpp # IPS200 屏幕帧缓冲
-│   │   ├── zf_device_tft180_fb.cpp/hpp # TFT180 屏幕帧缓冲
-│   │   ├── zf_device_uvc.cpp/hpp       # UVC 摄像头驱动
-│   │   └── zf_device_dl1x.cpp/hpp      # DL1x 系列设备
-│   ├── zf_driver/                      # 底层外设驱动（GPIO/PWM/ADC/UART/编码器/PIT/TCP/UDP）
-│   └── zf_components/                  # 组件库
-│       ├── ncnn/                       # ncnn 推理框架（bin + lib + include）
-│       ├── seekfree_assistant/         # 逐飞助手（UDP 图传/遥控/数据反馈）
-│       └── tflm/                       # TFLite Micro（推理引擎 + 静态库）
+│   ├── zf_common/                 # 通用类型、FIFO、字体和工具函数
+│   ├── zf_device/                 # UVC、IMU、IPS200/TFT180 等设备封装
+│   ├── zf_driver/                 # GPIO、PWM、编码器、ADC、网络等驱动
+│   └── zf_components/
+│       ├── ncnn/                  # ncnn 头文件、库及工具
+│       ├── seekfree_assistant/    # 逐飞助手通信组件
+│       └── tflm/                  # TFLite Micro 与依赖
 └── project/
-    ├── code/                           # 核心业务代码
-    │   ├── camera.cpp/h                # UVC 摄像头类（基于 OpenCV VideoCapture）
-    │   ├── control.cpp/h               # 速度控制 + 增量式 PID + 速度决策 + BLDC
-    │   ├── deal_image.cpp/h            # 赛道元素识别（十字/斑马线/避障/坡道/环岛）
-    │   ├── deal_model.cpp/h            # TFLite 模型推理 + 红色色块检测
-    │   ├── direction.cpp/h             # 陀螺仪解算 + 双环 PID（偏差+角速度）+ 滤波
-    │   ├── get_image.cpp/h             # 图像数据 + 中线提取 + 偏差计算
-    │   ├── menu.cpp/h                  # UI 菜单系统 + 5 键扫描
-    │   ├── system_initialization.cpp/h # 系统设备初始化
-    │   └── upper_computer.cpp/h        # UDP 上位机通信（图传/遥控/反馈/示波器）
-    ├── model/                          # 模型文件（需自行训练）
-    │   ├── loong_cnn_model_simple.h
-    │   └── loong_cnn_model_simple.tflite
-    └── user/                           # 入口 & 构建
-        ├── main.cpp                    # 主程序（5 线程创建 & 调度）
-        ├── CMakeLists.txt              # CMake 构建配置
-        ├── cross.cmake                 # LoongArch64 交叉编译工具链
-        └── build.sh                    # 一键构建脚本
+    ├── code/
+    │   ├── camera.*               # V4L2 采集、格式转换和帧缓存
+    │   ├── control.*              # 速度决策、速度 PID、电机与 BLDC
+    │   ├── deal_image.*           # 十字、环岛、斑马线、坡道和路障
+    │   ├── deal_model.*           # 色块、ROI、TFLM/ncnn 推理
+    │   ├── detour.*               # 模型标志绕行状态机
+    │   ├── direction.*            # IMU 姿态解算与转向双环
+    │   ├── get_image.*            # 边界、中线和偏差计算
+    │   ├── menu.*                 # IPS200 菜单、按键和调试视图
+    │   ├── sync_data.*            # 图像结果双缓冲快照
+    │   ├── upper_computer.*       # UDP 图传、遥控与数据反馈
+    │   └── system_initialization.*# 外设、网络和推理后端初始化
+    ├── model/                     # 内嵌 TFLite 示例模型
+    ├── out/                       # CMake 构建目录（Git 忽略）
+    └── user/
+        ├── main.cpp               # 入口、线程和调度
+        ├── CMakeLists.txt          # 工程构建规则
+        ├── cross.cmake             # LoongArch64 工具链配置
+        └── build.sh                # 清理、构建并通过 SCP 上传
 ```
 
----
+## 构建
 
-## 控制流程
+### 主机依赖
 
-```
-启动 → 设备自检(device_self_detect) → UDP 上位机初始化 → 创建 5 线程
-  │
-  ├─ menu 线程：等待用户按键 → system_self_lock = true
-  │
-  ├─ 发车检测：绿色色块检测 → green_detect = true
-  │
-  ├─ BLDC 起转（可选）：渐进加速到恒定 PWM
-  │
-  └─ 驱动模式：
-       ├─ image 线程：采集 → OTSU → 边界搜索 → 中线 → 偏差 → 元素识别 → 图传
-       ├─ gyro 线程：IMU 读取 → 四元数解算 → 环岛/转向角度积分
-       ├─ speed 线程：偏差环(外环, 20ms) → 角速度环(内环, 10ms) → 速度环(5ms)
-       ├─ model 线程：红色色块检测 → 推理请求 → TFLite 推理 → 分类结果
-       └─ menu 线程：空闲
+默认配置依赖以下固定路径：
+
+```text
+/opt/ls_2k0300_env/loongson-gnu-toolchain-8.3-x86_64-loongarch64-linux-gnu-rc1.6
+/opt/ls_2k0300_env/opencv_4_10_build
 ```
 
----
+同时需要 CMake 3.5+、Make 和项目提供的静态库。若安装位置不同，请修改：
 
-## 核心功能
+- `project/user/cross.cmake` 中的 `TOOLCHAIN_DIR`
+- `project/user/CMakeLists.txt` 中的 `CMAKE_PREFIX_PATH`
 
-### 1. 视觉循迹
+### 只编译
 
-- **OTSU 自适应二值化**：动态计算阈值，将灰度图像（160×120）转为二值图
-- **最长白列检测**：从图像底部向上扫描，定位有效赛道区域
-- **逐行边界搜索**：左右边界独立追踪，支持预测列补偿和丢线补点
-- **中线提取**：`(左边界 + 右边界) / 2`，支持线性插值平滑
-- **三层偏差计算**：远端偏差 / 近端偏差 / BLDC 偏差，用于不同的控制环节
-- **拐点检测**：识别边界方向突变点，辅助元素判断
-
-### 2. 赛道元素识别
-
-| 元素 | 核心判断逻辑 | 处理策略 |
-|------|------------|---------|
-| **十字路口** | 双 L 拐点 + 左右尖点特征 + 黑白图案匹配 | 4 种补线方案（正入/左斜/右斜/无尖点） |
-| **环岛** | 4 阶段状态机 + 黑白跳变计数 + 尖点追踪 | 单边循线 + 陀螺仪积分判定 |
-| **斑马线** | 赛道宽度内黑方块密度扫描（4~9 个） | 累计 2 次判定后停车 |
-| **坡道** | 赛道宽度突变 + 连续 N 帧确认 | 降速 + 编码器距离退出 |
-| **避障** | 丢线行差分 + 几何判断 + 砖红色像素确认（>150） | 2 阶段动态补线绕行 |
-| **长/短直道** | 边界斜率分析 | 触发直道加速 |
-
-### 3. 双环 PID 转向控制
-
-```
-图像偏差 → [偏差环(外环, 位置式PID, 20ms)] → 目标角速度
-                                                       ↓
-陀螺仪反馈 ← ← ← ← ← ← ← ← ← ← ← ← ← [角速度环(内环, 位置式PID, 10ms)] → 差速输出
-```
-
-- **偏差环**（`differ_dir_outer`）：根据图像远端偏差计算目标角速度，支持环岛参数切换
-- **角速度环**（`gyro_dir_inner`）：陀螺仪角速度反馈 + 低通滤波，实现精确转向
-- **转向限幅**：常规 `set_speed × 0.8`，模型转向阶段扩大到 `× 1.5`
-
-### 4. 速度控制
-
-- **增量式 PID**（`left_speed / right_speed`）：独立控制左右轮速度
-- **S 曲线发车**：`cosine` 曲线平滑加速 200 周期（1s），无缝切换到 PID
-- **速度决策**（可选 `USE_SPEED_DECISION`）：
-  - 非对称低通滤波：入弯快响应（0.25/0.75），出弯慢恢复（0.15/0.85）
-  - 指数曲线减速：`curve = 1 - e^(-radio × 3.0)`
-  - 直道渐进加速 + 坡道/环岛自适应降速
-- **堵转保护**：PWM > 阈值 且 速度 < 阈值 累计 100 次 → 停车
-
-### 5. 陀螺仪姿态解算
-
-- **Mahony 互补滤波**（四元数）：融合加速度计 + 陀螺仪，PI 修正消除零漂
-- **快速平方根**：Quake III 算法（`0x5f3759df`）
-- **500 次零漂校准**：启动时自动计算零偏
-- **角度积分**：环岛阶段偏航角积分，模型转向阶段角速度积分
-
-### 6. 模型推理
-
-- **TFLite Micro + ncnn**：双推理框架支持
-- **红色色块检测**：BGR565 色彩空间砖红色（R >> G > B）识别
-- **多数投票滤波**：N 帧中 M 帧以上同意才确认结果
-- **异步推理**：图像线程触发请求（`model_infer_request`），模型线程独立执行
-
-### 7. 上位机通信（UDP）
-
-- **图传**：灰度 / 彩色(BGR565→BGR→JPEG) / 处理后图像 三种模式
-- **远程遥控**：接收上位机左右轮速度指令，替代自动驾驶
-- **数据反馈**：48 字段实时状态（速度/偏差/元素/边界）
-- **示波器**：6 通道实时曲线显示
-
-### 8. UI 菜单系统
-
-- **IPS200 触摸屏**：240×320 分辨率
-- **树形菜单**：文件夹 + 参数节点（int8/16/32、uint8/16/32、float、bool）
-- **5 键操作**：上/下/确认/进入/退出
-- **在线调参**：运行时调整 PID 参数/速度/阈值
-
----
-
-## 编译与运行
-
-### 环境要求
-
-- LoongArch64 交叉编译工具链（`loongarch64-linux-gnu-g++`）
-- OpenCV 4.10（交叉编译版，位于 `/opt/ls_2k0300_env/opencv_4_10_build/`）
-- CMake 3.5+
-
-### 编译
+在 `Thread/` 根目录执行：
 
 ```bash
-cd project/user
-./build.sh
+cmake -S project/user -B project/out
+cmake --build project/out -j"$(nproc)"
 ```
 
-或手动编译：
+产物为 `project/out/project`。可以用以下命令确认它是 LoongArch 可执行文件：
 
 ```bash
-cd project/user
-mkdir -p ../out && cd ../out
-cmake ../user -DCMAKE_TOOLCHAIN_FILE=../user/cross.cmake
-make -j$(nproc)
+file project/out/project
 ```
 
-### 运行
+### 编译并上传
 
 ```bash
-# 需要 sudo 以获取实时优先级
-sudo ./project/out/project
+./project/user/build.sh
 ```
 
-### 编译选项（代码宏控制）
+该脚本并非纯构建脚本，它会：
 
-| 宏 | 默认值 | 说明 |
-|----|--------|------|
-| `USE_BLDC` | 0 | BLDC 无刷电机 |
-| `USE_SPEED_DECISION` | 0 | 速度决策 |
-| `USE_IMAGE_SEND` | 1 | UDP 图传 |
-| `UDP_SEND_MODE` | 2 | 0=灰度 1=彩色 2=处理后图像 |
-| `USE_OSCILLOSCOPE` | 0 | 示波器模式 |
-| `USE_REMOTE_CONTROL` | 0 | 远程遥控 |
-| `USE_DATA_FEEDBACK` | 1 | 数据反馈 |
+1. 删除 `project/out/` 中除 `本文件夹作用.txt` 外的内容。
+2. 重新运行 CMake 和 Make。
+3. 将可执行文件通过 SCP 上传到 `root@10.230.250.249:/home/root/`。
 
----
+运行前应先检查 `build.sh` 中的 `REMOTE_IP`、`REMOTE_USER` 和 `REMOTE_PATH`。脚本只上传可执行文件，不会上传 ncnn 的 `.param`/`.bin` 模型。
 
-## 关键 PID 参数
+## 部署与运行
 
-### 速度 PID（增量式）
-```
-左/右轮: Kp=40.0  Ki=3.6  Kd=0.0  前馈 pin=0.0  输出限幅=7000
+将可执行文件及当前后端所需模型放到板卡同一目录。默认 ncnn 配置示例：
+
+```text
+/home/root/
+├── project
+├── tiny_classifier_fp32.ncnn.param
+└── tiny_classifier_fp32.ncnn.bin
 ```
 
-### 角速度环（位置式）
-```
-gyro_Kp=1.28  gyro_Ki=0.005  gyro_Kd=1.2
-积分限幅: set_speed × 0.6
-输出限幅: set_speed × 0.8（转向时 × 1.5）
-```
+在板卡上执行：
 
-### 偏差环（位置式）
-```
-常规: angle_Kp=3.6  angle_Ki=0.0  angle_Kd=0.0
-环岛: angle_Kp=2.6  angle_Ki=0.0  angle_Kd=2.0
-输出限幅: PID_DIFFER_MAX=500
+```bash
+cd /home/root
+sudo ./project
 ```
 
----
+必须从模型文件所在目录启动，因为默认 ncnn 路径是相对路径。运行前至少检查：
 
-## 作者
+```bash
+test -r /dev/video0
+test -r /dev/fb0
+ls -l tiny_classifier_fp32.ncnn.param tiny_classifier_fp32.ncnn.bin
+```
 
-**YuYu**
+若动态链接器找不到 OpenCV，还需确认板卡 OpenCV 运行库与构建版本匹配。程序已写入 `/opt/ls_2k0300_env/opencv_4_10_build/lib` 作为 RPATH，但该路径仍须在目标系统存在，或按目标根文件系统调整 CMake 配置。
 
-## 许可证
+## 配置入口
 
-本项目仅供学习参考使用。模型文件（`loong_cnn_model_simple.h/tflite`）需自行训练，仅作示例用途，无法直接用于比赛。
+编译开关目前分散在对应模块头文件中，修改后需要重新编译。
+
+| 配置 | 默认值 | 文件 | 说明 |
+|---|---:|---|---|
+| `MODEL_SELECTION` | `2` | `system_initialization.h` | `1` = TFLite Micro，`2` = ncnn |
+| `USE_TCP_SERVER` | `0` | `system_initialization.h` | `0` 关闭；`1..4` 为彩色、灰度、赛道图或示波器 |
+| `USE_BLDC` | `0` | `control.h` | 启用可选 BLDC 电调控制 |
+| `USE_GREEN_DETECT` | `1` | `deal_model.h` | 菜单确认后使用绿色区域判定发车 |
+| `USE_IMAGE_SEND` | `0` | `upper_computer.h` | UDP 图传 |
+| `UDP_SEND_MODE` | `2` | `upper_computer.h` | `0` 灰度，`1` 彩色，`2` 处理后图像 |
+| `USE_OSCILLOSCOPE` | `0` | `upper_computer.h` | UDP 示波器数据 |
+| `USE_REMOTE_CONTROL` | `0` | `upper_computer.h` | UDP 左右轮遥控 |
+| `USE_DATA_FEEDBACK` | `0` | `upper_computer.h` | UDP 状态字段反馈 |
+| `CAMERA_USE_MJPG` | `0` | `camera.h` | `0` YUY2，`1` MJPG |
+
+网络地址也是编译期配置：
+
+- TCP 目标：`system_initialization.h` 中的 `SERVER_IP`/`PORT`，当前为 `192.168.43.26:8080`。
+- UDP 发送目标和本地接收端口：`upper_computer.cpp`，当前为 `192.168.43.7:8080` 和本地 `:8080`。
+- SCP 部署目标：`project/user/build.sh`，当前为 `10.230.250.249`。
+
+启用 UDP 时，`main.cpp` 仅在 `USE_IMAGE_SEND` 或 `USE_REMOTE_CONTROL` 打开时初始化 UDP 句柄。若只打开 `USE_OSCILLOSCOPE` 或 `USE_DATA_FEEDBACK`，还应同步扩展初始化条件，否则调用处拿不到有效句柄。
+
+PID、速度、色块阈值、绕行角度和冷却帧数属于赛道标定参数，直接以源码为准：
+
+- 速度与电机：`project/code/control.cpp`、`project/code/control.h`
+- 转向双环：`project/code/direction.cpp`、`project/code/direction.h`
+- 色块与模型：`project/code/deal_model.h`
+- 绕行状态机：`project/code/detour.h`
+
+## 常见问题
+
+### 启动时报 `NCNN: 加载参数文件失败`
+
+默认后端是 ncnn，且模型采用相对路径。确认两个模型文件存在，并从它们所在目录启动程序；或者将 `MODEL_SELECTION` 改为 `1` 后重新编译。
+
+### 出现实时优先级或内存锁定警告
+
+普通用户通常没有设置 `SCHED_FIFO` 和锁定全部内存的权限。使用 `sudo` 验证，或为可执行文件配置最小必要 capability。警告不会自动终止程序，但线程将不具备预期实时性。
+
+### 摄像头或屏幕初始化失败
+
+确认 `/dev/video0`、`/dev/fb0` 存在且当前用户可访问，摄像头支持配置的 320 x 240、60 FPS 和采集格式。还要排除其他进程占用摄像头。
+
+### 编译成功但无法在开发机运行
+
+产物是 LoongArch64 ELF，不能直接在 x86_64 主机原生运行。请上传到 LS2K0300 板卡，或单独维护主机构建配置和硬件替身。
+
+### `build.sh` 编译完成但上传失败
+
+检查脚本中的固定 IP、板卡连通性、SSH 登录方式，以及本机 OpenSSH 是否支持脚本使用的 `scp -O` 参数。
+
+## 开发约定
+
+- 新的图像派生状态优先加入 `sync_snapshot`，不要让控制线程直接读取正在更新的图像对象。
+- 保持设备初始化失败可诊断；新增硬件时打印设备节点和错误原因。
+- 修改线程周期或优先级后，同时更新 `main.cpp` 的常量、启动日志和本表。
+- 模型类别数、标签顺序、输出层和 `detect_model()` 的业务映射必须同步修改。
+- 上车测试前先做轮胎架空测试，再进行低速闭环和元素状态机测试。
+
+## 说明
+
+仓库中的模型和参数仅用于开发参考。摄像头曝光、车模机械参数、赛道材质、模型数据集和控制周期都会影响最终表现，不能直接视为比赛可用标定。

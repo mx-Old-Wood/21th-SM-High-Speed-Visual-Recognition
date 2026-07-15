@@ -776,8 +776,8 @@ static float detour_return_side_target_reference(void)
         detour_return_side_edge_reference(detour.dir) + 0.5f));
 }
 
-// 左绕返回时原赛道在图像右侧，右绕返回时在左侧。
-// 已确认边线到达guard后允许连续地跨过中心，但不接受突然换线。
+// 左绕返回时原赛道初始在图像右侧，右绕初始在左侧。
+// 侧向限制只用于首次获取；同一边线确认后只检查帧间连续性，允许自然跨过图像中心。
 static bool detour_return_side_edge_allowed(float edge_col)
 {
     if (detour.dir == 1 &&
@@ -791,8 +791,7 @@ static bool detour_return_side_edge_allowed(float edge_col)
         return true;
     }
 
-    return detour.phase == DETOUR_PHASE_RETURN &&
-           detour.return_lateral_guard_reached &&
+    return detour_return_side_policy_active() &&
            detour.return_single_confirmed &&
            detour.return_single_edge_col > 0 &&
            abs((int)(edge_col + 0.5f) -
@@ -809,11 +808,12 @@ static float detour_cross_search_edge_deviation(uint8_t edge_col,
                  detour_return_side_target_reference());
 }
 
-// 二级搜索只需要确认原绕行侧边界仍在附近；它不能授权正常循迹交接。
-static bool detour_cross_search_single_candidate(uint8_t edge_col,
-                                                 bool edge_valid)
+// PASS/RETURN共用同一条返回边线确认。它可以控制回程，
+// 但仍不能取代完整走廊授权退出。
+static bool detour_return_edge_candidate(uint8_t edge_col,
+                                         bool edge_valid)
 {
-    if (detour.phase != DETOUR_PHASE_RETURN ||
+    if (!detour_return_side_policy_active() ||
         !detour.entry_lane_width_valid || !edge_valid)
     {
         return false;
@@ -821,7 +821,6 @@ static bool detour_cross_search_single_candidate(uint8_t edge_col,
     if (!detour_return_side_edge_allowed((float)edge_col))
         return false;
     if (detour.return_single_confirmed &&
-        detour.return_lateral_guard_reached &&
         detour.return_single_edge_col > 0)
     {
         return abs((int)edge_col -
@@ -1071,6 +1070,11 @@ static void detour_set_phase(DetourPhase phase)
         detour.edge_col = 0;
         detour.edge_valid = false;
         detour.edge_confirm_count = 0;
+        detour.return_single_candidate = false;
+        detour.return_single_confirm_count = 0;
+        detour.return_single_loss_count = 0;
+        detour.return_single_confirmed = false;
+        detour.return_single_edge_col = 0;
         uint32_t edge_snapshot =
             detour_edge_observation.load(std::memory_order_acquire);
         detour.edge_observation_seq =
@@ -1083,9 +1087,6 @@ static void detour_set_phase(DetourPhase phase)
             detour.shadow_lateral_cm <= DETOUR_RETURN_INWARD_GUARD_CM;
         detour.return_timeout_logged = false;
         detour.return_single_candidate = false;
-        detour.return_single_confirm_count = 0;
-        detour.return_single_confirmed = false;
-        detour.return_single_edge_col = 0;
         detour.return_corridor_candidate = false;
         detour.return_corridor_confirm_count = 0;
         detour.return_corridor_loss_count = 0;
@@ -1100,6 +1101,57 @@ static void detour_set_phase(DetourPhase phase)
            detour_phase_name(), detour.encoder_dist, detour_outward_heading(),
            detour.front_clear ? 1 : 0, detour.body_clear ? 1 : 0);
 #endif
+}
+
+static void detour_update_return_edge_tracking(bool candidate)
+{
+    if (!detour_return_side_policy_active())
+        return;
+
+    detour.return_single_candidate = candidate && detour.edge_valid;
+    if (detour.return_single_candidate)
+    {
+        bool same_edge = detour.return_single_edge_col == 0 ||
+            abs((int)detour.edge_col -
+                (int)detour.return_single_edge_col) <=
+                DETOUR_RETURN_EDGE_CROSS_MAX_STEP;
+        if (!same_edge)
+        {
+            detour.return_single_confirm_count = 0;
+            detour.return_single_loss_count = 0;
+            detour.return_single_confirmed = false;
+        }
+        detour.return_single_edge_col = detour.edge_col;
+        detour.return_single_loss_count = 0;
+        if (detour.return_single_confirm_count <
+            DETOUR_RETURN_CONFIRM_FRAMES)
+        {
+            detour.return_single_confirm_count++;
+        }
+        detour.return_single_confirmed =
+            detour.return_single_confirm_count >=
+                DETOUR_RETURN_CONFIRM_FRAMES;
+        return;
+    }
+
+    if (detour.return_single_confirmed)
+    {
+        if (detour.return_single_loss_count <
+            DETOUR_RETURN_REVOKE_LOSSES)
+        {
+            detour.return_single_loss_count++;
+        }
+        if (detour.return_single_loss_count <
+            DETOUR_RETURN_REVOKE_LOSSES)
+        {
+            return;
+        }
+    }
+
+    detour.return_single_confirm_count = 0;
+    detour.return_single_loss_count = 0;
+    detour.return_single_confirmed = false;
+    detour.return_single_edge_col = 0;
 }
 
 static bool detour_consume_edge_observation(void)
@@ -1147,8 +1199,15 @@ static bool detour_consume_edge_observation(void)
             detour.straight_cross_confirm_count = 0;
         }
     }
-    bool target_acceptable = detour.phase != DETOUR_PHASE_RETURN ||
-                             corridor_candidate;
+
+    detour_update_return_edge_tracking(single_candidate);
+    bool return_tracking_phase = detour_return_side_policy_active();
+    // 确认期间只预热图像外环，steer_mode仍保持HEADING；
+    // 第3个独立图像帧确认后EDGE才会取得最终控制权。
+    bool target_acceptable = !return_tracking_phase ||
+                             corridor_candidate ||
+                             (detour.return_single_candidate &&
+                              detour.edge_valid);
     if (detour.edge_valid)
     {
         if (target_acceptable)
@@ -1166,7 +1225,7 @@ static bool detour_consume_edge_observation(void)
                 detour.target_col, filtered, DETOUR_EDGE_TARGET_MAX_STEP);
             detour.debug_edge_target_filtered = detour.target_col;
             detour.lost_count = 0;
-            if (detour.phase != DETOUR_PHASE_RETURN &&
+            if (detour.phase == DETOUR_PHASE_CUT_OUT &&
                 detour.edge_confirm_count < DETOUR_EDGE_REACQUIRE_FRAMES)
             {
                 detour.edge_confirm_count++;
@@ -1176,7 +1235,7 @@ static bool detour_consume_edge_observation(void)
         {
             if (detour.lost_count < 255)
                 detour.lost_count++;
-            if (detour.phase != DETOUR_PHASE_RETURN)
+            if (detour.phase == DETOUR_PHASE_CUT_OUT)
                 detour.edge_confirm_count = 0;
         }
     }
@@ -1184,49 +1243,12 @@ static bool detour_consume_edge_observation(void)
     {
         if (detour.lost_count < 255)
             detour.lost_count++;
-        if (detour.phase != DETOUR_PHASE_RETURN)
+        if (detour.phase == DETOUR_PHASE_CUT_OUT)
             detour.edge_confirm_count = 0;
     }
 
     if (detour.phase == DETOUR_PHASE_RETURN)
     {
-        // 即使普通RETURN出现相似单边线，也不累计十字二级搜索证据。
-        detour.return_single_candidate =
-            detour.straight_cross_confirmed && single_candidate;
-        if (!detour.straight_cross_confirmed)
-        {
-            detour.return_single_confirm_count = 0;
-            detour.return_single_confirmed = false;
-            detour.return_single_edge_col = 0;
-        }
-        else if (detour.return_single_candidate)
-        {
-            bool same_edge = detour.return_single_confirm_count == 0 ||
-                abs((int)detour.edge_col -
-                    (int)detour.return_single_edge_col) <=
-                    DETOUR_RETURN_EDGE_CROSS_MAX_STEP;
-            if (!same_edge)
-            {
-                detour.return_single_confirm_count = 0;
-                detour.return_single_confirmed = false;
-            }
-            detour.return_single_edge_col = detour.edge_col;
-            if (detour.return_single_confirm_count <
-                DETOUR_RETURN_CONFIRM_FRAMES)
-            {
-                detour.return_single_confirm_count++;
-            }
-            detour.return_single_confirmed =
-                detour.return_single_confirm_count >=
-                    DETOUR_RETURN_CONFIRM_FRAMES;
-        }
-        else
-        {
-            // 单边证据可撤销；错误侧或碎片消失后立即停止十字二级搜索。
-            detour.return_single_confirm_count = 0;
-            detour.return_single_confirmed = false;
-            detour.return_single_edge_col = 0;
-        }
         detour.return_corridor_candidate = corridor_candidate;
 
         // 完整走廊只作为正常循迹交接证据，不再生成RETURN转向。
@@ -1286,10 +1308,14 @@ static void detour_update_command(void)
         detour_update_pass_safe_heading();
         float lower = detour.pass_safe_heading;
         float upper = detour_pass_safe_band_upper();
+        bool confirmed_edge_current =
+            detour.return_single_candidate &&
+            detour.return_single_confirmed &&
+            detour.edge_valid;
         bool outside_safe_band =
             outward < lower - DETOUR_PASS_MODE_HYSTERESIS ||
             outward > upper + DETOUR_PASS_MODE_HYSTERESIS;
-        if (outside_safe_band || !detour.edge_valid)
+        if (outside_safe_band || !confirmed_edge_current)
         {
             detour.steer_mode = DETOUR_STEER_HEADING;
             detour.heading_target = detour.pass_hold_heading;
@@ -1311,7 +1337,7 @@ static void detour_update_command(void)
             detour.return_timeout_logged = true;
 #if DETOUR_DEBUG == 1
             printf("[DETOUR] return_wait: dist=%d heading=%.1f lateral=%.1f "
-                   "guard=%d single_conf=%d/%u/%d corridor=%u/%d "
+                   "guard=%d single_conf=%d/%u/%u/%d corridor=%u/%d "
                    "single_ref=%.1f/%.1f/%.1f "
                    "cross=%d/%d/%u/%d/%u open=%.2f corrfail=0x%03x\n",
                    detour.encoder_dist - detour.return_start_dist,
@@ -1319,6 +1345,7 @@ static void detour_update_command(void)
                    evidence.lateral_guard_reached ? 1 : 0,
                    detour.return_single_candidate ? 1 : 0,
                    (unsigned)detour.return_single_confirm_count,
+                   (unsigned)detour.return_single_loss_count,
                    detour.return_single_confirmed ? 1 : 0,
                    (unsigned)detour.return_corridor_confirm_count,
                    evidence.corridor_confirmed ? 1 : 0,
@@ -1334,6 +1361,16 @@ static void detour_update_command(void)
                    detour.debug_open_width_ratio,
                    (unsigned)detour.debug_corridor_fail_mask);
 #endif
+        }
+
+        bool confirmed_edge_current =
+            detour.return_single_candidate &&
+            detour.return_single_confirmed &&
+            detour.edge_valid;
+        if (confirmed_edge_current)
+        {
+            detour.steer_mode = DETOUR_STEER_EDGE;
+            break;
         }
 
         if (detour.straight_cross_confirmed)
@@ -1426,6 +1463,7 @@ static void detour_finish(bool straight_cross_handoff)
     detour.return_timeout_logged = false;
     detour.return_single_candidate = false;
     detour.return_single_confirm_count = 0;
+    detour.return_single_loss_count = 0;
     detour.return_single_confirmed = false;
     detour.return_single_edge_col = 0;
     detour.return_corridor_candidate = false;
@@ -1588,7 +1626,8 @@ float detour_yaw_rate_set(float edge_yaw_rate_set)
     }
     else if (detour.phase == DETOUR_PHASE_RETURN)
     {
-        // RETURN正常只使用HEADING；此处仅拦截阶段切换瞬间的旧EDGE指令。
+        // RETURN只允许已确认边线取得EDGE控制，
+        // 完整走廊交接前不允许EDGE重新向外拉车身。
         if (outward_rate > 0.0f)
             outward_rate = 0.0f;
         outward_rate = detour_logic::limit_inward_yaw_rate(
@@ -2366,7 +2405,7 @@ static void detour_publish_edge_observation(uint8_t edge_col, bool valid,
 float detour_differ(void)
 {
     uint8_t edge_col = detour_edge_scan(detour.dir);
-    bool single_candidate = detour_cross_search_single_candidate(
+    bool single_candidate = detour_return_edge_candidate(
         edge_col, detour_scan_edge_valid);
     bool straight_cross_candidate = probe_straight_cross();
     detour_publish_edge_observation(
@@ -2464,6 +2503,7 @@ void detour_state_update(void)
             detour.return_timeout_logged = false;
             detour.return_single_candidate = false;
             detour.return_single_confirm_count = 0;
+            detour.return_single_loss_count = 0;
             detour.return_single_confirmed = false;
             detour.return_single_edge_col = 0;
             detour.return_corridor_candidate = false;
@@ -2703,7 +2743,7 @@ void detour_debug_print(void)
                 detour_cross_search_status();
             printf("[DETOUR] run: phase=%s mode=%s pref=%s dir=%d dist=%d "
                    "tgt=%.1f raw=%.1f edge=%u/%d/%u lost=%u "
-                   "single_conf=%d/%u/%d corr=%d/%u/%u/%d guard=%d "
+                   "single_conf=%d/%u/%u/%d corr=%d/%u/%u/%d guard=%d "
                    "single_ref=%.1f/%.1f/%.1f "
                    "cross=%d/%d/%u/%d/%u open=%.2f/%d "
                    "xsearch=%d/%d/%d xsd=%d poseok=%d "
@@ -2728,6 +2768,7 @@ void detour_debug_print(void)
                    (unsigned)detour.lost_count,
                    detour.return_single_candidate ? 1 : 0,
                    (unsigned)detour.return_single_confirm_count,
+                   (unsigned)detour.return_single_loss_count,
                    detour.return_single_confirmed ? 1 : 0,
                    evidence.corridor_candidate ? 1 : 0,
                    (unsigned)detour.return_corridor_confirm_count,

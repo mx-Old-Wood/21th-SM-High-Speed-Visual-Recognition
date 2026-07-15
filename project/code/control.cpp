@@ -1,7 +1,7 @@
 #include "control.h"
 #include "sync_data.h"
 
-int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 80; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -11,11 +11,6 @@ zf_driver_gpio drv8701e_dir_1(DIR_1_PATH, O_RDWR);
 zf_driver_gpio drv8701e_dir_2(DIR_2_PATH, O_RDWR);
 zf_driver_pwm drv8701e_pwm_1(PWM_1_PATH);
 zf_driver_pwm drv8701e_pwm_2(PWM_2_PATH);
-departure_t departure =
-{
-    .limit_start_pwm = 1000,        // 起始PWM限幅
-    .limit_pwm_max = 0              // 最大PWM限幅
-};
 motor_stop_t stop;
 model_control_t model_control;
 FuzzyController fuzzy;
@@ -24,14 +19,17 @@ int16_t duzhuan_count = 0; // 堵转保护计数
 pid_inc_t right_speed, left_speed;
 moving_filter_t filter_left;
 moving_filter_t filter_right;
+static bool wheel_set_slew_init = false;
+static float last_left_wheel_set = 0.0f;
+static float last_right_wheel_set = 0.0f;
+static uint16_t departure_time_count = 0;
 // BLDC控制初始化
 bldc_control_t BLDC_control =
 {
     .start_lock = false,        // BLDC发车锁
     // ================  80   100   120   140   150   160   170   180    190   200 ================ //
-    // ================ 500   500   500   500   600   600   170   180    190   200 ================ //
-    .bldc_constant_pwm = 600,   // BLDC常规PWM
-    .bldc_red_pwm = 650
+    // ================ 500   500   500   500   500   600   650   650    680   750 ================ //
+    .bldc_constant_pwm = 600    // BLDC常规PWM
 };
 
 //=================================================== 有刷电机控制 =================================================
@@ -64,75 +62,85 @@ void motor_init(void)
 void speed_control(const sync_snapshot& snap)
 {
     int16_t left = encoder_dir_2.get_count();
+    encoder_dir_2.clear_count();
     int16_t right = -encoder_dir_1.get_count();
     encoder_dir_1.clear_count();
-    encoder_dir_2.clear_count();
     encoder.left = filter_left.calculate(left);
     encoder.right = filter_right.calculate(right);
+    left_speed.actual = (float)encoder.left;
+    right_speed.actual = (float)encoder.right;
+    if (start_misjudge.active())
+        start_misjudge.accumulate(encoder.left, encoder.right);
+
     detour_accumulate_distance();  // 绕行里程累加(与编码器同步,不漏采样)
     detour_dead_reckon_update();   // 积分绕行相对航向，不生成图像目标
     detour_state_update();         // 推进绕行状态机(速度线程独占)
-    if (!integral_limit_flag)
-    {
-        motor_departure(2000);
-    }
+
+    const bool departure_active = !integral_limit_flag;
+    if (departure_active)
+        motor_departure();
     else
-    {
         speed_calculate_dir(snap);
-        left_speed.actual = (float)encoder.left;
-        right_speed.actual = (float)encoder.right;
-        // SLOW_DOWN临时增强前馈，使限速设定能快速落地。
-        // 红块本身不再越过状态机修改电机控制。
-        float save_left_pin  = left_speed.forward.pin;
-        float save_right_pin = right_speed.forward.pin;
-        bool red_feedforward_active = detour.state == DETOUR_SLOW_DOWN;
-        if (red_feedforward_active)
-        {
-            left_speed.forward.pin  = RED_SPEED_FEEDFORWARD_PIN;
-            right_speed.forward.pin = RED_SPEED_FEEDFORWARD_PIN;
-        }
-        left_speed.step();
-        right_speed.step();
-        left_speed.forward.pin  = save_left_pin;
-        right_speed.forward.pin = save_right_pin;
-        motor_control(7000);
+
+    // SLOW_DOWN临时增强前馈，使状态机的限速设定快速落地。
+    // 红块本身不越过绕行状态机直接改写轮速。
+    float save_left_pin  = left_speed.forward.pin;
+    float save_right_pin = right_speed.forward.pin;
+    if (detour.state == DETOUR_SLOW_DOWN)
+    {
+        left_speed.forward.pin  = RED_SPEED_FEEDFORWARD_PIN;
+        right_speed.forward.pin = RED_SPEED_FEEDFORWARD_PIN;
     }
+    const float left_out_before = left_speed.out;
+    const float right_out_before = right_speed.out;
+    left_speed.step();
+    right_speed.step();
+    if (departure_active)
+    {
+        const float left_step = limit_value(left_speed.out - left_out_before, DEPARTURE_PWM_MAX_STEP, -DEPARTURE_PWM_MAX_STEP);
+        const float right_step = limit_value(right_speed.out - right_out_before, DEPARTURE_PWM_MAX_STEP, -DEPARTURE_PWM_MAX_STEP);
+        left_speed.out = left_out_before + left_step;
+        right_speed.out = right_out_before + right_step;
+        left_speed.increment = left_step;
+        right_speed.increment = right_step;
+    }
+    left_speed.forward.pin  = save_left_pin;
+    right_speed.forward.pin = save_right_pin;
+    motor_control(7000);
 }
 
 /**
  * @brief 发车
- * @param max_acc_pwm 最大加速度PWM
+ * @param void
  * @return void
- * @note 发车缓加速：S曲线从0加速到目标PWM，退出时不清零输出，PID无缝接管
+ * @note 对目标轮速做S曲线，速度PID从发车第一周期开始全程闭环
  * @author YuYu
  */
-void motor_departure(int16_t max_acc_pwm)
+void motor_departure(void)
 {
-    static int16_t time_count = 0;
-    // 计算目标PWM
-    int16_t target_pwm = set_speed * 10;
-    target_pwm = limit_value(target_pwm, departure.limit_start_pwm, -(departure.limit_start_pwm));
-    departure.limit_pwm_max = target_pwm + max_acc_pwm;
-    time_count++;
-    if (time_count <= SYSTEM_ACC_TIME_MAX)
+    if (departure_time_count < SYSTEM_ACC_TIME_MAX)
+        departure_time_count++;
+    const float phase = (float)departure_time_count / (float)SYSTEM_ACC_TIME_MAX;
+    const float curve = 0.5f - 0.5f * cosf(phase * (float)M_PI);
+    const float departure_speed_set = (float)constant_speed * curve;
+    // 发车阶段正常循迹；转向量限幅随当前轮速动态增长，避免低速时转向量超过轮速导致起步偏航。
+    float departure_steer = gyro_dir_inner.actual_out;
+    if (departure_steer > departure_speed_set)
+        departure_steer = departure_speed_set;
+    else if (departure_steer < -departure_speed_set)
+        departure_steer = -departure_speed_set;
+    left_speed.set = (departure_steer > 0.0f) ? departure_speed_set - departure_steer : departure_speed_set - ACCEL_RATIO * departure_steer;
+    right_speed.set = (departure_steer < 0.0f) ? departure_speed_set + departure_steer : departure_speed_set + ACCEL_RATIO * departure_steer;
+    // 下一周期进入普通循迹时，从S曲线终点继续执行轮速目标斜坡。
+    last_left_wheel_set = left_speed.set;
+    last_right_wheel_set = right_speed.set;
+    wheel_set_slew_init = true;
+    if (departure_time_count >= SYSTEM_ACC_TIME_MAX)
     {
-        // S曲线: 起点斜率=0, 终点斜率=0, 中间平滑过渡
-        float phase = (float)time_count / (float)SYSTEM_ACC_TIME_MAX; // 0.0 → 1.0
-        float curve = 0.5f - 0.5f * cosf(phase * (float)M_PI); // S曲线 0.0 → 1.0
-        // PWM从0开始按S曲线平滑上升到目标值,实现缓加速
-        float pwm_output = (float)departure.limit_pwm_max * curve;
-        left_speed.out = pwm_output;
-        right_speed.out = pwm_output;
-        motor_control(departure.limit_pwm_max);
-    }
-    else
-    {
-        time_count = 0;
-        integral_limit_flag = 1;        // 退出发车限幅
-        stop.stop_flag = 1;             // 退出发车误判
-        zebra_line.start_search();      // 退出斑马线发车误判
-        left_speed.integral = 0.0;      // 清零积分项,防止发车阶段积分累积
-        right_speed.integral = 0.0;
+        departure_time_count = 0;
+        integral_limit_flag = 1;   // S曲线完成，下一周期进入普通循迹
+        stop.stop_flag = 1;        // 退出发车误判
+        zebra_line.start_search(); // 退出斑马线发车误判
     }
 }
 
@@ -145,7 +153,7 @@ void motor_departure(int16_t max_acc_pwm)
  */
 void speed_calculate_dir(const sync_snapshot& snap)
 {
-    if (stop.stop_flag == 2 && !stop.finish_stop_flag) // 紧急状况下停车
+    if (stop.stop_flag == 2 && !stop.finish_stop_flag && !detour_is_active()) // 紧急状况下停车（绕行除外）
     {
         static int16_t stop_count = 0;
         left_speed.set = 0.0;
@@ -161,7 +169,7 @@ void speed_calculate_dir(const sync_snapshot& snap)
     {
         static int16_t zebra_line_count = 0;
         zebra_line_count++;
-        if (zebra_line_count >= 100) // T = T0 * 100
+        if (zebra_line_count >= 400) // T = T0 * 400 = 2s
         {
             stop.stop_flag = 2;
             zebra_line_count = 0;
@@ -260,18 +268,42 @@ void speed_calculate_dir(const sync_snapshot& snap)
             detour_speed_factor_smooth = DETOUR_SLOW_SPEED_FACTOR;
             float speed_factor = snap.ramp_copy.decrease_type() ? RAMP_DECREASE_SPEED_RATIO : RAMP_RECOVER_SPEED_RATIO;
             float ramp_set_speed = set_speed * speed_factor;
-            left_speed.set  = (gyro_dir_inner.actual_out > 0) ? ramp_set_speed - gyro_dir_inner.actual_out : ramp_set_speed;
-            right_speed.set = (gyro_dir_inner.actual_out < 0) ? ramp_set_speed + gyro_dir_inner.actual_out : ramp_set_speed;
+            left_speed.set  = (gyro_dir_inner.actual_out > 0) ? ramp_set_speed - gyro_dir_inner.actual_out : ramp_set_speed - ACCEL_RATIO * gyro_dir_inner.actual_out;
+            right_speed.set = (gyro_dir_inner.actual_out < 0) ? ramp_set_speed + gyro_dir_inner.actual_out : ramp_set_speed + ACCEL_RATIO * gyro_dir_inner.actual_out;
         }
         else
         {
             detour_speed_factor_smooth = DETOUR_SLOW_SPEED_FACTOR;
-            left_speed.set  = (gyro_dir_inner.actual_out > 0) ? set_speed - gyro_dir_inner.actual_out : set_speed;
-            right_speed.set = (gyro_dir_inner.actual_out < 0) ? set_speed + gyro_dir_inner.actual_out : set_speed;
+            left_speed.set  = (gyro_dir_inner.actual_out > 0) ? set_speed - gyro_dir_inner.actual_out : set_speed - ACCEL_RATIO * gyro_dir_inner.actual_out;
+            right_speed.set = (gyro_dir_inner.actual_out < 0) ? set_speed + gyro_dir_inner.actual_out : set_speed + ACCEL_RATIO * gyro_dir_inner.actual_out;
         }
         last_detour_active = detour_active;
         detour_debug_print(); // 统一绕行调试输出(DETOUR_DEBUG=0 时空函数)
     }
+    // 绕行保持原始轮速响应，紧急停车必须立即置零；其余状态限制每个5ms周期的目标变化。
+    const bool bypass_wheel_set_slew = detour_is_active() ||
+                                       detour.state == DETOUR_SLOW_DOWN ||
+                                       stop.stop_flag == 2;
+    if (!wheel_set_slew_init)
+    {
+        last_left_wheel_set = (float)encoder.left;
+        last_right_wheel_set = (float)encoder.right;
+        wheel_set_slew_init = true;
+    }
+    if (!bypass_wheel_set_slew)
+    {
+        const float speed_base = fabsf((float)set_speed);
+        const float left_raw_delta = left_speed.set - last_left_wheel_set;
+        const float right_raw_delta = right_speed.set - last_right_wheel_set;
+        const float left_max_step = speed_base * ((left_raw_delta < 0.0f) ? WHEEL_IN_STEPP : WHEEL_OUT_STEPP);
+        const float right_max_step = speed_base * ((right_raw_delta < 0.0f) ? WHEEL_IN_STEPP : WHEEL_OUT_STEPP);
+        const float left_delta = limit_value(left_raw_delta, left_max_step, -left_max_step);
+        const float right_delta = limit_value(right_raw_delta, right_max_step, -right_max_step);
+        left_speed.set = last_left_wheel_set + left_delta;
+        right_speed.set = last_right_wheel_set + right_delta;
+    }
+    last_left_wheel_set = left_speed.set;
+    last_right_wheel_set = right_speed.set;
 }
 
 /**
@@ -284,15 +316,13 @@ void speed_calculate_dir(const sync_snapshot& snap)
 void motor_control(float out_max)
 {
     // if (integral_limit_flag == 1)
-    // {
     //     prevent_motor_rotation();
-    // }
     if (!stop.finish_stop_flag)
     {
         left_speed.actual_out = left_speed.out;
         right_speed.actual_out = right_speed.out;
         left_speed.actual_out = limit_value(left_speed.actual_out, out_max, -out_max);
-        right_speed.actual_out = limit_value(right_speed.actual_out, out_max , -out_max);
+        right_speed.actual_out = limit_value(right_speed.actual_out, out_max, -out_max);
         uint16_t duty_left = (uint16_t)fabs(left_speed.actual_out);
         uint16_t duty_right = (uint16_t)fabs(right_speed.actual_out);
         drv8701e_dir_1.set_level(left_speed.actual_out > 0 ? 1 : 0);
@@ -308,10 +338,10 @@ void motor_control(float out_max)
 }
 
 /**
- * @brief 防止电机过速
+ * @brief 堵转保护
  * @param void
  * @return void
- * @note 防止电机过速
+ * @note 低轮速且高PWM持续出现时触发停车
  * @author YuYu
  */
 void prevent_motor_rotation(void)
@@ -359,7 +389,7 @@ void motor_control_stop(void)
             }
         }
         uint8_t mid_black = (image_buffer[check_row][mid_col] == BLACK);
-        if (!left_found && !right_found && mid_black) // 如果左右都没找到边界, 且中间是黑的，认为跑出赛道
+        if (!left_found && !right_found && mid_black && !detour_is_active()) // 跑出赛道停车（绕行除外）
         {
             stop.stop_flag = 2;
         }
@@ -425,6 +455,10 @@ void forward_control_t::step(float set)
  */
 void pid_inc_init(void)
 {
+    wheel_set_slew_init = false;
+    last_left_wheel_set = 0.0f;
+    last_right_wheel_set = 0.0f;
+    departure_time_count = 0;
     left_speed.Kp = 36.0f;                          // p参数 18.0 20.0 26.0
     left_speed.Ki = 3.2f;                           // i参数 3.0  7.5  4.8
     left_speed.Kd = 0.0f;                           // d参数 6.0  19.0 0.0
@@ -452,21 +486,14 @@ void pid_inc_init(void)
     right_speed.err = 0.0;                          // 偏差值
     right_speed.last_err = 0.0;                     // 定义上一个偏差值
     right_speed.llast_err = 0.0;                    // 定义上上个偏差值
-    right_speed.set  = 0.0;                         //设定的速度
-    right_speed.actual = 0.0;                       //定义实际速度
+    right_speed.set  = 0.0;                         // 设定的速度
+    right_speed.actual = 0.0;                       // 定义实际速度
     right_speed.increment  = 0.0;                   // 定义PID增量
     right_speed.proportion = 0.0;                   // 比例
     right_speed.integral = 0.0;                     // 积分
     right_speed.differential = 0.0;                 // PID微分项
     right_speed.out = 0.0;                          // PID返回值，电机输出
     right_speed.limit_actual_out = 7000.0;
-}
-
-void pid_inc_t::reset(void)
-{
-    err = last_err = llast_err = set = actual = increment = proportion = integral = differential =
-        out = actual_out = 0.0f;
-    forward.reset();
 }
 
 /**
@@ -509,5 +536,48 @@ void bldc_control_t::start(void)
         if (duty == bldc_constant_pwm)
             break;
     }
+}
+
+/**
+ * @brief 根据赛道状态和图像偏差控制BLDC占空比
+ * @param err BLDC前瞻偏差
+ * @note 优先级：停车 > 红色色块 > 坡道 > 环岛 > 弯道 > 常规循迹
+ */
+void bldc_control_t::control(float err)
+{
+    bldc_mode_t mode = NORMAL;
+    if (stop.stop_flag == 2)
+        mode = STOP;
+    else if (stop.detect_RGB_red)
+        mode = RED;
+    else if (ramp.active())
+        mode = RAMP;
+    else if (island.left.active() || island.right.active())
+        mode = ISLAND;
+    else if (fabsf(err) > BLDC_CURVE_THRESHOLD)
+        mode = CURVE;
+    uint16_t duty = bldc_constant_pwm;
+    switch (mode)
+    {
+        case STOP:
+            duty = BLDC_MIN_PWM;
+            break;
+        case RED:
+            duty = bldc_constant_pwm + BLDC_RED_PWM_INCREMENT;
+            break;
+        case RAMP:
+            duty = bldc_constant_pwm + BLDC_RAMP_PWM_INCREMENT;
+            break;
+        case ISLAND:
+            duty = bldc_constant_pwm + BLDC_ISLAND_PWM_INCREMENT;
+            break;
+        case CURVE:
+            duty = bldc_constant_pwm + BLDC_CURVE_PWM_INCREMENT;
+            break;
+        case NORMAL:
+            break;
+    }
+    duty = static_cast<uint16_t>(limit_value(duty, BLDC_MAX_PWM, BLDC_MIN_PWM));
+    esc_set_duty(duty);
 }
 //=================================================== BLDC 电机控制 =================================================

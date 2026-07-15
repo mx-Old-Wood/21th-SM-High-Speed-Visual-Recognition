@@ -7,7 +7,8 @@
 //-------------------------------------------------------------------------------------------------------------------
 FuzzyController::FuzzyController(float max_ratio, float min_ratio)
     : filtered_ratio(max_ratio), hist_idx(0), hist_fill(0),
-      speed_max_ratio(max_ratio), speed_min_ratio(min_ratio)
+      speed_max_ratio(max_ratio), speed_min_ratio(min_ratio),
+      filter_danger(0.0f)
 {
     for (uint8_t i = 0; i < FZ_EC_WINDOW; i++)
         err_history[i] = 0.0f;
@@ -30,6 +31,7 @@ void FuzzyController::set_speed_ratio(float max_ratio, float min_ratio)
 void FuzzyController::reset(void)
 {
     filtered_ratio = speed_max_ratio;
+    filter_danger = 0.0f;
     hist_idx = 0;
     hist_fill = 0;
     for (uint8_t i = 0; i < FZ_EC_WINDOW; i++)
@@ -54,7 +56,7 @@ int16_t FuzzyController::fuzzy_speed_control(float err, int16_t base_speed)
     float abs_err = fabs(err);
     abs_err = (abs_err > FZ_ERROR_MAX) ? FZ_ERROR_MAX : abs_err;
 
-    // 2. 计算 100ms 窗口的误差变化率（EC = 当前 - 20帧前）
+    // 2. 计算 50ms 窗口的误差变化率（EC = 当前 - 10帧前）
     err_history[hist_idx] = abs_err;
     hist_idx = (hist_idx + 1) % FZ_EC_WINDOW;
     if (hist_fill < FZ_EC_WINDOW)
@@ -73,11 +75,22 @@ int16_t FuzzyController::fuzzy_speed_control(float err, int16_t base_speed)
         danger += FZ_EC_WEIGHT * delta_err; // 恶化时额外减速
     danger = (danger > FZ_ERROR_MAX) ? FZ_ERROR_MAX : danger;
 
-    // 4. 线性映射 danger → 速度比例
+    // 4. danger 下降限幅：防止弯中图像噪声导致 danger 骤降、假出弯加速
+    //    进弯/弯中 danger↑ 不受限制（立即响应恶化）
+    //    出弯/噪声 danger↓ 每帧最多下降 FZ_DANGER_DECAY_MAX
+    if (danger < filter_danger)
+    {
+        float danger_drop = filter_danger - danger;
+        if (danger_drop > FZ_DANGER_DECAY_MAX)
+            danger = filter_danger - FZ_DANGER_DECAY_MAX;
+    }
+    filter_danger = danger;
+
+    // 5. 线性映射 danger → 速度比例
     float danger_ratio = danger / FZ_ERROR_MAX;                                          // 0.0 → 1.0
     float raw_ratio = speed_max_ratio - danger_ratio * (speed_max_ratio - speed_min_ratio);
 
-    // 5. 非对称步进限幅：减速（1.0/帧，120ms到底），加速（0.125/帧，~1s恢复）
+    // 6. 非对称步进限幅：减速（1.0/帧，120ms到底），加速（0.125/帧，~1s恢复）
     float current_speed = filtered_ratio * (float)base_speed;
     float target_speed  = raw_ratio      * (float)base_speed;
     float diff = target_speed - current_speed;
