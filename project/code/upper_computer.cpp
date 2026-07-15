@@ -173,7 +173,7 @@ int8_t upper_computer_initial(void)
         return -1;
     }
     // UDP 发送 socket
-    if (global_upper_computer->udp.init("192.168.43.7", 8080) != 0)
+    if (global_upper_computer->udp.init(UDP_TARGET_IP, UDP_TARGET_PORT) != 0)
     {
         printf("[upper] udp send socket init failed\n");
         upper_computer_destroy(global_upper_computer);
@@ -181,7 +181,7 @@ int8_t upper_computer_initial(void)
         return -1;
     }
     global_upper_computer->udp_ok = 1;
-    printf("[upper] udp send socket ok, target: 192.168.43.7:8080\n");
+    printf("[upper] udp send socket ok, target: " UDP_TARGET_IP ":%d\n", UDP_TARGET_PORT);
     // 指令接收 socket
     global_upper_computer->cmd_sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (global_upper_computer->cmd_sock < 0)
@@ -194,17 +194,17 @@ int8_t upper_computer_initial(void)
         memset(&local_addr, 0, sizeof(local_addr));
         local_addr.sin_family = AF_INET;
         local_addr.sin_addr.s_addr = INADDR_ANY;
-        local_addr.sin_port = htons(8080);
+        local_addr.sin_port = htons(UDP_TARGET_PORT);
         if (bind(global_upper_computer->cmd_sock, (sockaddr *)&local_addr, sizeof(local_addr)) < 0)
         {
-            printf("[upper] cmd socket bind :8080 failed, errno=%d\n", errno);
+            printf("[upper] cmd socket bind :%d failed, errno=%d\n", UDP_TARGET_PORT, errno);
             close(global_upper_computer->cmd_sock);
             global_upper_computer->cmd_sock = -1;
         }
         else
         {
             global_upper_computer->cmd_sock_ok = 1;
-            printf("[upper] cmd socket ok, listening on :8080\n");
+            printf("[upper] cmd socket ok, listening on :%d\n", UDP_TARGET_PORT);
         }
     }
     printf("[upper] init done (udp_send=%d cmd_recv=%d)\n", global_upper_computer->udp_ok, global_upper_computer->cmd_sock_ok);

@@ -20,9 +20,10 @@ void display_image(void); // 屏幕显示图像
 
 //=================================================== 识别色块区域 =================================================
 #define DETECT_MIN_ROW              (100)               // 色块检测最小行
-#define DETECT_MAX_ROW              (180)               // 色块检测最大行
-#define DETECT_MIN_COLUMN           (70)                // 色块检测最小列
-#define DETECT_MAX_COLUMN           (250)               // 色块检测最大列
+#define DETECT_MAX_ROW              (160)               // 色块检测最大行
+#define MAX_RED_DETECT_ROW          (200)               // 红色检测后扩大行
+#define DETECT_MIN_COLUMN           (60)                // 色块检测最小列
+#define DETECT_MAX_COLUMN           (260)               // 色块检测最大列
 //=================================================== 识别色块区域 =================================================
 
 //=================================================== 图像处理 =================================================
@@ -97,7 +98,6 @@ extern middle_line_t middle_line;
 //=================================================== 偏差处理 =================================================
 #define FAR_DIFFER_MAX              (60.0)              // 60.0 远端偏差最大
 #define BLDC_DIFFER_MAX             (30.0)              // 30.0 BLDC偏差最大
-#define AMPLIFICATION_DIFFER        (18.0)              // 18.0 放大偏差标准值,二次项增大基准值
 #define IMAGE_DIFFER_MAX            (240.0)             // 240.0 图像偏差最大
 #define PID_DIFFER_MAX              (480.0)             // 480.0 PID图像偏差最大
 #define RAMP_MAX_DIFFER             (20.0)              // 坡道偏差最大值

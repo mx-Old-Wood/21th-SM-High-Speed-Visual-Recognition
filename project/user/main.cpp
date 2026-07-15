@@ -141,6 +141,7 @@ void thread_speed_control()
                 gyro_element.island = 0.0f;
                 roadblock.reset_state();
                 ramp.reset_state();
+                start_misjudge.reset_state();
                 stop.stop_flag = 0;
                 system_self_lock = false; // 切回菜单
                 #if 1 == USE_BLDC
@@ -264,7 +265,7 @@ void thread_image_control()
             else
             {
                 #if 1 == USE_BLDC
-                esc_set_duty(stop.stop_flag == 2 ? BLDC_MIN_PWM : BLDC_control.bldc_constant_pwm);
+                BLDC_control.control(differ.differ_BLDC);
                 #endif
             }
             // 图像控制逻辑，一次加锁完成采集+灰度+彩色转换
@@ -351,7 +352,8 @@ void thread_image_control()
                         }
                         #endif
                     }
-                    // debug_information::differ_debug(differ_dir_outer.err, 20);
+                    // debug_information::BLDC_differ_debug(differ.differ_BLDC, 5);
+                    // debug_information::far_differ_debug(differ_dir_outer.err, 20);
                     // ips200.displayimage_rgb565(rgb_image_ptr, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
                     // ips200.displayimage_gray(gray_image_ptr, COL, ROW); // 显示二值化图像
                     // display_image();
@@ -401,7 +403,7 @@ void thread_model()
     auto next = std::chrono::steady_clock::now();
     while (system_running.load())
     {
-        if (system_self_lock && green_detect && BLDC_control.start_lock)
+        if (system_self_lock && green_detect && BLDC_control.start_lock && integral_limit_flag)
         {
             if (roadblock.active())
             {
@@ -445,14 +447,10 @@ void thread_model()
                 continue;
             }
             // 红色色块检测：每个模型线程周期都检测，首次发现后立即进行模型推理
-            bool red_found = detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
-            debug_information::detour_turn_debug(1); // 每次有效红块检测都采集远端误差
-            if (!red_found)
-            {
-                // 色块消失 → 绕行二阶段(继续保持偏移)
-                if (detour.active())
-                    detour.detour_keep_state();
-            }
+            int16_t red_max_row = stop.detect_RGB_red ? MAX_RED_DETECT_ROW : DETECT_MAX_ROW;
+            bool red_found = detect_red_block(DETECT_MIN_ROW, red_max_row, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+            if (detour.active())
+                detour.red_visible = red_found;
             // 检测到合格色块 → 进行模型推理
             else if (model_type == 0 && Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
             {
@@ -460,13 +458,10 @@ void thread_model()
                 {
                     Active_classifier.runInference();
                     detect_model();
-                    float lock_middle_profile[DETOUR_PROFILE_COUNT] = {};
-                    const float lock_far_error = debug_information::detour_turn_result_debug(model_type, lock_middle_profile);
                     if (model_type == DETOUR_TURN_LEFT || model_type == DETOUR_TURN_RIGHT)
-                        detour.detour_turn_state(static_cast<detour_type_t>(model_type), lock_far_error, lock_middle_profile);
+                        detour.detour_turn_state(static_cast<detour_type_t>(model_type));
                     else if (model_type == DETOUR_STRAIGHT)
                     {
-                        // 直行：不进绕行，直接回到正常状态
                         detour.reset_state();
                         stop.detect_RGB_red = false;
                         model_type = 0;

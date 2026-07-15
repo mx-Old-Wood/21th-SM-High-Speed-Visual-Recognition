@@ -37,6 +37,7 @@ island_t island =
 zf_driver_gpio  beep(BEEP_PATH, O_RDWR);
 uint8_t element_debug = 0; // 菜单元素测试标志
 element_reminder_t element_reminder_state;
+start_misjudge_t start_misjudge;
 
 //=================================================== 基础循迹 =================================================
 void search_edge_init(void)
@@ -609,23 +610,18 @@ void search_roadblock(void)
         bool first_point_flag = (boundary.left[boundary.left_first_point.row].flag == 1 && boundary.right[boundary.right_first_point.row].flag == 1
             && boundary.left_first_point.row > OBSTACLE_START_ROW && boundary.right_first_point.row > OBSTACLE_START_ROW);
         // 检测丢线
-        bool lose_line_flag = ((roadblock.left_line > OBSTACLE_LOSE_LINE_ROW && boundary.left[roadblock.left_line].column < (START_MIDDLE_COLUMN + 5))
-            || (roadblock.right_line > OBSTACLE_LOSE_LINE_ROW && boundary.right[roadblock.right_line].column > (START_MIDDLE_COLUMN - 5)));
-        // 检测终点
-        bool last_point_flag = ((boundary.left[boundary.left_last_point.row].column < (START_MIDDLE_COLUMN + 5) && boundary.right[boundary.right_last_point.row].column > (START_MIDDLE_COLUMN + 5))
-            || (boundary.left[boundary.left_last_point.row].column < (START_MIDDLE_COLUMN - 5) && boundary.right[boundary.right_last_point.row].column > (START_MIDDLE_COLUMN - 5)));
-        // printf("first_point_flag = %d, lose_line_flag = %d, last_point_flag = %d\n", first_point_flag, lose_line_flag, last_point_flag);
-        if (first_point_flag && lose_line_flag && last_point_flag)
+        bool lose_line_flag = (roadblock.left_line > OBSTACLE_LOSE_LINE_ROW || roadblock.right_line > OBSTACLE_LOSE_LINE_ROW);
+        // printf("first_point_flag = %d, lose_line_flag = %d\n", first_point_flag, lose_line_flag);
+        if (first_point_flag && lose_line_flag)
         {
             int16_t lose_line_differ = roadblock.left_line - roadblock.right_line; // 左右丢线行差值
             // printf("lose_line_differ = %d\n", lose_line_differ);
             if (lose_line_differ > OBSTACLE_DIFFER) // 左避障
             {
-                bool image_middle_white = image_buffer[roadblock.left_line][(START_MIDDLE_COLUMN + 5)] == WHITE;
+                bool image_middle_white = image_buffer[roadblock.left_line][(START_MIDDLE_COLUMN + 6)] == WHITE;
                 uint8_t column_start = boundary.left[roadblock.left_line].column + 3;
                 uint8_t column_end = (uint8_t)limit_value(column_start + 6, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
-                bool image_judge = (check_left_black((roadblock.left_line - 2), column_start, column_end, OBSTACLE_THRESHOLD) >= OBSTACLE_THRESHOLD)
-                                && (check_left_black((roadblock.left_line - 3), column_start, column_end, OBSTACLE_THRESHOLD) >= OBSTACLE_THRESHOLD)
+                bool image_judge = (check_left_black((roadblock.left_line - 3), column_start, column_end, OBSTACLE_THRESHOLD) >= OBSTACLE_THRESHOLD)
                                 && (check_left_black((roadblock.left_line - 5), column_start, column_end, OBSTACLE_THRESHOLD) >= OBSTACLE_THRESHOLD);
                 // 检测砖红色像素
                 int16_t red_row_start = (roadblock.left_line * 2) - 30;
@@ -643,11 +639,10 @@ void search_roadblock(void)
             }
             else if (lose_line_differ < -OBSTACLE_DIFFER) // 右避障
             {
-                bool image_middle_white = image_buffer[roadblock.right_line][(START_MIDDLE_COLUMN - 5)] == WHITE;
+                bool image_middle_white = image_buffer[roadblock.right_line][(START_MIDDLE_COLUMN - 6)] == WHITE;
                 uint8_t column_start = boundary.right[roadblock.right_line].column - 3;
                 uint8_t column_end = (uint8_t)limit_value(column_start - 6, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
-                bool image_judge = (check_right_black((roadblock.right_line - 2), column_start, column_end, OBSTACLE_THRESHOLD) >= OBSTACLE_THRESHOLD)
-                                && (check_right_black((roadblock.right_line - 3), column_start, column_end, OBSTACLE_THRESHOLD) >= OBSTACLE_THRESHOLD)
+                bool image_judge = (check_right_black((roadblock.right_line - 3), column_start, column_end, OBSTACLE_THRESHOLD) >= OBSTACLE_THRESHOLD)
                                 && (check_right_black((roadblock.right_line - 5), column_start, column_end, OBSTACLE_THRESHOLD) >= OBSTACLE_THRESHOLD);
                 // 检测砖红色像素
                 int16_t red_row_start = (roadblock.right_line * 2) - 30;
@@ -772,6 +767,7 @@ void search_ramp(void)
         int16_t left_count = encoder.left;
         int16_t right_count = encoder.right;
         ramp.encoder_count += (int32_t)left_count + (int32_t)right_count;
+        // ips200.show_int(0,200,ramp.encoder_count,5);
         if (ramp.encoder_count < RAMP_DECREASE_DISTANCE)
         {
             ramp.type = RAMP_DECREASE;
@@ -783,7 +779,7 @@ void search_ramp(void)
         else
         {
             ramp.reset_state();
-            cooldown.set_ramp(100); // 完成坡道后设置冷却时间
+            cooldown.set_ramp(50); // 完成坡道后设置冷却时间
         }
         // printf("ramp.encoder_count = %d\n", ramp.encoder_count);
     }
@@ -1439,6 +1435,19 @@ void search_right_island(void)
 }
 //=================================================== 环岛 =================================================
 
+//=================================================== 发车防误判 =================================================
+static bool start_misjudge_element(void)
+{
+    if (start_misjudge.active())
+    {
+        start_misjudge.accumulate(encoder.left, encoder.right);
+        return true; // 发车里程不足，不判断元素
+    }
+    return false;
+}
+//=================================================== 发车防误判 =================================================
+
+//=================================================== 调试 =================================================
 void judge_element(void)
 {
     /************************************************************
@@ -1446,8 +1455,13 @@ void judge_element(void)
      *   斑马线 -> 十字路口 -> 坡道 -> 避障 -> 环岛 -> 直道
      *   已有元素判断时不进行其余元素判断，降低元素判断之间的干扰，直道除外(十字补线之后可以当作直道)
      ************************************************************/
-    // 绕行期间不判断任何元素
-    if (detour.active())
+    // 发车防误判：里程不足时不判断元素
+    if (start_misjudge_element())
+        return;
+    // 绕行RETURN阶段里程计数，达标后自动退出绕行
+    detour.tick_return();
+    // 绕行TURN阶段不判断任何元素，KEEP/RETURN阶段恢复正常元素判断（如十字补线）
+    if (detour.phase == DETOUR_PHASE_TURN)
         return;
     if (integral_limit_flag == 1 || element_debug == 1)
     {

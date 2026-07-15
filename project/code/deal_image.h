@@ -136,10 +136,10 @@ void search_zebra_line(void); // 搜索斑马线
 
 //=================================================== 避障 =================================================
 #define OBSTACLE_START_ROW          (75)        // 避障的起点行
-#define OBSTACLE_LOSE_LINE_ROW      (52)        // 避障的丢线行
+#define OBSTACLE_LOSE_LINE_ROW      (50)        // 避障的丢线行
 #define OBSTACLE_DIFFER             (10)        // 避障的误差阈值
 #define OBSTACLE_THRESHOLD          (3)         // 避障黑色像素阈值
-#define OBSTACLE_RED_PIXEL          (240)       // 避障红色色块面积阈值
+#define OBSTACLE_RED_PIXEL          (180)       // 避障红色色块面积阈值
 #define OBSTACLE_END_ROW            (40)        // 避障结束行
 #define OBSTACLE_DISTANCE           (3800)      // 计算退出避障的距离 20cm
 
@@ -202,10 +202,10 @@ void search_roadblock(void); // 搜索避障
 #define RAMP_JUDGE_WIDTH            (6)         // (赛道宽度 - 直道宽度)的阈值
 #define RAMP_JUDGE_TIMES            (10)        // 判断坡道的次数
 #define RAMP_DIFFER_ROW             (75)        // 坡道计算误差行
-#define RAMP_DECREASE_DISTANCE      (8000)      // 计算退出坡道的距离
-#define RAMP_RECOVER_DISTANCE       (12000)     // 计算退出坡道的距离
-#define RAMP_DECREASE_SPEED_RATIO   (0.8f)      // 坡道退出第一阶段速度系数
-#define RAMP_RECOVER_SPEED_RATIO    (0.9f)      // 坡道退出第二阶段速度系数
+#define RAMP_DECREASE_DISTANCE      (5000)      // 计算退出坡道的距离 8000
+#define RAMP_RECOVER_DISTANCE       (10000)     // 计算退出坡道的距离 12000
+#define RAMP_DECREASE_SPEED_RATIO   (0.6f)      // 坡道退出第一阶段速度系数
+#define RAMP_RECOVER_SPEED_RATIO    (0.8f)      // 坡道退出第二阶段速度系数
 
 enum ramp_type_t : uint8_t
 {
@@ -295,6 +295,21 @@ extern island_t island;
 void search_left_island(void); // 搜索左环岛
 void search_right_island(void); // 搜索右环岛
 //=================================================== 环岛 =================================================
+
+//=================================================== 发车防误判 =================================================
+#define START_MISJUDGE_DISTANCE     (24000)     // 发车防误判里程阈值 1m
+
+struct start_misjudge_t // 发车防误判状态
+{
+    int32_t encoder_count;
+
+    start_misjudge_t() : encoder_count(0) {}
+    bool active(void) const { return encoder_count < START_MISJUDGE_DISTANCE; }
+    void accumulate(int16_t left, int16_t right) { encoder_count += (int32_t)(left + right); }
+    void reset_state(void) { encoder_count = 0; }
+};
+extern start_misjudge_t start_misjudge;
+//=================================================== 发车防误判 =================================================
 
 //=================================================== 元素提醒 =================================================
 struct element_reminder_t // 元素提醒状态

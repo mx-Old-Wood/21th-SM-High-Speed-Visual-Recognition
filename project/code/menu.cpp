@@ -141,11 +141,9 @@ void UI_menu_init(void)
         UI_menu *speed_loop = repository_third->creat_UI_menu_folder("Speed Loop");
         if (image_loop != nullptr) // Image Loop 目录
         {
-            image_loop->creat_UI_menu_parameter("Kp1", &differ_Kp1[SET_DIFFER_TYPE], float_data);
-            image_loop->creat_UI_menu_parameter("Kp2", &differ_Kp2[SET_DIFFER_TYPE], float_data);
+            image_loop->creat_UI_menu_parameter("Kp", &differ_Kp[SET_DIFFER_TYPE], float_data);
             image_loop->creat_UI_menu_parameter("Kd", &differ_Kd[SET_DIFFER_TYPE], float_data);
-            image_loop->creat_UI_menu_parameter("Island Kp1", &island_Kp1[SET_DIFFER_TYPE], float_data);
-            image_loop->creat_UI_menu_parameter("Island Kp2", &island_Kp2[SET_DIFFER_TYPE], float_data);
+            image_loop->creat_UI_menu_parameter("Island Kp", &island_Kp[SET_DIFFER_TYPE], float_data);
             image_loop->creat_UI_menu_parameter("Island Kd", &island_Kd[SET_DIFFER_TYPE], float_data);
         }
         if (angle_loop != nullptr) // Angle Loop 目录
