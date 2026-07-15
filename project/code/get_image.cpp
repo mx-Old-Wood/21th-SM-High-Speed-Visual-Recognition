@@ -68,17 +68,16 @@ static void draw_vertical_debug_line(int16_t column, uint8_t start_row, uint8_t 
     }
 }
 
-static void draw_detour_corridor_target(void)
+static void draw_detour_target(void)
 {
     if (!detour_is_active() || detour.target_col <= 0.0f)
         return;
 
-    if (detour.ref_mid_col > 0.0f)
-    {
-        draw_vertical_debug_line((int16_t)(detour.ref_mid_col + 0.5f), WANT_END_ROW, WANT_START_ROW, 180, true, false);
-    }
-    draw_vertical_debug_line((int16_t)(detour.target_col + 0.5f), WANT_END_ROW, WANT_START_ROW,
-                             detour.edge_valid ? WHITE : 180, !detour.edge_valid, true);
+    bool edge_controls = detour.steer_mode == DETOUR_STEER_EDGE &&
+                         detour.edge_valid;
+    draw_vertical_debug_line(
+        (int16_t)(detour.target_col + 0.5f), WANT_END_ROW, WANT_START_ROW,
+        edge_controls ? WHITE : 180, !edge_controls, true);
 }
 
 static void draw_detour_locked_edge(void)
@@ -228,7 +227,7 @@ void upper_display_image(void)
     }
     #endif
     draw_detour_locked_edge();
-    draw_detour_corridor_target();
+    draw_detour_target();
 }
 
 /**
@@ -662,6 +661,7 @@ void middle_line_t::obtain_middle_line(boundary_t &boundary)
         middle[row].flag = 1;
     }
     smooth_middle_line();
+    detour_track_snapshot_update();
     differ.deal_differ();
 }
 
@@ -723,7 +723,7 @@ void differ_t::deal_differ(void)
                            + (island_type ? island_Kp2[SET_DIFFER_TYPE] : differ_Kp2[SET_DIFFER_TYPE]) * differ_far
                            + (island_type ? island_Kd[SET_DIFFER_TYPE] : differ_Kd[SET_DIFFER_TYPE]) * (differ_far - last_differ_far);
     // 模型转向/回赛道阶段使用更大的图像偏差上限
-    bool detour_control = detour_is_active() || detour.state == DETOUR_SLOW_DOWN;
+    bool detour_control = detour_is_active();
     float image_differ_max = detour_control ? MODEL_IMAGE_DIFFER_MAX : IMAGE_DIFFER_MAX;
     differ_far = limit_value(image_differ_err, image_differ_max, -image_differ_max);
 }
@@ -753,12 +753,7 @@ void differ_t::calculate_far(void)
     else
     {
         // 绕行阶段:误差由 detour 模块统一计算
-        if (detour.state == DETOUR_SLOW_DOWN)
-        {
-            differ_far = 0.0f;
-            last_differ_far = differ_far;
-        }
-        else if (detour_is_active())
+        if (detour_is_active())
         {
             differ_far = detour_differ();
             float far_differ_max = MODEL_FAR_DIFFER_MAX;

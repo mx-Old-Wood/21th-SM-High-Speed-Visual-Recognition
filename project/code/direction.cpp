@@ -316,10 +316,87 @@ void dir_inner_pid(void)
 {
     // 角速度环
     float actual_filter = gyro_yaw_filter.apply(gyro.angular_velocity.yaw * GYRO_SCALE_FACTOR, INNER_FILTER_ALPHA);
-    gyro_dir_inner.set    = differ_dir_outer.actual_out;
     gyro_dir_inner.actual = actual_filter / GYRO_SCALE_FACTOR;
+
+    static bool last_detour_active = false;
+    static DetourSteerMode last_detour_mode = DETOUR_STEER_NONE;
+    static DetourPhase last_detour_phase = DETOUR_PHASE_CUT_OUT;
+    static float detour_command = 0.0f;
+    static uint8_t safety_slew_frames = 0;
+    bool detour_active = detour_is_active();
+    bool slow_active = detour.state == DETOUR_SLOW_DOWN;
+    bool reset_inner_history = false;
+    if (detour_active)
+    {
+        float desired = detour_yaw_rate_set(differ_dir_outer.actual_out);
+        detour.debug_yaw_rate_desired = desired;
+        bool phase_changed = last_detour_active && detour.phase != last_detour_phase;
+        bool mode_changed = last_detour_active && detour.steer_mode != last_detour_mode;
+        if (!last_detour_active)
+        {
+            detour_command = 0.0f;
+            safety_slew_frames = 4;
+            reset_inner_history = true;
+        }
+        if (phase_changed && detour.phase == DETOUR_PHASE_RETURN)
+        {
+            // 回程不继承PASS的外向大指令，先回到0再快速建立内向控制。
+            detour_command = 0.0f;
+            safety_slew_frames = 4;
+        }
+        if (mode_changed &&
+            detour.phase == DETOUR_PHASE_RETURN &&
+            detour.steer_mode == DETOUR_STEER_HEADING)
+        {
+            // RETURN的EDGE被撤销时同样不保留它的外向指令。
+            detour_command = 0.0f;
+            safety_slew_frames = 4;
+        }
+        if (!last_detour_active || phase_changed || mode_changed)
+            reset_inner_history = true;
+
+        float slew_step = (safety_slew_frames > 0)
+                          ? DETOUR_YAW_RATE_SAFETY_SLEW_STEP
+                          : DETOUR_YAW_RATE_SLEW_STEP;
+        detour_command = limit_value(
+            desired,
+            detour_command + slew_step,
+            detour_command - slew_step);
+        if (safety_slew_frames > 0)
+            safety_slew_frames--;
+        gyro_dir_inner.set = detour_command;
+        last_detour_mode = detour.steer_mode;
+        last_detour_phase = detour.phase;
+    }
+    else if (slow_active)
+    {
+        // SLOW_DOWN只限速；方向未分类前仍由正常循迹闭环控制。
+        gyro_dir_inner.set = differ_dir_outer.actual_out;
+        detour_command = gyro_dir_inner.set;
+        safety_slew_frames = 0;
+        last_detour_mode = DETOUR_STEER_NONE;
+        last_detour_phase = DETOUR_PHASE_CUT_OUT;
+    }
+    else
+    {
+        gyro_dir_inner.set = differ_dir_outer.actual_out;
+        detour_command = gyro_dir_inner.set;
+        safety_slew_frames = 0;
+        if (last_detour_active)
+            reset_inner_history = true;
+        last_detour_mode = DETOUR_STEER_NONE;
+        last_detour_phase = DETOUR_PHASE_CUT_OUT;
+    }
+    last_detour_active = detour_active;
+
     gyro_dir_inner.err    = gyro_dir_inner.set - gyro_dir_inner.actual;
     gyro_dir_inner.proportion = gyro_dir_inner.Kp * gyro_dir_inner.err;
+    if (reset_inner_history)
+    {
+        gyro_dir_inner.integral = 0.0f;
+        gyro_dir_inner.differential = 0.0f;
+        gyro_dir_inner.last_err = gyro_dir_inner.err;
+    }
     float delta_err = gyro_dir_inner.err - gyro_dir_inner.last_err;
     // 积分：大偏差时累积，稳态时衰减
     if (fabs(delta_err) > INNER_DELTA_THRESHOLD)
@@ -366,7 +443,7 @@ void differ_outer_pid(const sync_snapshot& snap)
     differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;
     // 绕行期间不累积积分，防止BIAS偏移导致饱和
     static bool last_detour_flag;
-    bool detour_flag = detour_is_active() || detour.state == DETOUR_SLOW_DOWN;
+    bool detour_flag = detour_is_active();
     if (!detour_flag)
     {
         // 偏差过零时清零积分，防止出弯后残留偏置

@@ -2469,6 +2469,9 @@ void detect_model(void)
     }
     #else
     static float accum_score[NCNN_OUTPUT_CLASS_NUM] = {0.0f};
+    static float raw_score[NCNN_OUTPUT_CLASS_NUM] = {0.0f};
+    static float raw_peak[NCNN_OUTPUT_CLASS_NUM] = {0.0f};
+    static uint8_t raw_votes[NCNN_OUTPUT_CLASS_NUM] = {0};
     static int   frame_count = 0;
 
     constexpr float SingleShotConf  = 0.90f;    // 单帧高置信直出
@@ -2477,11 +2480,25 @@ void detect_model(void)
     constexpr float SoftScore       = 1.00f;    // 第3帧软兜底分数阈值
     constexpr float SoftMargin      = 0.35f;    // 第3帧软兜底领先第二名阈值
     constexpr int   MaxFrames       = 4;        // 兜底帧数
+    constexpr int   ConsensusVotes  = 3;        // 低置信兜底:4帧中至少3帧同类
+    constexpr float ConsensusAvg    = 0.35f;
+    constexpr float ConsensusPeak   = 0.45f;
 
     float confidence = Active_classifier.getPredictionConfidence();
-    if(confidence >= CONFIDENCE_THRESHOLD)
+    int prediction_index = Active_classifier.getPredictionIndex();
+    bool prediction_valid = prediction_index >= 0 &&
+                            prediction_index < NCNN_OUTPUT_CLASS_NUM;
+    if (prediction_valid)
     {
-        accum_score[Active_classifier.getPredictionIndex()] += confidence;
+        raw_score[prediction_index] += confidence;
+        if (confidence > raw_peak[prediction_index])
+            raw_peak[prediction_index] = confidence;
+        if (raw_votes[prediction_index] < 255)
+            raw_votes[prediction_index]++;
+    }
+    if(confidence >= CONFIDENCE_THRESHOLD && prediction_valid)
+    {
+        accum_score[prediction_index] += confidence;
     }
     frame_count++;                               // 每帧都计数，保证低置信度场景也能在4帧内兜底退出
 
@@ -2502,7 +2519,7 @@ void detect_model(void)
         }
     }
 
-    bool single_shot = (confidence >= SingleShotConf);          // 单帧高分
+    bool single_shot = prediction_valid && confidence >= SingleShotConf; // 单帧高分
     bool accum_hit = (best_score >= AccumThreshold);            // 累积达标
     bool soft_timeout = (frame_count == SoftMaxFrames &&
                          best_class >= 0 &&
@@ -2522,12 +2539,37 @@ void detect_model(void)
     }
     else if (!model_finish_flag && timed_out)
     {
+        int consensus_class = -1;
+        float consensus_average = 0.0f;
+        float consensus_peak = 0.0f;
+        for (int j = 0; j < NCNN_OUTPUT_CLASS_NUM; j++)
+        {
+            if (raw_votes[j] < ConsensusVotes)
+                continue;
+            float average = raw_score[j] / (float)raw_votes[j];
+            if (average >= ConsensusAvg && raw_peak[j] >= ConsensusPeak)
+            {
+                consensus_class = j;
+                consensus_average = average;
+                consensus_peak = raw_peak[j];
+                break;
+            }
+        }
+
         if (best_class >= 0)
         {
             model_type = model_index_categorize(best_class);
             DetourChainProfiler::mark_model_decide(model_type, frame_count, "timeout");
             printf("model output(timeout): best=%d score=%.2f/%df | model type: %d\n",
                    best_class, best_score, frame_count, model_type);
+        }
+        else if (consensus_class >= 0)
+        {
+            model_type = model_index_categorize(consensus_class);
+            DetourChainProfiler::mark_model_decide(model_type, frame_count, "consensus");
+            printf("model output(consensus): best=%d votes=%u/%df avg=%.2f peak=%.2f | model type: %d\n",
+                   consensus_class, (unsigned)raw_votes[consensus_class], frame_count,
+                   consensus_average, consensus_peak, model_type);
         }
         else
         {
@@ -2543,6 +2585,9 @@ void detect_model(void)
     {
         frame_count = 0;
         memset(accum_score, 0, sizeof(accum_score));
+        memset(raw_score, 0, sizeof(raw_score));
+        memset(raw_peak, 0, sizeof(raw_peak));
+        memset(raw_votes, 0, sizeof(raw_votes));
         Active_classifier.resetMajorityFilter();
         model_finish_flag = false;
     }

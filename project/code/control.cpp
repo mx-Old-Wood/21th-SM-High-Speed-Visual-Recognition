@@ -1,7 +1,7 @@
 #include "control.h"
 #include "sync_data.h"
 
-int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -70,7 +70,7 @@ void speed_control(const sync_snapshot& snap)
     encoder.left = filter_left.calculate(left);
     encoder.right = filter_right.calculate(right);
     detour_accumulate_distance();  // 绕行里程累加(与编码器同步,不漏采样)
-    detour_dead_reckon_update();   // 航位推算参考中线(L3;DR关闭时退化为中心列)
+    detour_dead_reckon_update();   // 积分绕行相对航向，不生成图像目标
     detour_state_update();         // 推进绕行状态机(速度线程独占)
     if (!integral_limit_flag)
     {
@@ -81,11 +81,11 @@ void speed_control(const sync_snapshot& snap)
         speed_calculate_dir(snap);
         left_speed.actual = (float)encoder.left;
         right_speed.actual = (float)encoder.right;
-        // 红块风险阶段临时增强前馈系数，set骤降时产生更大的负向增量实现快速制动。
-        // SLOW_DOWN 阶段即使红块短丢，也继续保持前馈，避免等待模型期间制动响应断续。
+        // SLOW_DOWN临时增强前馈，使限速设定能快速落地。
+        // 红块本身不再越过状态机修改电机控制。
         float save_left_pin  = left_speed.forward.pin;
         float save_right_pin = right_speed.forward.pin;
-        bool red_feedforward_active = (stop.detect_RGB_red || detour.state == DETOUR_SLOW_DOWN) && !detour_is_active();
+        bool red_feedforward_active = detour.state == DETOUR_SLOW_DOWN;
         if (red_feedforward_active)
         {
             left_speed.forward.pin  = RED_SPEED_FEEDFORWARD_PIN;
@@ -197,53 +197,46 @@ void speed_calculate_dir(const sync_snapshot& snap)
         // 绕行阶段速度/差速:由显式状态机驱动
         bool detour_active = detour_is_active();
         bool slow_active   = (detour.state == DETOUR_SLOW_DOWN);
-        static float detour_speed_factor_smooth = DETECT_DECREASE_SPEED;
-        static uint8_t detour_ctrl_log_cnt = 0;
+        static float detour_speed_factor_smooth = DETOUR_CUT_OUT_ENTRY_SPEED_FACTOR;
+        static bool last_detour_active = false;
+        if (detour_active && !last_detour_active)
+            detour_speed_factor_smooth = DETOUR_CUT_OUT_ENTRY_SPEED_FACTOR;
         if (detour_active || slow_active)
         {
-            float target_speed_factor = detour_active ? detour_speed_factor(TURN_SPEED) : DETECT_DECREASE_SPEED;
-            bool cut_out_early = detour_active && detour_cut_out_early_active();
-            bool cut_out_yaw_lag = detour_active && detour_cut_out_yaw_lag_active();
-            float step = (target_speed_factor > detour_speed_factor_smooth)
-                         ? DETOUR_SPEED_FACTOR_RISE_STEP
-                         : DETOUR_SPEED_FACTOR_FALL_STEP;
-            float factor_diff = target_speed_factor - detour_speed_factor_smooth;
-            if (factor_diff > step)
-                detour_speed_factor_smooth += step;
-            else if (factor_diff < -step)
-                detour_speed_factor_smooth -= step;
+            float speed_factor;
+            float max_speed_differ_out;
+            if (slow_active)
+            {
+                // 等待分类时只限制速度包络，不改变正常循迹方向。
+                detour_speed_factor_smooth = DETOUR_SLOW_SPEED_FACTOR;
+                speed_factor = DETOUR_SLOW_SPEED_FACTOR;
+                max_speed_differ_out = set_speed * speed_factor * DETOUR_SLOW_DIFF_RATIO;
+            }
             else
-                detour_speed_factor_smooth = target_speed_factor;
-            float speed_factor = detour_speed_factor_smooth;
+            {
+                float target_speed_factor = detour_speed_factor(TURN_SPEED);
+                float step = (target_speed_factor > detour_speed_factor_smooth)
+                             ? DETOUR_SPEED_FACTOR_RISE_STEP
+                             : DETOUR_SPEED_FACTOR_FALL_STEP;
+                float factor_diff = target_speed_factor - detour_speed_factor_smooth;
+                if (factor_diff > step)
+                    detour_speed_factor_smooth += step;
+                else if (factor_diff < -step)
+                    detour_speed_factor_smooth -= step;
+                else
+                    detour_speed_factor_smooth = target_speed_factor;
+                speed_factor = detour_speed_factor_smooth;
+                float steer_factor = speed_factor;
+                if (steer_factor < DETOUR_STEER_FACTOR_MIN)
+                    steer_factor = DETOUR_STEER_FACTOR_MIN;
+                max_speed_differ_out = set_speed * steer_factor;
+            }
             float left_pulse  = set_speed * speed_factor;
             float right_pulse = set_speed * speed_factor;
-            float steer_factor = speed_factor;
-            if (detour_active && steer_factor < DETOUR_STEER_FACTOR_MIN)
-                steer_factor = DETOUR_STEER_FACTOR_MIN;
-            else if (slow_active && steer_factor < DETOUR_SLOW_STEER_FACTOR_MIN)
-                steer_factor = DETOUR_SLOW_STEER_FACTOR_MIN;
-            if (cut_out_early && steer_factor < DETOUR_CUT_OUT_EARLY_STEER_FACTOR_MIN)
-                steer_factor = DETOUR_CUT_OUT_EARLY_STEER_FACTOR_MIN;
 
-            // 绕行期间前进速度与差速权限分离:压低前进速度时仍保留横移能力。
+            // 电机层只混合速度与唯一角速度环输出，不再叠加阶段转向保护。
             float speed_differ_out = gyro_dir_inner.actual_out;
-            float max_speed_differ_out = set_speed * steer_factor;
             speed_differ_out = limit_value(speed_differ_out, max_speed_differ_out, -max_speed_differ_out);
-            speed_differ_out = detour_apply_yaw_safety_differ(speed_differ_out, (float)set_speed);
-            speed_differ_out = limit_value(speed_differ_out, max_speed_differ_out, -max_speed_differ_out);
-            bool log_cut_out_ctrl = false;
-            if (cut_out_early)
-            {
-                if (++detour_ctrl_log_cnt >= 20)
-                {
-                    detour_ctrl_log_cnt = 0;
-                    log_cut_out_ctrl = true;
-                }
-            }
-            else
-            {
-                detour_ctrl_log_cnt = 0;
-            }
             if (speed_differ_out > 0)
             {
                 left_speed.set = left_pulse - speed_differ_out;
@@ -261,40 +254,10 @@ void speed_calculate_dir(const sync_snapshot& snap)
             }
             if (left_speed.set < 0) left_speed.set = 0;
             if (right_speed.set < 0) right_speed.set = 0;
-            float outer_wheel_cap = set_speed * DETOUR_STEER_FACTOR_MIN;
-            if (cut_out_yaw_lag)
-            {
-                // yaw建立滞后时只限制外轮前冲;内轮保持非负,不引入反转冲击。
-                if (detour.dir == 1 && right_speed.set > outer_wheel_cap)
-                    right_speed.set = outer_wheel_cap;
-                else if (detour.dir == 2 && left_speed.set > outer_wheel_cap)
-                    left_speed.set = outer_wheel_cap;
-            }
-            if (log_cut_out_ctrl)
-            {
-                printf("[DETOUR CTRL] cut_early=1 dist=%d yaw=%.1f yawrate=%.1f "
-                       "target_sf=%.2f smooth_sf=%.2f steer=%.2f gyro=%.1f "
-                       "diff=%.1f maxdiff=%.1f lag=%d outercap=%.1f "
-                       "base=%d wheel=%.0f/%d,%.0f/%d\n",
-                       detour.encoder_dist, detour.dr_heading, gyro.angular_velocity.yaw,
-                       target_speed_factor, speed_factor, steer_factor,
-                       gyro_dir_inner.actual_out, speed_differ_out, max_speed_differ_out,
-                       cut_out_yaw_lag ? 1 : 0, outer_wheel_cap, set_speed,
-                       left_speed.set, encoder.left, right_speed.set, encoder.right);
-            }
-        }
-        else if (stop.detect_RGB_red)
-        {
-            detour_speed_factor_smooth = DETECT_DECREASE_SPEED;
-            detour_ctrl_log_cnt = 0;
-            const float red_detect_speed = set_speed * DETECT_DECREASE_SPEED;
-            left_speed.set = red_detect_speed;
-            right_speed.set = red_detect_speed;
         }
         else if (snap.ramp_copy.active())
         {
-            detour_speed_factor_smooth = DETECT_DECREASE_SPEED;
-            detour_ctrl_log_cnt = 0;
+            detour_speed_factor_smooth = DETOUR_SLOW_SPEED_FACTOR;
             float speed_factor = snap.ramp_copy.decrease_type() ? RAMP_DECREASE_SPEED_RATIO : RAMP_RECOVER_SPEED_RATIO;
             float ramp_set_speed = set_speed * speed_factor;
             left_speed.set  = (gyro_dir_inner.actual_out > 0) ? ramp_set_speed - gyro_dir_inner.actual_out : ramp_set_speed;
@@ -302,11 +265,11 @@ void speed_calculate_dir(const sync_snapshot& snap)
         }
         else
         {
-            detour_speed_factor_smooth = DETECT_DECREASE_SPEED;
-            detour_ctrl_log_cnt = 0;
+            detour_speed_factor_smooth = DETOUR_SLOW_SPEED_FACTOR;
             left_speed.set  = (gyro_dir_inner.actual_out > 0) ? set_speed - gyro_dir_inner.actual_out : set_speed;
             right_speed.set = (gyro_dir_inner.actual_out < 0) ? set_speed + gyro_dir_inner.actual_out : set_speed;
         }
+        last_detour_active = detour_active;
         detour_debug_print(); // 统一绕行调试输出(DETOUR_DEBUG=0 时空函数)
     }
 }

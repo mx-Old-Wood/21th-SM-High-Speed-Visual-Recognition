@@ -461,6 +461,49 @@ static inline void crossroad_update_verge(verge_t *last, verge_t *edge)
     last->flag = 1;
 }
 
+static bool crossroad_straight_geometry(void)
+{
+    return
+        boundary.left_first_point.flag == 1 &&
+        boundary.right_first_point.flag == 1 &&
+        boundary.left_first_point.row > CROSS_START_ROW &&
+        boundary.right_first_point.row > CROSS_START_ROW &&
+        boundary.left_inflection.row > CROSS_LEFT_INFLECTION &&
+        boundary.right_inflection.row > CROSS_RIGHT_INFLECTION &&
+        boundary.left_inflection.row <= (WANT_START_ROW - 5) &&
+        boundary.right_inflection.row <= (WANT_START_ROW - 5) &&
+        boundary.left_inflection.column < (START_MIDDLE_COLUMN + 15) &&
+        boundary.right_inflection.column > (START_MIDDLE_COLUMN - 15) &&
+        abs(boundary.left_inflection.row - boundary.right_inflection.row) <
+            CROSS_INFLECTION_ROW &&
+        abs(boundary.left_inflection.column - boundary.right_inflection.column) >
+            CROSS_INFLECTION_COLUMN;
+}
+
+bool probe_straight_cross(void)
+{
+    if (!crossroad_straight_geometry())
+        return false;
+
+    int16_t left_ref_row = boundary.left_first_point.row - 2;
+    int16_t right_ref_row = boundary.right_first_point.row - 2;
+    bool left_open = crossroad_check_left_white(
+                         boundary.left_inflection.row,
+                         boundary.left_inflection.column) ||
+                     (abs(boundary.left[left_ref_row].column -
+                          boundary.left_inflection.column) <= 5 &&
+                      boundary.left_first_point.row >
+                          boundary.left_inflection.row);
+    bool right_open = crossroad_check_right_white(
+                          boundary.right_inflection.row,
+                          boundary.right_inflection.column) ||
+                      (abs(boundary.right[right_ref_row].column -
+                           boundary.right_inflection.column) <= 5 &&
+                       boundary.right_first_point.row >
+                           boundary.right_inflection.row);
+    return left_open && right_open;
+}
+
 void search_cross_road(void)
 {
     // 正入十字：两侧都恢复才清除
@@ -478,23 +521,10 @@ void search_cross_road(void)
         && boundary.right_first_point.row > (WANT_START_ROW - 16) && boundary.right_first_point.row != WANT_START_ROW)
         crossroad.reset_state();
     // 正入十字
-    if ((boundary.left_first_point.flag == 1 && boundary.right_first_point.flag == 1
-        && boundary.left_first_point.row > CROSS_START_ROW && boundary.right_first_point.row > CROSS_START_ROW
-        && boundary.left_inflection.row > CROSS_LEFT_INFLECTION && boundary.right_inflection.row > CROSS_RIGHT_INFLECTION
-        && boundary.left_inflection.row <= (WANT_START_ROW - 5) && boundary.right_inflection.row <= (WANT_START_ROW - 5)
-        && boundary.left_inflection.column < (START_MIDDLE_COLUMN + 15) && boundary.right_inflection.column > (START_MIDDLE_COLUMN - 15)
-        && abs(boundary.left_inflection.row - boundary.right_inflection.row) < CROSS_INFLECTION_ROW
-        && abs(boundary.left_inflection.column - boundary.right_inflection.column) > CROSS_INFLECTION_COLUMN)
-        || crossroad.cross_type())
+    bool straight_cross_candidate = probe_straight_cross();
+    if (crossroad_straight_geometry() || crossroad.cross_type())
     {
-        if(((check_left_white((boundary.left_inflection.row - 2), boundary.left_inflection.column, (uint8_t)limit_value(boundary.left_inflection.column - 10, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN), CROSS_THRESHOLD) >= CROSS_THRESHOLD
-        && check_left_white((boundary.left_inflection.row - 3), boundary.left_inflection.column, (uint8_t)limit_value(boundary.left_inflection.column - 10, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN), (CROSS_THRESHOLD + 1)) >= (CROSS_THRESHOLD + 1)
-        && check_left_white((boundary.left_inflection.row - 5), boundary.left_inflection.column, (uint8_t)limit_value(boundary.left_inflection.column - 10, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN), (CROSS_THRESHOLD + 2)) >= (CROSS_THRESHOLD + 2))
-        || (abs(boundary.left[(boundary.left_first_point.row - 2)].column - boundary.left_inflection.column) <= 5 && boundary.left_first_point.row > boundary.left_inflection.row))
-        && ((check_right_white((boundary.right_inflection.row - 2), boundary.right_inflection.column, (uint8_t)limit_value(boundary.right_inflection.column + 10, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN), CROSS_THRESHOLD) >= CROSS_THRESHOLD
-        && check_right_white((boundary.right_inflection.row - 3), boundary.right_inflection.column, (uint8_t)limit_value(boundary.right_inflection.column + 10, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN), (CROSS_THRESHOLD + 1)) >= (CROSS_THRESHOLD + 1)
-        && check_right_white((boundary.right_inflection.row - 5), boundary.right_inflection.column, (uint8_t)limit_value(boundary.right_inflection.column + 10, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN), (CROSS_THRESHOLD + 2)) >= (CROSS_THRESHOLD + 2))
-        || (abs(boundary.right[(boundary.right_first_point.row - 2)].column - boundary.right_inflection.column) <= 5 && boundary.right_first_point.row > boundary.right_inflection.row)))
+        if (straight_cross_candidate)
             crossroad.start_cross();
         // 寻找十字高度
         int16_t left_max_row = (int16_t)limit_value((boundary.left_inflection.row - 5), (WANT_START_ROW - CROSS_RANG_ROW), (WANT_END_ROW + CROSS_RANG_ROW));
@@ -1480,7 +1510,7 @@ void search_right_island(void)
             && boundary.left_first_point.row > ISLAND_BREAK_START_ROW && boundary.right_first_point.row > ISLAND_BREAK_START_ROW
             && boundary.left_lose_line.row < ISLAND_BREAK_END_ROW && boundary.right_lose_line.row < ISLAND_BREAK_END_ROW)
         {
-            printf("[R5→R0] lfp_r = %d rfp_r = %d lll_r = %d rll_r = %d\n", boundary.left_first_point.row, boundary.right_first_point.row, boundary.left_lose_line.row, boundary.right_lose_line.row);
+            // printf("[R5→R0] lfp_r = %d rfp_r = %d lll_r = %d rll_r = %d\n", boundary.left_first_point.row, boundary.right_first_point.row, boundary.left_lose_line.row, boundary.right_lose_line.row);
             gyro_element.island = 0;
             righth5_shangjiandian_row = 0;
             righth5_shangjiandian_column = 0;
@@ -1497,6 +1527,10 @@ void freeze_element_state_for_detour(void)
 {
     detour_snapshot.cooldown_state = cooldown;
     detour_snapshot.crossroad_state = crossroad;
+    // 未经本次绕行现场确认的正入十字不得跨越绕行恢复。
+    // 若障碍确实位于当前十字，RETURN的严格/开阔证据会在交接时重新启动CROSS_STRAIGHT。
+    if (detour_snapshot.crossroad_state.cross_type())
+        detour_snapshot.crossroad_state = crossroad_t();
     detour_snapshot.zebra_state = zebra_line;
     detour_snapshot.roadblock_state = roadblock;
     detour_snapshot.ramp_state = ramp;
@@ -1508,11 +1542,21 @@ void freeze_element_state_for_detour(void)
     clear_element_state_for_detour();
 }
 
-void restore_element_state_after_detour(void)
+static bool straight_cross_handoff_blocked(void)
+{
+    return zebra_line.detecte_type() ||
+           roadblock.left_mode() || roadblock.right_mode() ||
+           ramp.active() || island.left.active() || island.right.active() ||
+           crossroad.left_type() || crossroad.right_type();
+}
+
+void restore_element_state_after_detour(bool straight_cross_handoff)
 {
     if (!detour_snapshot.valid)
     {
         clear_element_state_for_detour();
+        if (straight_cross_handoff)
+            crossroad.start_cross();
         return;
     }
 
@@ -1525,6 +1569,9 @@ void restore_element_state_after_detour(void)
     gyro_element = detour_snapshot.gyro_state;
     element_reminder_state = detour_snapshot.element_reminder_state;
     detour_snapshot.valid = false;
+
+    if (straight_cross_handoff && !straight_cross_handoff_blocked())
+        crossroad.start_cross();
 
     beep.set_level(element_state_active() ? 1 : 0);
 }

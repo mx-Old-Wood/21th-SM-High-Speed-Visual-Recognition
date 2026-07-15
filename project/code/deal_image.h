@@ -92,6 +92,7 @@ struct crossroad_t // 十字路口
 extern crossroad_t crossroad;
 
 void search_cross_road(void); // 搜索十字路口
+bool probe_straight_cross(void); // 只读检查正入十字几何，不补线也不改元素状态
 //=================================================== 十字 =================================================
 
 //=================================================== 斑马线 =================================================
@@ -337,7 +338,7 @@ extern uint8_t element_debug; // 菜单元素测试标志（跳过发车条件�
 void judge_element(void); // 判断元素
 void element_reminder(void); // 元素提醒
 void freeze_element_state_for_detour(void); // 绕行时冻结当前元素状态并清空运行态
-void restore_element_state_after_detour(void); // 绕行结束后恢复冻结的元素状态
+void restore_element_state_after_detour(bool straight_cross_handoff); // 恢复冻结状态，必要时交给NORMAL正入十字补线
 //=================================================== 调试 =================================================
 
 #endif 
