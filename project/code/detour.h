@@ -111,7 +111,7 @@ enum DetourSteerMode
 #define DETOUR_PASS_SAFE_HEADING_STEP   (2.0f) // PASS每5ms最多将车头安全航向下调2deg
 #define DETOUR_PASS_SAFE_BAND_WIDTH     (4.0f) // EDGE只在安全下限上方4deg带内控制
 #define DETOUR_PASS_MODE_HYSTERESIS     (0.5f)
-#define DETOUR_RETURN_HANDOFF_HEADING (-DETOUR_CUT_OUT_EDGE_ENABLE_HEADING) // 完整走廊接管正常循迹前先建立10deg内向回归意图
+#define DETOUR_RETURN_HANDOFF_HEADING (-DETOUR_CUT_OUT_EDGE_ENABLE_HEADING) // 无当前确认返回边线时，完整走廊交接仍要求10deg内向回归意图
 #define DETOUR_RETURN_INWARD_HEADING_TARGET (-18.0f) // 回到入口中线保护带前持续内拉
 #define DETOUR_RETURN_NEUTRAL_HEADING_TARGET (0.0f) // 进入保护带后无视觉时不再继续横穿
 #define DETOUR_HEADING_KP              (4.0f)

@@ -415,7 +415,6 @@ void thread_model()
     ModelChainProfiler model_profiler;
     while (system_running.load())
     {
-        // 环岛等元素不屏蔽模型；绕行接管时由元素快照负责冻结和恢复。
         bool model_loop_active = system_self_lock && green_detect &&
                                  BLDC_control.start_lock && integral_limit_flag;
         bool model_loop_capture = false;

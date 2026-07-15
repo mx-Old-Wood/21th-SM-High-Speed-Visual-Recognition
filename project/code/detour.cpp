@@ -892,6 +892,20 @@ static ReturnEvidence detour_return_evidence(void)
     return evidence;
 }
 
+static bool detour_confirmed_return_edge_current(void)
+{
+    return detour.return_single_candidate &&
+           detour.return_single_confirmed &&
+           detour.edge_valid;
+}
+
+static bool detour_return_edge_request_compatible(void)
+{
+    float outward_request = differ_dir_outer.actual_out *
+                            detour_logic::direction_sign(detour.dir);
+    return outward_request <= 0.0f;
+}
+
 struct DetourCrossSearchStatus
 {
     bool primary;
@@ -961,9 +975,13 @@ static DetourExitStatus detour_exit_status(void)
     status.lateral_window =
         detour.shadow_lateral_cm >= DETOUR_RETURN_INNER_LIMIT_CM &&
         detour.shadow_lateral_cm <= DETOUR_RETURN_INWARD_GUARD_CM;
+    float outward_heading = detour_outward_heading();
+    bool corridor_edge_aligned =
+        detour_confirmed_return_edge_current() &&
+        outward_heading <= DETOUR_CUT_OUT_EDGE_ENABLE_HEADING;
     status.return_intent = evidence.lateral_guard_reached ||
-                           detour_outward_heading() <=
-                               DETOUR_RETURN_HANDOFF_HEADING;
+                           outward_heading <= DETOUR_RETURN_HANDOFF_HEADING ||
+                           corridor_edge_aligned;
     status.corridor_handoff = status.return_intent &&
                               evidence.corridor_candidate &&
                               evidence.corridor_confirmed;
@@ -1364,10 +1382,9 @@ static void detour_update_command(void)
         }
 
         bool confirmed_edge_current =
-            detour.return_single_candidate &&
-            detour.return_single_confirmed &&
-            detour.edge_valid;
-        if (confirmed_edge_current)
+            detour_confirmed_return_edge_current();
+        if (confirmed_edge_current &&
+            detour_return_edge_request_compatible())
         {
             detour.steer_mode = DETOUR_STEER_EDGE;
             break;
