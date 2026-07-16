@@ -111,7 +111,7 @@ enum DetourSteerMode
 #define DETOUR_PASS_SAFE_HEADING_STEP   (2.0f) // PASS每5ms最多将车头安全航向下调2deg
 #define DETOUR_PASS_SAFE_BAND_WIDTH     (4.0f) // EDGE只在安全下限上方4deg带内控制
 #define DETOUR_PASS_MODE_HYSTERESIS     (0.5f)
-#define DETOUR_RETURN_HANDOFF_HEADING (-DETOUR_CUT_OUT_EDGE_ENABLE_HEADING) // 无当前确认返回边线时，完整走廊交接仍要求10deg内向回归意图
+#define DETOUR_RETURN_HANDOFF_HEADING DETOUR_EXIT_HEADING_MAX // 完整走廊确认后,航向不再外向即可交接
 #define DETOUR_RETURN_INWARD_HEADING_TARGET (-18.0f) // 回到入口中线保护带前持续内拉
 #define DETOUR_RETURN_NEUTRAL_HEADING_TARGET (0.0f) // 进入保护带后无视觉时不再继续横穿
 #define DETOUR_HEADING_KP              (4.0f)
@@ -126,8 +126,8 @@ enum DetourSteerMode
 #define DETOUR_PRE_BODY_INWARD_YAW_RATE_MAX (40.0f) // body_clear前限制错误EDGE的大幅内向反打
 #define DETOUR_ENTRY_SEED_ROWS       (6)     // 入口播种时,在 far 行附近取多少行均值
 #define DETOUR_ENTRY_HALF_WIDTH      (28.0f) // 入口侧边线缺失时,用中线估一个默认半赛道宽
-#define DETOUR_NEAR_RED_CLEAR_DIST    (5600)  // 近障碍入场时,该里程前优先保证切出间隙
-#define DETOUR_NEAR_RED_SPEED_FACTOR  (0.32f)
+#define DETOUR_NEAR_RED_SPEED_FACTOR  (0.32f) // 近障碍前角清障前的纵向速度上限
+#define DETOUR_NEAR_ENTRY_STEER_FACTOR (0.32f) // 近障碍前沿横向安全前的差速权限上限
 #define DETOUR_CUT_OUT_EARLY_SPEED_FACTOR (0.24f) // CUT_OUT初段yaw未建立前速度系数上限,降低正面撞风险
 #define DETOUR_CUT_OUT_EARLY_YAW      (12.0f) // CUT_OUT初段低速窗口保持到外向yaw稳定建立
 #define DETOUR_CUT_OUT_SPEED_FACTOR (0.45f)
@@ -141,9 +141,11 @@ enum DetourSteerMode
 #define DETOUR_VEHICLE_HALF_WIDTH_CM    (9.25f)
 #define DETOUR_OBSTACLE_DEPTH_CM        (17.0f)
 #define DETOUR_OBSTACLE_HALF_WIDTH_CM   (6.0f)
-#define DETOUR_CLEARANCE_MARGIN_CM      (2.5f)
-#define DETOUR_RETURN_INWARD_GUARD_CM   (DETOUR_VEHICLE_HALF_WIDTH_CM + DETOUR_CLEARANCE_MARGIN_CM)
-#define DETOUR_RETURN_INNER_LIMIT_CM    (-(DETOUR_CLEARANCE_MARGIN_CM))
+#define DETOUR_ENTRY_CLEARANCE_MARGIN_CM (2.5f)
+#define DETOUR_RETURN_GUARD_MARGIN_CM   (2.5f)
+#define DETOUR_APPROACH_RESERVE_CM      (1.5f) // 车头危险角到障碍前沿的诊断预留
+#define DETOUR_RETURN_INWARD_GUARD_CM   (DETOUR_VEHICLE_HALF_WIDTH_CM + DETOUR_RETURN_GUARD_MARGIN_CM)
+#define DETOUR_RETURN_INNER_LIMIT_CM    (-(DETOUR_RETURN_GUARD_MARGIN_CM))
 #define DETOUR_LONGITUDINAL_MARGIN_CM   (3.0f)
 #define DETOUR_CLEAR_CONFIRM_FRAMES     (8)
 
@@ -156,6 +158,8 @@ struct DetourCtrl
     int32_t  encoder_dist;          // 绕行里程累加(脉冲,左+右);进入 DETOURING 清零
     int16_t  slowdown_frames;       // SLOW_DOWN 计帧,超时兜底
     uint8_t  slow_red_lost_frames;  // SLOW_DOWN 红块丢失计帧,用于提前退出
+    int16_t  raw_encoder_left;      // 本周期未滤波编码器,用于影子航位与瞬态日志
+    int16_t  raw_encoder_right;
 
     float    target_col;            // 跟踪目标列(低通+限幅后)
     uint8_t  edge_col;              // 速度线程消费的最新EDGE观测
@@ -166,6 +170,8 @@ struct DetourCtrl
     float    debug_edge_target_raw;
     float    debug_edge_target_filtered;
     float    debug_yaw_rate_desired; // 唯一模式生成、斜率限制前的最终角速度请求
+    float    debug_speed_factor;     // 当前速度包络，供CUT_OUT初段诊断
+    float    debug_steer_factor;     // 当前差速权限，供CUT_OUT初段诊断
     float    debug_scan_guide_col;  // 扫线选段使用的引导列
     float    debug_scan_mean_width; // 各命中行所选白段的平均宽度
     uint16_t debug_scan_total_runs; // 扫描行中找到的白段总数
@@ -241,8 +247,13 @@ struct DetourCtrl
     float    shadow_lateral_cm;     // 镜头相对入场坐标的绕行侧位移
     float    shadow_front_inner_cm; // 车头内侧角相对障碍中心的横向位置
     float    shadow_rear_inner_cm;  // 车尾内侧角相对障碍中心的横向位置
-    float    shadow_front_forward_cm;
-    float    shadow_rear_forward_cm;
+    float    shadow_front_forward_cm; // 车头外侧角前向位置,用于整段车头越过障碍远端
+    float    shadow_rear_forward_cm;  // 车尾外侧角前向位置,用于整车越过障碍远端
+    float    shadow_front_leading_cm; // 车头内侧危险角前向位置,用于障碍前沿截止诊断
+    float    shadow_near_remaining_cm;
+    float    shadow_entry_lateral_margin_cm;
+    bool     approach_lateral_safe;
+    bool     approach_deadline_missed;
     uint8_t  shadow_front_safe_frames;
     uint8_t  shadow_body_safe_frames;
     uint8_t  shadow_front_reason;   // 1=横向清障 2=纵向清障
@@ -250,9 +261,11 @@ struct DetourCtrl
 
     DetourCtrl()
         : state(DETOUR_NORMAL), dir(0), encoder_dist(0), slowdown_frames(0), slow_red_lost_frames(0),
+          raw_encoder_left(0), raw_encoder_right(0),
           target_col(0), edge_col(0), edge_valid(false), edge_observation_seq(0),
           raw_edge_col(0), edge_reject_reason(0),
           debug_edge_target_raw(0), debug_edge_target_filtered(0), debug_yaw_rate_desired(0),
+          debug_speed_factor(0), debug_steer_factor(0),
           debug_scan_guide_col(0), debug_scan_mean_width(0), debug_scan_total_runs(0),
           debug_scan_valid_rows(0), debug_scan_max_streak(0), debug_scan_masked_runs(0),
           debug_scan_max_step(0), debug_scan_slope(0), debug_scan_fit_rms(0),
@@ -287,6 +300,9 @@ struct DetourCtrl
           shadow_forward_cm(0), shadow_lateral_cm(0),
           shadow_front_inner_cm(0), shadow_rear_inner_cm(0),
           shadow_front_forward_cm(0), shadow_rear_forward_cm(0),
+          shadow_front_leading_cm(0), shadow_near_remaining_cm(0),
+          shadow_entry_lateral_margin_cm(0), approach_lateral_safe(false),
+          approach_deadline_missed(false),
           shadow_front_safe_frames(0), shadow_body_safe_frames(0),
           shadow_front_reason(0), shadow_body_reason(0) {}
 };
@@ -298,10 +314,11 @@ bool    detour_is_active(void);          // DETOURING 时绕行控制激活
 void    detour_state_update(void);       // 速度线程推进状态机
 void    detour_track_snapshot_update(void); // 图像线程每帧更新NORMAL赛道快照
 float   detour_differ(void);             // 发布EDGE观测并预热图像外环，控制权仍由steer_mode独占
-void    detour_accumulate_distance(void);// 速度线程里累加里程(DETOURING 时)
+void    detour_accumulate_distance(int16_t raw_left, int16_t raw_right); // 滤波值保留旧里程,原始值积分影子航位
 void    detour_dead_reckon_update(void); // 速度线程积分绕行相对航向
 void    detour_debug_print(void);        // 统一调试输出(节流+事件)
 float   detour_speed_factor(float base_factor); // 按CUT_OUT/PASS/RETURN阶段限制绕行速度
+float   detour_steer_factor_limit(float base_factor); // 近障碍CUT_OUT初段限制差速推进
 bool    detour_cut_out_early_active(void); // CUT_OUT初段yaw未建立的低速强转向窗口
 float   detour_yaw_rate_set(float edge_yaw_rate_set); // 根据唯一steer_mode生成最终角速度设定
 

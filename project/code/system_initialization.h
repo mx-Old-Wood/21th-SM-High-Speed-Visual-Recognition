@@ -4,12 +4,12 @@
 #include "zf_common_headfile.hpp"
 
 //=================================================== TCP网络配置 =================================================
-#define USE_TCP_SERVER      (3)              // 0：不开启TCP 1：TCP传输RGB彩色图像 2：TCP传输灰度图像 3：TCP传输赛道图像 4：示波器示数
+#define USE_TCP_SERVER      (0)              // 0：不开启TCP 1：TCP传输RGB彩色图像 2：TCP传输灰度图像 3：TCP传输赛道图像 4：示波器示数
 #define USE_GRAY_DETECT     (0)              // 0：不开启灰度显示色块 1：开启灰度显示色块
 #define SHOW_MODEL_ROI      (0)              // 0：不显示模型识别ROI 1：显示模型识别ROI 仅在彩色图像传输模式下有效
 // #define SERVER_IP           "192.168.43.7"   // TCP服务端的IP地址
-// #define SERVER_IP           "192.168.43.26"   // TCP服务端的IP地址
-#define SERVER_IP           "10.230.250.180"   // TCP服务端的IP地址
+#define SERVER_IP           "192.168.43.26"   // TCP服务端的IP地址
+// #define SERVER_IP           "10.230.250.180"   // TCP服务端的IP地址
 #define PORT                8080             // TCP通信端口号
 
 uint32_t tcp_send_wrap(const uint8_t *buf, uint32_t len); // TCP发送数据

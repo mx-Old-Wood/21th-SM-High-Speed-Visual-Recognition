@@ -113,6 +113,7 @@ struct pid_inc_t // 增量式PID
 extern pid_inc_t right_speed, left_speed;
 
 void motor_init(void); // 电机初始化
+bool speed_feedback_update(void); // 5ms周期前半：采集编码器并推进绕行状态，返回本周期是否进入绕行
 void speed_control(const sync_snapshot& snap); // 速度控制
 void motor_departure(void); // 发车目标轮速S曲线
 void speed_calculate_dir(const sync_snapshot& snap); // 计算速度大小和方向

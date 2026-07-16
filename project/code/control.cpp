@@ -1,7 +1,7 @@
 #include "control.h"
 #include "sync_data.h"
 
-int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -52,15 +52,10 @@ void motor_init(void)
     printf("motor initial ok\r\n");
 }
 
-/**
- * @brief 速度控制
- * @param void
- * @return void
- * @note 速度控制
- * @author YuYu
- */
-void speed_control(const sync_snapshot& snap)
+// 先采集反馈并推进状态机，使同周期的方向环能看到SLOW_DOWN->CUT_OUT转换。
+bool speed_feedback_update(void)
 {
+    const bool detour_was_active = detour_is_active();
     int16_t left = encoder_dir_2.get_count();
     encoder_dir_2.clear_count();
     int16_t right = -encoder_dir_1.get_count();
@@ -72,9 +67,22 @@ void speed_control(const sync_snapshot& snap)
     if (start_misjudge.active())
         start_misjudge.accumulate(encoder.left, encoder.right);
 
-    detour_accumulate_distance();  // 绕行里程累加(与编码器同步,不漏采样)
+    detour_accumulate_distance(left, right); // 旧里程用滤波值,影子航位用本周期原始脉冲
     detour_dead_reckon_update();   // 积分绕行相对航向，不生成图像目标
     detour_state_update();         // 推进绕行状态机(速度线程独占)
+
+    return !detour_was_active && detour_is_active();
+}
+
+/**
+ * @brief 速度控制
+ * @param void
+ * @return void
+ * @note 根据已更新的状态和方向环输出计算轮速并驱动电机
+ * @author YuYu
+ */
+void speed_control(const sync_snapshot& snap)
+{
 
     const bool departure_active = !integral_limit_flag;
     if (departure_active)
@@ -237,8 +245,14 @@ void speed_calculate_dir(const sync_snapshot& snap)
                 float steer_factor = speed_factor;
                 if (steer_factor < DETOUR_STEER_FACTOR_MIN)
                     steer_factor = DETOUR_STEER_FACTOR_MIN;
+                steer_factor = detour_steer_factor_limit(steer_factor);
                 max_speed_differ_out = set_speed * steer_factor;
             }
+            detour.debug_speed_factor = speed_factor;
+            detour.debug_steer_factor = (set_speed != 0)
+                                        ? fabsf(max_speed_differ_out /
+                                                (float)set_speed)
+                                        : 0.0f;
             float left_pulse  = set_speed * speed_factor;
             float right_pulse = set_speed * speed_factor;
 

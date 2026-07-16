@@ -149,11 +149,13 @@ void thread_speed_control()
                 continue; // 跳过本周期 PID 控制
             }
             // 速度控制逻辑
+            // 先更新反馈/绕行状态，再运行方向环，避免CUT_OUT首拍沿用SLOW_DOWN转向量。
+            const bool detour_entered = speed_feedback_update();
             static uint8_t PIT_5ms_count = 0;
             PIT_5ms_count = (PIT_5ms_count + 1) % 4;
             if (PIT_5ms_count == 0)
                 differ_outer_pid(snap); // 偏差环(20ms)
-            if (PIT_5ms_count % 2 == 0)
+            if (PIT_5ms_count % 2 == 0 || detour_entered)
                 dir_inner_pid(); // 转向环(10ms)
             speed_control(snap); // 速度控制(5ms)
             if (stop.misjudge_flag)

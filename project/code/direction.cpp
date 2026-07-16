@@ -331,7 +331,13 @@ void dir_inner_pid(void)
         bool mode_changed = last_detour_active && detour.steer_mode != last_detour_mode;
         if (!last_detour_active)
         {
-            detour_command = 0.0f;
+            // 从当前同向角速度接入，避免目标先回零时方向环为“降到零”反向出力。
+            if (desired > 0.0f)
+                detour_command = limit_value(gyro_dir_inner.actual, desired, 0.0f);
+            else if (desired < 0.0f)
+                detour_command = limit_value(gyro_dir_inner.actual, 0.0f, desired);
+            else
+                detour_command = 0.0f;
             safety_slew_frames = 4;
             reset_inner_history = true;
         }
