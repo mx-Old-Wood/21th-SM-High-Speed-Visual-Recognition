@@ -90,10 +90,13 @@ enum DetourSteerMode
 #define DETOUR_CORRIDOR_HANDOFF_HEADING (12.0f) // 非十字完整走廊+返回边线确认后的交接上限
 #define DETOUR_RETURN_DIAGNOSTIC_DIST (9000) // 只记录RETURN长时未重获,不改变控制模式
 #define DETOUR_RETURN_EDGE_ACCEPT_DEVIATION (14.0f) // RETURN只接纳已接近入口参考的EDGE
+#define DETOUR_PASS_HANDOFF_TRACK_DEVIATION (12.0f) // PASS末稳定中线可直接交还NORMAL的偏差上限
+#define DETOUR_PASS_HANDOFF_TTL_CYCLES (40) // 已确认PASS赛道证据保留200ms，跨越body_clear时序窗口
 #define DETOUR_CROSS_SEARCH_EDGE_BAND_RATIO (0.25f) // 二级搜索线索相对入口赛道宽度的容差
 #define DETOUR_CROSS_SEARCH_EDGE_BAND_MIN (14.0f)
 #define DETOUR_CROSS_SEARCH_EDGE_BAND_MAX (20.0f)
 #define DETOUR_STRAIGHT_CROSS_CONFIRM_FRAMES (3) // 本次绕行的十字现场证据需要独立图像帧连续确认
+#define DETOUR_POST_OBSTACLE_CROSS_TTL_FRAMES (20) // 障碍后严格十字拐点证据保留约400ms
 #define DETOUR_OPEN_REGION_MIN_CENTER_ROWS (5) // 开阔区连通链中覆盖车身中心带的最少行数
 #define DETOUR_OPEN_REGION_WIDTH_MIN_RATIO (1.20f) // 当前车身连通白域相对入口赛道的最小扩宽比
 #define DETOUR_OPEN_REGION_MAX_RETURN_DIST (12000) // 只接纳RETURN初段的现场开阔证据
@@ -104,15 +107,15 @@ enum DetourSteerMode
 #define DETOUR_CROSS_SECONDARY_INNER_LIMIT_CM (-8.0f) // 二级搜索的影子内侧硬边界
 #define DETOUR_CROSS_SECONDARY_MAX_DIST (9000) // 二级搜索最大双轮和脉冲
 #define DETOUR_CROSS_SECONDARY_SPEED_FACTOR (0.28f)
-#define DETOUR_CROSS_POSE_DIAGNOSTIC_LATERAL_CM (3.0f) // 仅诊断影子位姿是否认为已回中
-#define DETOUR_CROSS_POSE_DIAGNOSTIC_HEADING_DEG (5.0f)
+#define DETOUR_CROSS_HANDOFF_LATERAL_CM (8.0f) // 严格障碍后十字交还NORMAL前的横向回中带
+#define DETOUR_CROSS_HANDOFF_HEADING_DEG (8.0f)
 
 // —— 唯一转向命令 ——
 #define DETOUR_CUT_OUT_FALLBACK_HEADING (26.0f) // EDGE丢失时的受控外向航向，保证近障碍建角
 #define DETOUR_NEAR_CLEARANCE_HEADING_FLOOR (28.0f) // 前角已安全后的近障碍保持角
 #define DETOUR_NEAR_CLEARANCE_HEADING_HOLD (30.0f) // 前角未安全时锁存的最小切出角
 #define DETOUR_NEAR_CLEARANCE_HEADING_EMERGENCY (32.0f) // 截止距离内仍缺间隙时的有界加角
-#define DETOUR_NEAR_CLEARANCE_EMERGENCY_REMAIN_CM (12.0f)
+#define DETOUR_NEAR_CLEARANCE_EMERGENCY_REMAIN_CM (18.0f)
 #define DETOUR_CUT_OUT_EDGE_ENABLE_HEADING (10.0f) // 先由HEADING建角，再将控制权交给已稳定的EDGE
 #define DETOUR_PASS_SAFE_HEADING_STEP   (2.0f) // PASS每5ms最多将车头安全航向下调2deg
 #define DETOUR_PASS_SAFE_BAND_WIDTH     (4.0f) // EDGE只在安全下限上方4deg带内控制
@@ -134,12 +137,13 @@ enum DetourSteerMode
 #define DETOUR_ENTRY_HALF_WIDTH      (28.0f) // 入口侧边线缺失时,用中线估一个默认半赛道宽
 #define DETOUR_NEAR_RED_SPEED_FACTOR  (0.32f) // 近障碍前角清障前的纵向速度上限
 #define DETOUR_NEAR_ENTRY_STEER_FACTOR (0.60f) // 近障碍低速建角仍保留足够差速权限
-#define DETOUR_NEAR_BUILD_ANGLE_SPEED_FACTOR (0.05f) // 近障碍先低速建角，避免带着弯道残余轮速前冲
+#define DETOUR_APPROACH_BUILD_ANGLE_SPEED_FACTOR (0.05f) // 有效估距/近障碍先低速建角，避免残余轮速前冲
+#define DETOUR_APPROACH_HEADING_RELEASE_TOLERANCE (2.0f) // 接近本次30/32deg目标后才释放5%建角速度
 #define DETOUR_CUT_OUT_EARLY_SPEED_FACTOR (0.24f) // 建角后至横向安全前的速度系数上限
 #define DETOUR_CUT_OUT_EARLY_YAW      (12.0f) // CUT_OUT初段低速窗口保持到外向yaw稳定建立
 #define DETOUR_CUT_OUT_SPEED_FACTOR (0.45f)
 #define DETOUR_PASS_SPEED_FACTOR    (0.35f)
-#define DETOUR_RETURN_SPEED_FACTOR  (0.35f)
+#define DETOUR_RETURN_SPEED_FACTOR  (0.40f) // body_clear后回程小幅提速；外向航向仍由0.24保护
 
 // —— 物理清障估计：只决定 front_clear/body_clear，不生成目标或转向指令 ——
 #define DETOUR_ENCODER_SUM_PULSES_PER_CM (233.7f)
@@ -149,6 +153,8 @@ enum DetourSteerMode
 #define DETOUR_OBSTACLE_DEPTH_CM        (17.0f)
 #define DETOUR_OBSTACLE_HALF_WIDTH_CM   (6.0f)
 #define DETOUR_ENTRY_CLEARANCE_MARGIN_CM (4.5f) // 覆盖轮胎滑移、车宽和红框估距误差
+#define DETOUR_ENTRY_REQUIRED_MARGIN_CM  (2.0f) // 计算安全后仍需保留的额外实车余量
+#define DETOUR_REAR_RELEASE_MARGIN_CM     (2.0f) // body_clear前为后轮/影子航位误差保留额外余量
 #define DETOUR_RETURN_GUARD_MARGIN_CM   (2.5f)
 #define DETOUR_APPROACH_RESERVE_CM      (1.5f) // 车头危险角到障碍前沿的诊断预留
 #define DETOUR_RETURN_INWARD_GUARD_CM   (DETOUR_VEHICLE_HALF_WIDTH_CM + DETOUR_RETURN_GUARD_MARGIN_CM)
@@ -188,6 +194,9 @@ struct DetourCtrl
     uint8_t  debug_scan_max_step;   // 连通链相邻端点最大变化
     float    debug_scan_slope;      // 连通链端点拟合斜率(列/行)
     float    debug_scan_fit_rms;    // 连通链端点线性拟合残差
+    float    debug_return_width_reject_mean; // 评分最高的RETURN宽度失败候选
+    float    debug_return_width_reject_ratio;
+    float    debug_return_width_reject_near_edge;
     uint8_t  debug_corridor_rows;
     uint8_t  debug_corridor_streak;
     uint8_t  debug_corridor_center_rows;
@@ -227,6 +236,7 @@ struct DetourCtrl
     uint8_t  return_single_loss_count;
     bool     return_single_confirmed; // PASS/RETURN已确认的同一条返回边线
     uint8_t  return_single_edge_col;  // 已确认返回边线的连续性参考
+    uint8_t  pass_track_handoff_ttl;  // PASS稳定赛道交接证据的剩余5ms周期
     bool     return_corridor_candidate;
     bool     return_bend_corridor_candidate; // 仅ENTRY_BAND失败的车身连通弯道走廊
     uint8_t  return_corridor_confirm_count;
@@ -234,13 +244,14 @@ struct DetourCtrl
     bool     return_corridor_confirmed;
     bool     straight_cross_candidate;  // 当前图像的严格正入十字候选
     bool     open_region_candidate;     // 当前图像的车身连通开阔区候选
+    uint8_t  post_obstacle_cross_ttl;   // 障碍清除后严格十字证据的剩余图像帧
     uint8_t  straight_cross_confirm_count;
     bool     straight_cross_confirmed;  // 本次绕行锁存，只授权回中和NORMAL交接
-    uint8_t  straight_cross_confirm_source; // 0=无 1=严格拐点 2=车身连通开阔区
+    uint8_t  straight_cross_confirm_source; // 0=无 1=障碍后严格拐点+连通开阔区
     int32_t  cross_secondary_start_dist; // -1=未进入十字二级搜索
     bool     entry_near_red;        // 入口红块是否近端,只用于CUT_OUT降速
     int16_t  entry_red_bottom;      // 入口红块底部行快照
-    float    out_yaw_peak;          // 仅用于诊断,不参与完成判据
+    float    out_yaw_peak;          // 外向航向峰值，仅用于控制诊断
     bool     red_observation_valid; // 红框短时丢失时保留的观测是否有效
     bool     front_clear;           // 物理估计确认车头已离开障碍包络
     bool     body_clear;            // 物理估计确认车尾已离开障碍包络
@@ -277,6 +288,8 @@ struct DetourCtrl
           debug_scan_guide_col(0), debug_scan_mean_width(0), debug_scan_total_runs(0),
           debug_scan_valid_rows(0), debug_scan_max_streak(0), debug_scan_masked_runs(0),
           debug_scan_max_step(0), debug_scan_slope(0), debug_scan_fit_rms(0),
+          debug_return_width_reject_mean(0), debug_return_width_reject_ratio(0),
+          debug_return_width_reject_near_edge(0),
           debug_corridor_rows(0), debug_corridor_streak(0), debug_corridor_center_rows(0),
           debug_corridor_near_center_rows(0), debug_corridor_branch_rows(0),
           debug_corridor_max_middle_step(0), debug_corridor_max_width_step(0),
@@ -292,11 +305,12 @@ struct DetourCtrl
           return_lateral_guard_reached(false), return_timeout_logged(false),
           return_single_candidate(false), return_single_confirm_count(0),
           return_single_loss_count(0), return_single_confirmed(false),
-          return_single_edge_col(0),
+          return_single_edge_col(0), pass_track_handoff_ttl(0),
           return_corridor_candidate(false), return_bend_corridor_candidate(false),
           return_corridor_confirm_count(0), return_corridor_loss_count(0),
           return_corridor_confirmed(false),
           straight_cross_candidate(false), open_region_candidate(false),
+          post_obstacle_cross_ttl(0),
           straight_cross_confirm_count(0), straight_cross_confirmed(false),
           straight_cross_confirm_source(0), cross_secondary_start_dist(-1),
           entry_near_red(false), entry_red_bottom(0),
@@ -328,6 +342,7 @@ void    detour_debug_print(void);        // 统一调试输出(节流+事件)
 float   detour_speed_factor(float base_factor); // 按CUT_OUT/PASS/RETURN阶段限制绕行速度
 float   detour_steer_factor_limit(float base_factor); // 近障碍CUT_OUT初段限制差速推进
 bool    detour_cut_out_early_active(void); // CUT_OUT初段yaw未建立的低速强转向窗口
+bool    detour_rolling_cutout_active(void); // 近障碍或有效估距CUT_OUT初段是否使用滚动强差速
 float   detour_yaw_rate_set(float edge_yaw_rate_set); // 根据唯一steer_mode生成最终角速度设定
 
 #endif

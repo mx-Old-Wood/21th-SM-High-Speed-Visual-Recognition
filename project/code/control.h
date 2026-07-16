@@ -18,6 +18,7 @@ struct sync_snapshot; // 前向声明，定义在 sync_data.h
 #define DETOUR_SPEED_FACTOR_RISE_STEP       (0.02f) // SLOW_DOWN 到绕行速度系数的爬升步长(5ms/次)
 #define DETOUR_SPEED_FACTOR_FALL_STEP       (0.04f) // 绕行风险压速时速度系数下降步长(5ms/次)
 #define DETOUR_STEER_FACTOR_MIN             (0.60f) // 绕行压速时差速转向权限下限,避免近障碍横移不足
+#define DETOUR_ROLLING_CUTOUT_FACTOR        (0.30f) // 有效估距CUT_OUT初段的最大滚动差速系数
 #define WHEEL_IN_STEPP                      (0.18f) // 普通入弯每5ms轮速目标最大下降比例
 #define WHEEL_OUT_STEPP                     (0.24f) // 普通出弯每5ms轮速目标最大上升比例
 #define ACCEL_RATIO                         (0.2f)  // 普通/坡道外轮加速系数，内轮减速系数为1
@@ -132,7 +133,7 @@ void pid_inc_init(void); // PID初始化
 #define  BLDC_CURVE_PWM_INCREMENT   (40)    // 弯道相对常规PWM增量
 #define  BLDC_ISLAND_PWM_INCREMENT  (30)    // 环岛相对常规PWM增量
 #define  BLDC_RAMP_PWM_INCREMENT    (40)    // 坡道相对常规PWM增量
-#define  BLDC_RED_PWM_INCREMENT     (60)    // 红色色块相对常规PWM增量
+#define  BLDC_RED_PWM_INCREMENT     (60)    // SLOW_DOWN阶段相对常规负压PWM增量
 
 enum bldc_mode_t
 {

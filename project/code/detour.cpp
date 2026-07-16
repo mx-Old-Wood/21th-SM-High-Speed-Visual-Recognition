@@ -542,6 +542,13 @@ static bool detour_entry_distance_cm(int16_t bottom_row, float *distance_cm)
     return false;
 }
 
+static float detour_lateral_clearance_limit(void)
+{
+    return DETOUR_OBSTACLE_HALF_WIDTH_CM +
+           DETOUR_ENTRY_CLEARANCE_MARGIN_CM +
+           DETOUR_ENTRY_REQUIRED_MARGIN_CM;
+}
+
 static void detour_shadow_clearance_reset(void)
 {
     detour.front_clear = false;
@@ -560,9 +567,7 @@ static void detour_shadow_clearance_reset(void)
         ? detour.shadow_entry_z_cm - detour.shadow_front_leading_cm
         : 0.0f;
     detour.shadow_entry_lateral_margin_cm =
-        detour.shadow_front_inner_cm -
-        (DETOUR_OBSTACLE_HALF_WIDTH_CM +
-         DETOUR_ENTRY_CLEARANCE_MARGIN_CM);
+        detour.shadow_front_inner_cm - detour_lateral_clearance_limit();
     detour.approach_lateral_safe = false;
     detour.approach_deadline_missed = false;
     detour.shadow_front_safe_frames = 0;
@@ -648,8 +653,7 @@ static void detour_clearance_update(void)
     detour.shadow_rear_forward_cm = corners.rear_trailing_x;
     detour.shadow_front_leading_cm = corners.front_leading_x;
 
-    float lateral_limit = DETOUR_OBSTACLE_HALF_WIDTH_CM +
-                          DETOUR_ENTRY_CLEARANCE_MARGIN_CM;
+    float lateral_limit = detour_lateral_clearance_limit();
     detour.shadow_entry_lateral_margin_cm =
         detour.shadow_front_inner_cm - lateral_limit;
     detour.approach_lateral_safe =
@@ -657,7 +661,7 @@ static void detour_clearance_update(void)
     detour.shadow_near_remaining_cm = detour.shadow_distance_valid
         ? detour.shadow_entry_z_cm - detour.shadow_front_leading_cm
         : 0.0f;
-    if (!detour.approach_deadline_missed && detour.entry_near_red &&
+    if (!detour.approach_deadline_missed &&
         detour.phase == DETOUR_PHASE_CUT_OUT &&
         detour.shadow_distance_valid && !detour.approach_lateral_safe &&
         detour.shadow_near_remaining_cm <= DETOUR_APPROACH_RESERVE_CM)
@@ -675,8 +679,11 @@ static void detour_clearance_update(void)
 
     float obstacle_far = detour.shadow_entry_z_cm +
                          DETOUR_OBSTACLE_DEPTH_CM + DETOUR_LONGITUDINAL_MARGIN_CM;
+    float rear_lateral_limit = lateral_limit +
+                               DETOUR_REAR_RELEASE_MARGIN_CM;
     bool front_lateral_safe = detour.shadow_front_inner_cm >= lateral_limit;
-    bool rear_lateral_safe = detour.shadow_rear_inner_cm >= lateral_limit;
+    bool rear_lateral_safe =
+        detour.shadow_rear_inner_cm >= rear_lateral_limit;
     bool front_longitudinal_safe = detour.shadow_distance_valid &&
                                    detour.shadow_front_forward_cm >= obstacle_far;
     bool rear_longitudinal_safe = detour.shadow_distance_valid &&
@@ -729,14 +736,16 @@ static void detour_clearance_update(void)
         detour.shadow_body_reason = body_reason;
 #if DETOUR_DEBUG == 1
         printf("[DETOUR CLEAR] body reason=%s dist=%d z=%.1f pos=%.1f/%.1f "
-               "corner=%.1f long=%.1f lead=%.1f remain=%.1f margin=%.1f miss=%d\n",
+               "corner=%.1f long=%.1f lead=%.1f remain=%.1f "
+               "rear_limit=%.1f rear_margin=%.1f miss=%d\n",
                detour_clear_reason_name(body_reason), detour.encoder_dist,
                detour.shadow_entry_z_cm, detour.shadow_forward_cm,
                detour.shadow_lateral_cm, detour.shadow_rear_inner_cm,
                detour.shadow_rear_forward_cm,
                detour.shadow_front_leading_cm,
                detour.shadow_near_remaining_cm,
-               detour.shadow_entry_lateral_margin_cm,
+               rear_lateral_limit,
+               detour.shadow_rear_inner_cm - rear_lateral_limit,
                detour.approach_deadline_missed ? 1 : 0);
 #endif
     }
@@ -781,14 +790,12 @@ static void detour_update_pass_safe_heading(void)
                           DETOUR_PASS_SAFE_HEADING_STEP;
         if (candidate < 0.0f)
             candidate = 0.0f;
-        float lateral_limit = DETOUR_OBSTACLE_HALF_WIDTH_CM +
-                              DETOUR_ENTRY_CLEARANCE_MARGIN_CM;
+        float lateral_limit = detour_lateral_clearance_limit();
         if (detour_front_inner_at_heading(candidate) >= lateral_limit)
             detour.pass_safe_heading = candidate;
     }
 
-    float lateral_limit = DETOUR_OBSTACLE_HALF_WIDTH_CM +
-                          DETOUR_ENTRY_CLEARANCE_MARGIN_CM;
+    float lateral_limit = detour_lateral_clearance_limit();
     detour.debug_pass_front_margin =
         detour_front_inner_at_heading(detour.pass_safe_heading) -
         lateral_limit;
@@ -1024,12 +1031,20 @@ struct DetourExitStatus
     bool handoff;
     bool corridor_handoff;
     bool cross_pose_aligned;
+    bool cross_pose_handoff;
     bool return_intent;
     bool red_clear;
     bool lateral_window;
     float track_deviation;
     float entry_deviation;
 };
+
+static bool detour_red_clear_for_exit(void)
+{
+    return !stop.detect_RGB_red &&
+           (!detour.red_observation_valid ||
+            detour.red_observation_lost >= DETOUR_EXIT_RED_LOST_FRAMES);
+}
 
 static DetourExitStatus detour_exit_status(void)
 {
@@ -1043,9 +1058,7 @@ static DetourExitStatus detour_exit_status(void)
                                      (float)middle_line.middle[differ.far].column)
                              : 999.0f;
     status.entry_deviation = fabsf(detour.target_col - entry_ref);
-    status.red_clear = !stop.detect_RGB_red &&
-                       (!detour.red_observation_valid ||
-                        detour.red_observation_lost >= DETOUR_EXIT_RED_LOST_FRAMES);
+    status.red_clear = detour_red_clear_for_exit();
     status.lateral_window =
         detour.shadow_lateral_cm >= DETOUR_RETURN_INNER_LIMIT_CM &&
         detour.shadow_lateral_cm <= DETOUR_RETURN_INWARD_GUARD_CM;
@@ -1062,14 +1075,62 @@ static DetourExitStatus detour_exit_status(void)
     status.corridor_handoff = status.return_intent &&
                               evidence.corridor_candidate &&
                               evidence.corridor_confirmed;
-    status.cross_pose_aligned =
+    status.cross_pose_aligned = detour.straight_cross_confirmed &&
         fabsf(detour.shadow_lateral_cm) <=
-            DETOUR_CROSS_POSE_DIAGNOSTIC_LATERAL_CM &&
+            DETOUR_CROSS_HANDOFF_LATERAL_CM &&
         fabsf(detour_outward_heading()) <=
-            DETOUR_CROSS_POSE_DIAGNOSTIC_HEADING_DEG;
-    // 三帧走廊一旦授权交接，锁存到8个速度周期完成；短时图像丢失不再清零。
-    status.handoff = status.corridor_handoff || detour.recover_count > 0;
+            DETOUR_CROSS_HANDOFF_HEADING_DEG;
+    status.cross_pose_handoff = status.return_intent &&
+                                status.cross_pose_aligned;
+    // 图像走廊或严格十字位姿一旦授权，锁存到8个速度周期完成。
+    status.handoff = status.corridor_handoff ||
+                     status.cross_pose_handoff ||
+                     detour.recover_count > 0;
     return status;
+}
+
+static bool detour_pass_normal_track_current(void)
+{
+    if (detour.phase != DETOUR_PHASE_PASS ||
+        !detour_confirmed_return_edge_current() ||
+        !detour_return_edge_request_compatible())
+    {
+        return false;
+    }
+
+    if (middle_line.middle[differ.far].flag != 1)
+        return false;
+    float track_deviation = fabsf(
+        (float)START_MIDDLE_COLUMN -
+        (float)middle_line.middle[differ.far].column);
+    float entry_deviation = fabsf(
+        detour.target_col - detour_entry_reference_col());
+    return track_deviation <= DETOUR_PASS_HANDOFF_TRACK_DEVIATION &&
+           entry_deviation <= DETOUR_RETURN_EDGE_ACCEPT_DEVIATION;
+}
+
+static void detour_update_pass_handoff_evidence(void)
+{
+    if (detour.phase != DETOUR_PHASE_PASS)
+    {
+        detour.pass_track_handoff_ttl = 0;
+        return;
+    }
+    if (detour_pass_normal_track_current())
+    {
+        detour.pass_track_handoff_ttl = DETOUR_PASS_HANDOFF_TTL_CYCLES;
+    }
+    else if (detour.pass_track_handoff_ttl > 0)
+    {
+        detour.pass_track_handoff_ttl--;
+    }
+}
+
+static bool detour_pass_normal_handoff_ready(void)
+{
+    return detour.phase == DETOUR_PHASE_PASS &&
+           detour.body_clear && detour_red_clear_for_exit() &&
+           detour.pass_track_handoff_ttl > 0;
 }
 
 static float detour_entry_seed_from_track(uint8_t dir)
@@ -1170,6 +1231,7 @@ static void detour_set_phase(DetourPhase phase)
         detour.return_single_loss_count = 0;
         detour.return_single_confirmed = false;
         detour.return_single_edge_col = 0;
+        detour.pass_track_handoff_ttl = 0;
         uint32_t edge_snapshot =
             detour_edge_observation.load(std::memory_order_acquire);
         detour.edge_observation_seq =
@@ -1182,6 +1244,7 @@ static void detour_set_phase(DetourPhase phase)
             detour.shadow_lateral_cm <= DETOUR_RETURN_INWARD_GUARD_CM;
         detour.return_timeout_logged = false;
         detour.return_single_candidate = false;
+        detour.pass_track_handoff_ttl = 0;
         detour.return_corridor_candidate = false;
         detour.return_bend_corridor_candidate = false;
         detour.return_corridor_confirm_count = 0;
@@ -1272,14 +1335,32 @@ static bool detour_consume_edge_observation(void)
 
     detour.straight_cross_candidate = straight_cross_candidate;
     detour.open_region_candidate = open_region_candidate;
+    bool post_obstacle_window = detour.front_clear &&
+                                (detour.phase == DETOUR_PHASE_PASS ||
+                                 detour.phase == DETOUR_PHASE_RETURN);
+    if (!post_obstacle_window)
+    {
+        detour.post_obstacle_cross_ttl = 0;
+    }
+    else if (straight_cross_candidate)
+    {
+        detour.post_obstacle_cross_ttl =
+            DETOUR_POST_OBSTACLE_CROSS_TTL_FRAMES;
+    }
+    else if (detour.post_obstacle_cross_ttl > 0)
+    {
+        detour.post_obstacle_cross_ttl--;
+    }
+
     if (!detour.straight_cross_confirmed)
     {
-        // 严格拐点在红块遮挡或长直道斜视时仍可短时误触发。
-        // 只有RETURN内的车身连通开阔区才授权十字锁存；
-        // probe结果仅用于记录证据来源，不再单独改变返回策略。
+        // 十字必须先在障碍清除后看到严格双侧拐点，随后才能用
+        // 车身连通开阔区确认进入。U弯/宽弯的纯开阔区不再改变返回策略。
         bool current_cross_candidate =
             detour.phase == DETOUR_PHASE_RETURN &&
-            detour.body_clear && open_region_candidate;
+            detour.body_clear &&
+            detour.post_obstacle_cross_ttl > 0 &&
+            open_region_candidate;
         if (current_cross_candidate)
         {
             if (detour.straight_cross_confirm_count <
@@ -1290,10 +1371,9 @@ static bool detour_consume_edge_observation(void)
             if (detour.straight_cross_confirm_count >=
                 DETOUR_STRAIGHT_CROSS_CONFIRM_FRAMES)
             {
-                // 开阔区由车身播种连通域确认，不使用历史元素状态。
+                // 严格拐点与开阔区均来自障碍后的本次现场图像。
                 detour.straight_cross_confirmed = true;
-                detour.straight_cross_confirm_source =
-                    straight_cross_candidate ? 1U : 2U;
+                detour.straight_cross_confirm_source = 1U;
             }
         }
         else
@@ -1387,15 +1467,26 @@ static void detour_update_return_lateral_guard(void)
 #endif
 }
 
+// 横向安全前的唯一入口保护条件，由航向、滚动差速和速度包络共用。
+static bool detour_lateral_approach_protection_active(void)
+{
+    return detour.state == DETOUR_DETOURING &&
+           detour.phase == DETOUR_PHASE_CUT_OUT &&
+           (detour.entry_near_red || detour.shadow_distance_valid) &&
+           !detour.front_clear &&
+           !detour.approach_lateral_safe;
+}
+
 static void detour_update_command(void)
 {
     float outward = detour_outward_heading();
     switch (detour.phase)
     {
     case DETOUR_PHASE_CUT_OUT:
-        if (detour.entry_near_red)
+        if (detour.entry_near_red ||
+            detour_lateral_approach_protection_active())
         {
-            // 近障碍在整个CUT_OUT保持唯一HEADING建角，EDGE只预热不接管。
+            // 近障碍或已标定但尚未横向安全时，EDGE只预热不接管。
             detour.steer_mode = DETOUR_STEER_HEADING;
             if (detour.approach_lateral_safe)
             {
@@ -1470,7 +1561,7 @@ static void detour_update_command(void)
                    "guard=%d single_conf=%d/%u/%u/%d corridor=%u/%d "
                    "bend=%d "
                    "single_ref=%.1f/%.1f/%.1f "
-                   "cross=%d/%d/%u/%d/%u open=%.2f corrfail=0x%03x\n",
+                   "cross=%d/%d/%u/%d/%u/%u open=%.2f corrfail=0x%03x\n",
                    detour.encoder_dist - detour.return_start_dist,
                    outward, detour.shadow_lateral_cm,
                    evidence.lateral_guard_reached ? 1 : 0,
@@ -1490,6 +1581,7 @@ static void detour_update_command(void)
                    (unsigned)detour.straight_cross_confirm_count,
                    detour.straight_cross_confirmed ? 1 : 0,
                    (unsigned)detour.straight_cross_confirm_source,
+                   (unsigned)detour.post_obstacle_cross_ttl,
                    detour.debug_open_width_ratio,
                    (unsigned)detour.debug_corridor_fail_mask);
 #endif
@@ -1599,6 +1691,7 @@ static void detour_finish(bool straight_cross_handoff)
     detour.return_single_loss_count = 0;
     detour.return_single_confirmed = false;
     detour.return_single_edge_col = 0;
+    detour.pass_track_handoff_ttl = 0;
     detour.return_corridor_candidate = false;
     detour.return_bend_corridor_candidate = false;
     detour.return_corridor_confirm_count = 0;
@@ -1606,6 +1699,7 @@ static void detour_finish(bool straight_cross_handoff)
     detour.return_corridor_confirmed = false;
     detour.straight_cross_candidate = false;
     detour.open_region_candidate = false;
+    detour.post_obstacle_cross_ttl = 0;
     detour.straight_cross_confirm_count = 0;
     detour.straight_cross_confirmed = false;
     detour.straight_cross_confirm_source = 0;
@@ -1713,7 +1807,16 @@ bool detour_cut_out_early_active(void)
     return detour.state == DETOUR_DETOURING &&
            detour.phase == DETOUR_PHASE_CUT_OUT &&
            (detour_outward_heading() < DETOUR_CUT_OUT_EARLY_YAW ||
-            (detour.entry_near_red && !detour.approach_lateral_safe));
+            detour_lateral_approach_protection_active());
+}
+
+bool detour_rolling_cutout_active(void)
+{
+    return detour.state == DETOUR_DETOURING &&
+           detour.phase == DETOUR_PHASE_CUT_OUT &&
+           detour.dir >= 1 && detour.dir <= 2 &&
+           detour_lateral_approach_protection_active() &&
+           detour.steer_mode == DETOUR_STEER_HEADING;
 }
 
 float detour_yaw_rate_set(float edge_yaw_rate_set)
@@ -2345,6 +2448,9 @@ uint8_t detour_edge_scan(uint8_t dir)
     detour.debug_scan_max_step = 0;
     detour.debug_scan_slope = 0.0f;
     detour.debug_scan_fit_rms = 0.0f;
+    detour.debug_return_width_reject_mean = 0.0f;
+    detour.debug_return_width_reject_ratio = 0.0f;
+    detour.debug_return_width_reject_near_edge = 0.0f;
     detour.debug_corridor_rows = 0;
     detour.debug_corridor_streak = 0;
     detour.debug_corridor_center_rows = 0;
@@ -2417,6 +2523,7 @@ uint8_t detour_edge_scan(uint8_t dir)
     uint8_t return_geometry_reject = 0;
     bool return_side_rejected = false;
     bool return_width_rejected = false;
+    float return_width_reject_score = -1.0e9f;
     for (uint8_t row_index = 0; row_index < DETOUR_EDGE_ANCHOR_ROWS; row_index++)
     {
         for (uint8_t run_index = 0; run_index < run_counts[row_index]; run_index++)
@@ -2459,6 +2566,17 @@ uint8_t detour_edge_scan(uint8_t dir)
                 }
                 if (!detour_return_edge_width_allowed(candidate))
                 {
+                    float reject_score = candidate.score - anchor_delta;
+                    if (!return_width_rejected ||
+                        reject_score > return_width_reject_score)
+                    {
+                        return_width_reject_score = reject_score;
+                        detour.debug_return_width_reject_mean =
+                            candidate.mean_width;
+                        detour.debug_return_width_reject_ratio =
+                            candidate.mean_width / detour.entry_lane_width;
+                        detour.debug_return_width_reject_near_edge = near_edge;
+                    }
                     return_width_rejected = true;
                     continue;
                 }
@@ -2618,6 +2736,7 @@ static void detour_begin(uint8_t candidate_dir, bool near_red)
     detour.return_single_loss_count = 0;
     detour.return_single_confirmed = false;
     detour.return_single_edge_col = 0;
+    detour.pass_track_handoff_ttl = 0;
     detour.return_corridor_candidate = false;
     detour.return_bend_corridor_candidate = false;
     detour.return_corridor_confirm_count = 0;
@@ -2626,6 +2745,7 @@ static void detour_begin(uint8_t candidate_dir, bool near_red)
     // 本次十字必须由进入DETOURING后的当前图像连续确认。
     detour.straight_cross_candidate = false;
     detour.open_region_candidate = false;
+    detour.post_obstacle_cross_ttl = 0;
     detour.straight_cross_confirm_count = 0;
     detour.straight_cross_confirmed = false;
     detour.straight_cross_confirm_source = 0;
@@ -2666,17 +2786,21 @@ static void detour_begin(uint8_t candidate_dir, bool near_red)
     detour_red_observation_reset();
     detour_red_observation_update();
     detour_shadow_clearance_reset();
+    if (detour.entry_near_red || detour.shadow_distance_valid)
+        detour.heading_target = DETOUR_NEAR_CLEARANCE_HEADING_HOLD;
     // 所有入口快照和控制字段就绪后再向图像线程发布DETOURING。
     detour.state = DETOUR_DETOURING;
     DetourChainProfiler::mark_detour_enter(
         detour.dir, detour_phase_name(), detour.encoder_dist);
 #if DETOUR_DEBUG == 1
     printf("[DETOUR] start: dir=%d phase=%s mode=%s entry=%.1f/%s width=%.1f/%d "
-           "target=%.1f near=%d rbm=%d z=%d/%.1fcm raw=%d/%d\n",
+           "target=%.1f ht=%.1f roll=%d near=%d rbm=%d z=%d/%.1fcm raw=%d/%d\n",
            detour.dir, detour_phase_name(), detour_steer_mode_name(),
            detour.entry_mid_col, detour_entry_mid_source_name(),
            detour.entry_lane_width, detour.entry_lane_width_valid ? 1 : 0,
-           detour.target_col, detour.entry_near_red ? 1 : 0,
+           detour.target_col, detour.heading_target,
+           detour_rolling_cutout_active() ? 1 : 0,
+           detour.entry_near_red ? 1 : 0,
            detour.entry_red_bottom,
            detour.shadow_distance_valid ? 1 : 0,
            detour.shadow_entry_z_cm,
@@ -2803,8 +2927,18 @@ void detour_state_update(void)
         detour_clearance_update();
         if (detour.phase == DETOUR_PHASE_CUT_OUT && detour.front_clear)
             detour_set_phase(DETOUR_PHASE_PASS);
+        detour_update_pass_handoff_evidence();
         if (detour.phase == DETOUR_PHASE_PASS && detour.body_clear)
+        {
+            if (detour_pass_normal_handoff_ready())
+            {
+                DetourChainProfiler::mark_exit(
+                    "pass_track_handoff", detour.encoder_dist);
+                detour_finish(false);
+                break;
+            }
             detour_set_phase(DETOUR_PHASE_RETURN);
+        }
         detour_update_return_lateral_guard();
         detour_update_command();
 
@@ -2816,15 +2950,17 @@ void detour_state_update(void)
         if (exit_ready)
         {
 #if DETOUR_DEBUG == 1
-            if (detour.recover_count == 0 && exit.corridor_handoff)
+            if (detour.recover_count == 0 &&
+                (exit.corridor_handoff || exit.cross_pose_handoff))
             {
                 printf("[DETOUR] handoff_latch: dist=%d heading=%.1f guard=%d "
-                       "corr=%d/%u/%d bend=%d red=%d\n",
+                       "corr=%d/%u/%d cross_pose=%d bend=%d red=%d\n",
                        detour.encoder_dist, detour_outward_heading(),
                        detour.return_lateral_guard_reached ? 1 : 0,
                        detour.return_corridor_candidate ? 1 : 0,
                        (unsigned)detour.return_corridor_confirm_count,
                        detour.return_corridor_confirmed ? 1 : 0,
+                       exit.cross_pose_handoff ? 1 : 0,
                        detour.return_bend_corridor_candidate ? 1 : 0,
                        exit.red_clear ? 1 : 0);
             }
@@ -2837,7 +2973,7 @@ void detour_state_update(void)
         {
             DetourChainProfiler::mark_exit(
                 detour.straight_cross_confirmed
-                    ? "cross_corridor_handoff" : "handoff",
+                    ? "cross_handoff" : "handoff",
                 detour.encoder_dist);
             detour_finish(detour.straight_cross_confirmed);
         }
@@ -2903,14 +3039,14 @@ float detour_speed_factor(float base_factor)
         phase_limit = DETOUR_PASS_SPEED_FACTOR;
 
     float factor = (base_factor < phase_limit) ? base_factor : phase_limit;
-    bool near_build_angle = detour.phase == DETOUR_PHASE_CUT_OUT &&
-                            detour.entry_near_red &&
-                            !detour.front_clear &&
-                            detour_outward_heading() < DETOUR_CUT_OUT_EARLY_YAW;
-    if (near_build_angle &&
-        factor > DETOUR_NEAR_BUILD_ANGLE_SPEED_FACTOR)
+    bool protected_build_angle =
+        detour_lateral_approach_protection_active() &&
+        detour_outward_heading() <
+            detour.heading_target - DETOUR_APPROACH_HEADING_RELEASE_TOLERANCE;
+    if (protected_build_angle &&
+        factor > DETOUR_APPROACH_BUILD_ANGLE_SPEED_FACTOR)
     {
-        factor = DETOUR_NEAR_BUILD_ANGLE_SPEED_FACTOR;
+        factor = DETOUR_APPROACH_BUILD_ANGLE_SPEED_FACTOR;
     }
     if (detour_cut_out_early_active() && factor > DETOUR_CUT_OUT_EARLY_SPEED_FACTOR)
         factor = DETOUR_CUT_OUT_EARLY_SPEED_FACTOR;
@@ -3025,18 +3161,20 @@ void detour_debug_print(void)
                    "tgt=%.1f raw=%.1f edge=%u/%d/%u lost=%u "
                    "single_conf=%d/%u/%u/%d corr=%d/%u/%u/%d bend=%d guard=%d "
                    "single_ref=%.1f/%.1f/%.1f "
-                   "cross=%d/%d/%u/%d/%u open=%.2f/%d "
+                   "cross=%d/%d/%u/%d/%u/%u open=%.2f/%d "
                    "xsearch=%d/%d/%d xsd=%d poseok=%d "
                    "corrgeo=%u/%u/%u/%u/%u/%.1f/%.1f/%.1f/%.1f/%.2f/%.2f "
                    "corrfail=0x%03x "
                    "chain=%.1f/%u/%u/%u/%.1f/%u/%u/%.2f/%.2f "
+                   "widthrej=%.1f/%.2f/%.1f "
                    "heading=%.1f/%.1f peak=%.1f ht=%.1f "
-                   "pass=%.1f/%.1f/%.1f rev=%d wait=%d "
+                   "pass=%.1f/%.1f/%.1f/%u rev=%d wait=%d "
                    "front=%d body=%d "
                    "clear=%d/%.1f pos=%.1f/%.1f corner=%.1f/%.1f long=%.1f/%.1f "
                    "approach=%.1f/%.1f/%.1f/%d/%d "
                    "safe=%u/%u reason=%u/%u rv=%d rb=[%d,%d] ro=%d/%d ob=[%d,%d,%d] "
-                   "ctrl=%.1f/%.1f/%.1f/%.1f/%.1f wh=%.0f/%d,%.0f/%d "
+                   "mix=%.2f/%.2f/%d ctrl=%.1f/%.1f/%.1f/%.1f/%.1f "
+                   "wh=%.0f/%d,%.0f/%d "
                    "dev=%.1f entrydev=%.1f "
                    "exit=handoff:%d/corr:%d/intent:%d/red:%d/lat:%d "
                    "rc=%u red=%d\n",
@@ -3066,6 +3204,7 @@ void detour_debug_print(void)
                    (unsigned)detour.straight_cross_confirm_count,
                    detour.straight_cross_confirmed ? 1 : 0,
                    (unsigned)detour.straight_cross_confirm_source,
+                   (unsigned)detour.post_obstacle_cross_ttl,
                    detour.debug_open_width_ratio,
                    detour.encoder_dist - detour.return_start_dist,
                    cross_search.primary ? 1 : 0,
@@ -3094,10 +3233,14 @@ void detour_debug_print(void)
                    (unsigned)detour.debug_scan_max_step,
                    detour.debug_scan_slope,
                    detour.debug_scan_fit_rms,
+                   detour.debug_return_width_reject_mean,
+                   detour.debug_return_width_reject_ratio,
+                   detour.debug_return_width_reject_near_edge,
                    detour.dr_heading, detour_outward_heading(), detour.out_yaw_peak,
                    detour.heading_target,
                    detour.pass_safe_heading, detour.pass_hold_heading,
                    detour.debug_pass_front_margin,
+                   (unsigned)detour.pass_track_handoff_ttl,
                    detour_return_reversal_active() ? 1 : 0,
                    detour.return_timeout_logged ? 1 : 0,
                    detour.front_clear ? 1 : 0, detour.body_clear ? 1 : 0,
@@ -3119,6 +3262,9 @@ void detour_debug_print(void)
                    detour.red_observation_lost,
                    detour.red_observation_left, detour.red_observation_right,
                    detour.red_observation_bottom,
+                   detour.debug_speed_factor,
+                   detour.debug_steer_factor,
+                   detour_rolling_cutout_active() ? 1 : 0,
                    differ_dir_outer.actual_out,
                    detour.debug_yaw_rate_desired,
                    gyro_dir_inner.set, gyro_dir_inner.actual,

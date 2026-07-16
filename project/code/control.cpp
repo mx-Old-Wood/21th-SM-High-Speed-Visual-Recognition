@@ -1,7 +1,7 @@
 #include "control.h"
 #include "sync_data.h"
 
-int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -246,6 +246,10 @@ void speed_calculate_dir(const sync_snapshot& snap)
                 if (steer_factor < DETOUR_STEER_FACTOR_MIN)
                     steer_factor = DETOUR_STEER_FACTOR_MIN;
                 steer_factor = detour_steer_factor_limit(steer_factor);
+                // 方向确认后立即用非反转强差速边减速边建角；
+                // 前角达到统一横向安全线后才回到原CUT_OUT混合。
+                if (detour_rolling_cutout_active())
+                    steer_factor = DETOUR_ROLLING_CUTOUT_FACTOR;
                 max_speed_differ_out = set_speed * steer_factor;
             }
             detour.debug_speed_factor = speed_factor;
@@ -555,14 +559,14 @@ void bldc_control_t::start(void)
 /**
  * @brief 根据赛道状态和图像偏差控制BLDC占空比
  * @param err BLDC前瞻偏差
- * @note 优先级：停车 > 红色色块 > 坡道 > 环岛 > 弯道 > 常规循迹
+ * @note 优先级：停车 > 绕行减速 > 坡道 > 环岛 > 弯道 > 常规循迹
  */
 void bldc_control_t::control(float err)
 {
     bldc_mode_t mode = NORMAL;
     if (stop.stop_flag == 2)
         mode = STOP;
-    else if (stop.detect_RGB_red)
+    else if (detour.state == DETOUR_SLOW_DOWN)
         mode = RED;
     else if (ramp.active())
         mode = RAMP;
