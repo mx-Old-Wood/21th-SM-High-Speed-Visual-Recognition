@@ -124,7 +124,7 @@ void pid_inc_init(void); // PID初始化
 //=================================================== 有刷电机控制 =================================================
 
 //=================================================== BLDC 电机控制=================================================
-#define  USE_BLDC                   (0)     // 是否使用BLDC控制
+#define  USE_BLDC                   (1)     // 是否使用BLDC控制
 #define  BLDC_MIN_PWM               (500)   // BLDC最小PWM
 #define  BLDC_MAX_PWM               (900)   // BLDC最大PWM
 #define  BLDC_START_WAIT_TIME       (1000)  // BLDC起动等待时间(ms)
@@ -132,7 +132,7 @@ void pid_inc_init(void); // PID初始化
 #define  BLDC_CURVE_PWM_INCREMENT   (40)    // 弯道相对常规PWM增量
 #define  BLDC_ISLAND_PWM_INCREMENT  (30)    // 环岛相对常规PWM增量
 #define  BLDC_RAMP_PWM_INCREMENT    (40)    // 坡道相对常规PWM增量
-#define  BLDC_RED_PWM_INCREMENT     (40)    // 红色色块相对常规PWM增量
+#define  BLDC_RED_PWM_INCREMENT     (60)    // 红色色块相对常规PWM增量
 
 enum bldc_mode_t
 {

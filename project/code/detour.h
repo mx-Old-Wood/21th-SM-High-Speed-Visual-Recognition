@@ -72,6 +72,7 @@ enum DetourSteerMode
 #define DETOUR_CORRIDOR_MAX_LOCAL_FIT_RMS     (4.0f)
 #define DETOUR_CORRIDOR_WIDTH_MIN_RATIO        (0.55f) // 斜视回归可比入口白域收窄45%
 #define DETOUR_CORRIDOR_WIDTH_MAX_RATIO        (1.35f) // 扩宽仍严格限制，拒绝十字支路
+#define DETOUR_BEND_CORRIDOR_MAX_RETURN_DIST   (9000)  // 仅在RETURN初段接纳偏离冻结入口列的弯道走廊
 #define DETOUR_RETURN_CONFIRM_FRAMES      (3)
 #define DETOUR_RETURN_REVOKE_LOSSES       (2)
 #define DETOUR_RETURN_EDGE_WIDTH_MIN_RATIO (0.45f) // 返回侧单边候选拒绝过窄碎片
@@ -86,6 +87,7 @@ enum DetourSteerMode
 #define DETOUR_SLOW_RED_LOST_EXIT_FRAMES (20) // SLOW_DOWN 红块消失且模型无结论时提前退出
 #define DETOUR_EXIT_RED_LOST_FRAMES (4)
 #define DETOUR_EXIT_HEADING_MAX     (0.0f)  // 正常退出时不得仍有外向航向
+#define DETOUR_CORRIDOR_HANDOFF_HEADING (12.0f) // 非十字完整走廊+返回边线确认后的交接上限
 #define DETOUR_RETURN_DIAGNOSTIC_DIST (9000) // 只记录RETURN长时未重获,不改变控制模式
 #define DETOUR_RETURN_EDGE_ACCEPT_DEVIATION (14.0f) // RETURN只接纳已接近入口参考的EDGE
 #define DETOUR_CROSS_SEARCH_EDGE_BAND_RATIO (0.25f) // 二级搜索线索相对入口赛道宽度的容差
@@ -107,6 +109,10 @@ enum DetourSteerMode
 
 // —— 唯一转向命令 ——
 #define DETOUR_CUT_OUT_FALLBACK_HEADING (26.0f) // EDGE丢失时的受控外向航向，保证近障碍建角
+#define DETOUR_NEAR_CLEARANCE_HEADING_FLOOR (28.0f) // 前角已安全后的近障碍保持角
+#define DETOUR_NEAR_CLEARANCE_HEADING_HOLD (30.0f) // 前角未安全时锁存的最小切出角
+#define DETOUR_NEAR_CLEARANCE_HEADING_EMERGENCY (32.0f) // 截止距离内仍缺间隙时的有界加角
+#define DETOUR_NEAR_CLEARANCE_EMERGENCY_REMAIN_CM (12.0f)
 #define DETOUR_CUT_OUT_EDGE_ENABLE_HEADING (10.0f) // 先由HEADING建角，再将控制权交给已稳定的EDGE
 #define DETOUR_PASS_SAFE_HEADING_STEP   (2.0f) // PASS每5ms最多将车头安全航向下调2deg
 #define DETOUR_PASS_SAFE_BAND_WIDTH     (4.0f) // EDGE只在安全下限上方4deg带内控制
@@ -127,8 +133,9 @@ enum DetourSteerMode
 #define DETOUR_ENTRY_SEED_ROWS       (6)     // 入口播种时,在 far 行附近取多少行均值
 #define DETOUR_ENTRY_HALF_WIDTH      (28.0f) // 入口侧边线缺失时,用中线估一个默认半赛道宽
 #define DETOUR_NEAR_RED_SPEED_FACTOR  (0.32f) // 近障碍前角清障前的纵向速度上限
-#define DETOUR_NEAR_ENTRY_STEER_FACTOR (0.32f) // 近障碍前沿横向安全前的差速权限上限
-#define DETOUR_CUT_OUT_EARLY_SPEED_FACTOR (0.24f) // CUT_OUT初段yaw未建立前速度系数上限,降低正面撞风险
+#define DETOUR_NEAR_ENTRY_STEER_FACTOR (0.60f) // 近障碍低速建角仍保留足够差速权限
+#define DETOUR_NEAR_BUILD_ANGLE_SPEED_FACTOR (0.05f) // 近障碍先低速建角，避免带着弯道残余轮速前冲
+#define DETOUR_CUT_OUT_EARLY_SPEED_FACTOR (0.24f) // 建角后至横向安全前的速度系数上限
 #define DETOUR_CUT_OUT_EARLY_YAW      (12.0f) // CUT_OUT初段低速窗口保持到外向yaw稳定建立
 #define DETOUR_CUT_OUT_SPEED_FACTOR (0.45f)
 #define DETOUR_PASS_SPEED_FACTOR    (0.35f)
@@ -141,7 +148,7 @@ enum DetourSteerMode
 #define DETOUR_VEHICLE_HALF_WIDTH_CM    (9.25f)
 #define DETOUR_OBSTACLE_DEPTH_CM        (17.0f)
 #define DETOUR_OBSTACLE_HALF_WIDTH_CM   (6.0f)
-#define DETOUR_ENTRY_CLEARANCE_MARGIN_CM (2.5f)
+#define DETOUR_ENTRY_CLEARANCE_MARGIN_CM (4.5f) // 覆盖轮胎滑移、车宽和红框估距误差
 #define DETOUR_RETURN_GUARD_MARGIN_CM   (2.5f)
 #define DETOUR_APPROACH_RESERVE_CM      (1.5f) // 车头危险角到障碍前沿的诊断预留
 #define DETOUR_RETURN_INWARD_GUARD_CM   (DETOUR_VEHICLE_HALF_WIDTH_CM + DETOUR_RETURN_GUARD_MARGIN_CM)
@@ -221,6 +228,7 @@ struct DetourCtrl
     bool     return_single_confirmed; // PASS/RETURN已确认的同一条返回边线
     uint8_t  return_single_edge_col;  // 已确认返回边线的连续性参考
     bool     return_corridor_candidate;
+    bool     return_bend_corridor_candidate; // 仅ENTRY_BAND失败的车身连通弯道走廊
     uint8_t  return_corridor_confirm_count;
     uint8_t  return_corridor_loss_count;
     bool     return_corridor_confirmed;
@@ -285,7 +293,7 @@ struct DetourCtrl
           return_single_candidate(false), return_single_confirm_count(0),
           return_single_loss_count(0), return_single_confirmed(false),
           return_single_edge_col(0),
-          return_corridor_candidate(false),
+          return_corridor_candidate(false), return_bend_corridor_candidate(false),
           return_corridor_confirm_count(0), return_corridor_loss_count(0),
           return_corridor_confirmed(false),
           straight_cross_candidate(false), open_region_candidate(false),

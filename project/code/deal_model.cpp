@@ -2391,53 +2391,97 @@ float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int1
 //=================================================== 色块识别 =================================================
 
 //=================================================== 模型识别 =================================================
-uint8_t model_index_categorize(int class_index)
+namespace
 {
-    if (class_index < 0)
-        return 0;
-    uint8_t type = 0;
-    #if (MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 3)
-    switch (class_index)
+enum ModelMajorClass : uint8_t
+{
+    ModelMajorWeapon = 0,
+    ModelMajorSupplies,
+    ModelMajorVehicle,
+    ModelMajorCount
+};
+
+constexpr float kModelSingleScore = 0.90f;
+constexpr float kModelSingleMargin = 0.45f;
+constexpr float kModelTwoFrameScore = 1.10f;
+constexpr float kModelTwoFrameMargin = 0.30f;
+constexpr float kModelThreeFrameAverage = 0.45f;
+constexpr float kModelThreeFrameMargin = 0.25f;
+constexpr int kModelDecisionMaxFrames = 3;
+constexpr int kModelDecisionResetGapMs = 80;
+
+struct ModelMajorDecisionState
+{
+    float score_sum[ModelMajorCount] = {0.0f, 0.0f, 0.0f};
+    uint8_t top_votes[ModelMajorCount] = {0, 0, 0};
+    int frame_count = 0;
+    std::chrono::steady_clock::time_point last_frame;
+
+    void reset()
     {
-        case Weapon:        //武器
-            type = 1;
-            break;
-        case Supplies:      //物资
-            type = 2;
-            break;
-        case Vehicle:       //载具
-            type = 3;
-            break;
-        default:
-            break;
+        memset(score_sum, 0, sizeof(score_sum));
+        memset(top_votes, 0, sizeof(top_votes));
+        frame_count = 0;
+        last_frame = std::chrono::steady_clock::time_point();
     }
-    #elif (MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 6)
-    switch (class_index)
+};
+
+const char *model_major_name(int major)
+{
+    switch (major)
     {
-        case Firearms:      //武器-枪械
-            type = 1;
-            break;
-        case Explosive:     //武器-炸药
-            type = 1;
-            break;
-        case First_Aid_Kit: //物资-急救包
-            type = 2;
-            break;
-        case Telescope:     //物资-望远镜
-            type = 2;
-            break;
-        case Armoured:      //载具-装甲车
-            type = 3;
-            break;
-        case Ambulance:     //载具-救护车   
-            type = 3;
-            break;
-        default:
-            break;
+    case ModelMajorWeapon: return "Weapon";
+    case ModelMajorSupplies: return "Supplies";
+    case ModelMajorVehicle: return "Vehicle";
+    default: return "Unknown";
     }
-    #endif
-    return type;
 }
+
+uint8_t model_major_to_type(int major)
+{
+    switch (major)
+    {
+    case ModelMajorWeapon: return 1;
+    case ModelMajorSupplies: return 2;
+    case ModelMajorVehicle: return 3;
+    default: return 3;
+    }
+}
+
+void model_best_two(const float *scores, int *best_class,
+                    float *best_score, float *second_score)
+{
+    *best_class = 0;
+    *best_score = scores[0];
+    *second_score = 0.0f;
+    for (int i = 1; i < ModelMajorCount; ++i)
+    {
+        if (scores[i] > *best_score)
+        {
+            *second_score = *best_score;
+            *best_score = scores[i];
+            *best_class = i;
+        }
+        else if (scores[i] > *second_score)
+        {
+            *second_score = scores[i];
+        }
+    }
+}
+
+void model_current_major_scores(float *scores)
+{
+    scores[ModelMajorWeapon] =
+        Active_classifier.getClassProbability(Firearms) +
+        Active_classifier.getClassProbability(Explosive);
+    scores[ModelMajorSupplies] =
+        Active_classifier.getClassProbability(First_Aid_Kit) +
+        Active_classifier.getClassProbability(Telescope);
+    scores[ModelMajorVehicle] =
+        Active_classifier.getClassProbability(Armoured) +
+        Active_classifier.getClassProbability(Ambulance);
+}
+} // namespace
 
 /**
  * @brief 搜索模型
@@ -2446,10 +2490,6 @@ uint8_t model_index_categorize(int class_index)
  * @note 搜索模型，返回其类型
  * @author YuYu、毛线
  */
-#if MODEL_TESTING == 0
-static bool model_finish_flag = false;
-#endif
-
 void detect_model(void)
 {
     // 模型识别
@@ -2468,128 +2508,83 @@ void detect_model(void)
         i = 0;
     }
     #else
-    static float accum_score[NCNN_OUTPUT_CLASS_NUM] = {0.0f};
-    static float raw_score[NCNN_OUTPUT_CLASS_NUM] = {0.0f};
-    static float raw_peak[NCNN_OUTPUT_CLASS_NUM] = {0.0f};
-    static uint8_t raw_votes[NCNN_OUTPUT_CLASS_NUM] = {0};
-    static int   frame_count = 0;
-
-    constexpr float SingleShotConf  = 0.90f;    // 单帧高置信直出
-    constexpr float AccumThreshold  = 1.20f;    // 累积阈值：2×0.6 / 3×0.4
-    constexpr int   SoftMaxFrames   = 3;        // 软兜底帧数：结果较确定时第3帧输出，缩短最坏链路
-    constexpr float SoftScore       = 1.00f;    // 第3帧软兜底分数阈值
-    constexpr float SoftMargin      = 0.35f;    // 第3帧软兜底领先第二名阈值
-    constexpr int   MaxFrames       = 4;        // 兜底帧数
-    constexpr int   ConsensusVotes  = 3;        // 低置信兜底:4帧中至少3帧同类
-    constexpr float ConsensusAvg    = 0.35f;
-    constexpr float ConsensusPeak   = 0.45f;
-
-    float confidence = Active_classifier.getPredictionConfidence();
-    int prediction_index = Active_classifier.getPredictionIndex();
-    bool prediction_valid = prediction_index >= 0 &&
-                            prediction_index < NCNN_OUTPUT_CLASS_NUM;
-    if (prediction_valid)
+    static ModelMajorDecisionState decision;
+    auto now = std::chrono::steady_clock::now();
+    if (decision.frame_count > 0)
     {
-        raw_score[prediction_index] += confidence;
-        if (confidence > raw_peak[prediction_index])
-            raw_peak[prediction_index] = confidence;
-        if (raw_votes[prediction_index] < 255)
-            raw_votes[prediction_index]++;
+        long long gap_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            now - decision.last_frame).count();
+        if (gap_ms > kModelDecisionResetGapMs)
+            decision.reset();
     }
-    if(confidence >= CONFIDENCE_THRESHOLD && prediction_valid)
-    {
-        accum_score[prediction_index] += confidence;
-    }
-    frame_count++;                               // 每帧都计数，保证低置信度场景也能在4帧内兜底退出
+    decision.last_frame = now;
 
-    int best_class = -1;
-    float best_score = 0.0f;
-    float second_score = 0.0f;
-    for(int j = 0; j < NCNN_OUTPUT_CLASS_NUM; j++)
-    {
-        if(accum_score[j] > best_score)
-        {
-            second_score = best_score;
-            best_score = accum_score[j];
-            best_class = j;
-        }
-        else if(accum_score[j] > second_score)
-        {
-            second_score = accum_score[j];
-        }
-    }
+    float frame_scores[ModelMajorCount] = {0.0f, 0.0f, 0.0f};
+    model_current_major_scores(frame_scores);
 
-    bool single_shot = prediction_valid && confidence >= SingleShotConf; // 单帧高分
-    bool accum_hit = (best_score >= AccumThreshold);            // 累积达标
-    bool soft_timeout = (frame_count == SoftMaxFrames &&
-                         best_class >= 0 &&
-                         (best_score >= SoftScore ||
-                          (best_score - second_score) >= SoftMargin)); // 第3帧结果较确定,提前输出
-    bool timed_out = (frame_count >= MaxFrames);                // 超时兜底
-    if (!model_finish_flag && (single_shot || accum_hit || soft_timeout))
-    {
-        model_type = model_index_categorize(best_class);
-        model_finish_flag = true;
-        const char* reason = soft_timeout ? "soft" : "early";
-        DetourChainProfiler::mark_model_decide(model_type, frame_count, reason);
-        printf("model output(%s): %s (%.2f) | score: %.2f/%df second=%.2f | model type: %d\n",
-               reason,
-               Active_classifier.getPredictionLabel(), confidence,
-               best_score, frame_count, second_score, model_type);
-    }
-    else if (!model_finish_flag && timed_out)
-    {
-        int consensus_class = -1;
-        float consensus_average = 0.0f;
-        float consensus_peak = 0.0f;
-        for (int j = 0; j < NCNN_OUTPUT_CLASS_NUM; j++)
-        {
-            if (raw_votes[j] < ConsensusVotes)
-                continue;
-            float average = raw_score[j] / (float)raw_votes[j];
-            if (average >= ConsensusAvg && raw_peak[j] >= ConsensusPeak)
-            {
-                consensus_class = j;
-                consensus_average = average;
-                consensus_peak = raw_peak[j];
-                break;
-            }
-        }
+    int frame_best = 0;
+    float frame_best_score = 0.0f;
+    float frame_second_score = 0.0f;
+    model_best_two(frame_scores, &frame_best,
+                   &frame_best_score, &frame_second_score);
 
-        if (best_class >= 0)
-        {
-            model_type = model_index_categorize(best_class);
-            DetourChainProfiler::mark_model_decide(model_type, frame_count, "timeout");
-            printf("model output(timeout): best=%d score=%.2f/%df | model type: %d\n",
-                   best_class, best_score, frame_count, model_type);
-        }
-        else if (consensus_class >= 0)
-        {
-            model_type = model_index_categorize(consensus_class);
-            DetourChainProfiler::mark_model_decide(model_type, frame_count, "consensus");
-            printf("model output(consensus): best=%d votes=%u/%df avg=%.2f peak=%.2f | model type: %d\n",
-                   consensus_class, (unsigned)raw_votes[consensus_class], frame_count,
-                   consensus_average, consensus_peak, model_type);
-        }
-        else
-        {
-            model_type = 3;  // 无有效预测，默认载具直行
-            DetourChainProfiler::mark_model_decide(model_type, frame_count, "failed");
-            printf("model output failed (no valid pred in %df); model type: %d (default Vehicle)\n",
-                   frame_count, model_type);
-        }
-        model_finish_flag = true;
-    }
+    for (int i = 0; i < ModelMajorCount; ++i)
+        decision.score_sum[i] += frame_scores[i];
+    if (decision.top_votes[frame_best] < 255)
+        decision.top_votes[frame_best]++;
+    decision.frame_count++;
 
-    if(model_finish_flag == true)
+    int cumulative_best = 0;
+    float cumulative_best_score = 0.0f;
+    float cumulative_second_score = 0.0f;
+    model_best_two(decision.score_sum, &cumulative_best,
+                   &cumulative_best_score, &cumulative_second_score);
+    float frame_margin = frame_best_score - frame_second_score;
+    float cumulative_margin = cumulative_best_score - cumulative_second_score;
+
+    printf("[MODEL FRAME] n=%d raw=%s(%.2f) major=W%.2f/S%.2f/V%.2f top=%s margin=%.2f\n",
+           decision.frame_count,
+           Active_classifier.getPredictionLabel(),
+           Active_classifier.getPredictionConfidence(),
+           frame_scores[ModelMajorWeapon],
+           frame_scores[ModelMajorSupplies],
+           frame_scores[ModelMajorVehicle],
+           model_major_name(frame_best), frame_margin);
+
+    bool single = decision.frame_count == 1 &&
+                  frame_best_score >= kModelSingleScore &&
+                  frame_margin >= kModelSingleMargin;
+    bool agree_two = decision.frame_count == 2 &&
+                     decision.top_votes[cumulative_best] == 2 &&
+                     cumulative_best_score >= kModelTwoFrameScore &&
+                     cumulative_margin >= kModelTwoFrameMargin;
+    bool resolve_three = decision.frame_count >= kModelDecisionMaxFrames &&
+                         decision.top_votes[cumulative_best] >= 2 &&
+                         cumulative_best_score / (float)decision.frame_count >=
+                             kModelThreeFrameAverage &&
+                         cumulative_margin >= kModelThreeFrameMargin;
+    bool failed_three = decision.frame_count >= kModelDecisionMaxFrames &&
+                        !resolve_three;
+
+    if (single || agree_two || resolve_three || failed_three)
     {
-        frame_count = 0;
-        memset(accum_score, 0, sizeof(accum_score));
-        memset(raw_score, 0, sizeof(raw_score));
-        memset(raw_peak, 0, sizeof(raw_peak));
-        memset(raw_votes, 0, sizeof(raw_votes));
+        const char *reason = single ? "single" :
+                             (agree_two ? "agree2" :
+                              (resolve_three ? "resolve3" : "failed3"));
+        int decided_major = failed_three ? ModelMajorVehicle : cumulative_best;
+        int decided_frames = decision.frame_count;
+        float decided_score = decision.score_sum[decided_major];
+        float decided_margin = failed_three ? 0.0f : cumulative_margin;
+
+        model_type = model_major_to_type(decided_major);
+        DetourChainProfiler::mark_model_decide(
+            model_type, decided_frames, reason);
+        printf("model output(%s): major=%s score=%.2f margin=%.2f frames=%d | model type: %d\n",
+               reason, model_major_name(decided_major), decided_score,
+               decided_margin, decided_frames, model_type);
+
+        decision.reset();
         Active_classifier.resetMajorityFilter();
-        model_finish_flag = false;
     }
     #endif
 }
@@ -3493,13 +3488,13 @@ NCNNCameraClassifier::NCNNCameraClassifier()
       input_height_(NCNN_INPUT_HEIGHT),
       input_name_("in0"),
       output_name_("out0"),
-      majority_filter_(nullptr),
       frame_count_(0),
       first_frame_logged_(false),
       last_inference_time_us_(0),
       max_index_(-1),
       max_confidence_(0.0f)
 {
+    memset(class_probabilities_, 0, sizeof(class_probabilities_));
     // 默认使用ImageNet标准归一化
     mean_vals_[0] = 123.675f;
     mean_vals_[1] = 116.28f;
@@ -3513,23 +3508,18 @@ NCNNCameraClassifier::NCNNCameraClassifier()
  * @brief NCNN推理类析构函数
  * @param void
  * @return void
- * @note 释放多数投票滤波器资源（NCNN网络自动管理）
+ * @note NCNN网络自动管理资源
  * @author 毛线
  */
 NCNNCameraClassifier::~NCNNCameraClassifier()
 {
-    if (majority_filter_)
-    {
-        majority_vote_free(majority_filter_);
-        majority_filter_ = nullptr;
-    }
 }
 
 /**
  * @brief 初始化NCNN模型
  * @param void
  * @return bool 是否初始化成功
- * @note 配置NCNN选项，加载模型参数和权重文件，初始化多数投票滤波器
+ * @note 配置NCNN选项并加载模型参数和权重文件
  * @author 毛线
  */
 bool NCNNCameraClassifier::init()
@@ -3560,12 +3550,6 @@ bool NCNNCameraClassifier::init()
     }
 
     initialized_ = true;
-    majority_filter_ = majority_vote_init(MAJORITY_FILTER_SIZE, NCNN_OUTPUT_CLASS_NUM);
-    if (!majority_filter_)
-    {
-        printf("NCNN: 多数投票滤波器初始化失败\n");
-        return false;
-    }
     printf("===== NCNN模型初始化成功 =====\n");
     return true;
 }
@@ -3747,60 +3731,68 @@ bool NCNNCameraClassifier::runInference()
  * @brief 解析推理输出
  * @param logits NCNN输出矩阵
  * @return void
- * @note 从输出logits中提取类别索引和置信度，经多数投票滤波后存入成员变量
+ * @note 保存当前帧原始六小类Softmax概率和Argmax，不做时序滤波
  * @author 毛线
  */
 void NCNNCameraClassifier::parseOutput(const ncnn::Mat& logits)
 {
-    // Softmax: 将logits转为概率分布
-    float softmax[NCNN_OUTPUT_CLASS_NUM];
-    float exp_sum = 0.0f;
-    for (int i = 0; i < logits.w && i < NCNN_OUTPUT_CLASS_NUM; ++i)
+    memset(class_probabilities_, 0, sizeof(class_probabilities_));
+    max_index_ = -1;
+    max_confidence_ = 0.0f;
+
+    int class_count = std::min(logits.w, (int)NCNN_OUTPUT_CLASS_NUM);
+    if (class_count <= 0)
+        return;
+
+    // 减去最大logit后再做Softmax，避免exp溢出。
+    float max_logit = logits[0];
+    for (int i = 1; i < class_count; ++i)
     {
-        softmax[i] = exp(logits[i]);
-        exp_sum += softmax[i];
-    }
-    for (int i = 0; i < logits.w && i < NCNN_OUTPUT_CLASS_NUM; ++i)
-    {
-        softmax[i] /= exp_sum;
+        if (logits[i] > max_logit)
+            max_logit = logits[i];
     }
 
-    // 获取最大概率类别
-    int class_id = 0;
-    float best_prob = softmax[0];
-    for (int i = 1; i < logits.w && i < NCNN_OUTPUT_CLASS_NUM; ++i)
+    float exp_sum = 0.0f;
+    for (int i = 0; i < class_count; ++i)
     {
-        if (softmax[i] > best_prob)
+        class_probabilities_[i] = expf(logits[i] - max_logit);
+        exp_sum += class_probabilities_[i];
+    }
+    if (exp_sum <= 0.0f)
+        return;
+
+    for (int i = 0; i < class_count; ++i)
+    {
+        class_probabilities_[i] /= exp_sum;
+    }
+
+    int class_id = 0;
+    float best_prob = class_probabilities_[0];
+    for (int i = 1; i < class_count; ++i)
+    {
+        if (class_probabilities_[i] > best_prob)
         {
-            best_prob = softmax[i];
+            best_prob = class_probabilities_[i];
             class_id = i;
         }
     }
 
-    // 多数投票滤波
-    int16_t filtered_class = majority_vote_update(majority_filter_, class_id);
-
-    max_index_ = filtered_class;
-    max_confidence_ = (filtered_class >= 0 && filtered_class < static_cast<int>(logits.w))
-                      ? softmax[filtered_class] : best_prob;
+    max_index_ = class_id;
+    max_confidence_ = best_prob;
 }
 
 /**
- * @brief 重置多数投票滤波器
+ * @brief 清除当前NCNN预测
  * @param void
  * @return void
- * @note 清除窗口内的计数、历史和指针，避免跨周期误判
+ * @note 兼容现有界面调用；NCNN不再维护多数投票窗口
  * @author 毛线
  */
 void NCNNCameraClassifier::resetMajorityFilter()
 {
-    if (majority_filter_)
-    {
-        memset(majority_filter_->counts, 0, majority_filter_->max_classes * sizeof(int16_t));
-        memset(majority_filter_->history, 0, majority_filter_->window_size * sizeof(int16_t));
-        majority_filter_->head = 0;
-        majority_filter_->filled = 0;
-    }
+    memset(class_probabilities_, 0, sizeof(class_probabilities_));
+    max_index_ = -1;
+    max_confidence_ = 0.0f;
 }
 
 /**

@@ -105,7 +105,6 @@ float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int1
 #define  MODEL_ROI_WARP_INTERP      (cv::INTER_LINEAR) // 几何归一化插值方式，兼顾自然边缘与细节保留
 #define  MODEL_ROI_RESIZE_INTERP    (cv::INTER_LANCZOS4) // ROI缩放插值方式，提升小目标细节保留
 #define  MODEL_ROI_EXTRA_PAD        (4)          // 几何归一化前额外安全边，降低边缘被截概率
-#define  CONFIDENCE_THRESHOLD       (0.5f)       // 置信度阈值，低于此值的预测直接丢弃（0~1）
 #define  MAJORITY_FILTER_SIZE       (4)          // 多数投票滤波窗口大小
 
 enum image_categories
@@ -211,7 +210,7 @@ class NCNNCameraClassifier // NCNN模型处理类
 public:
     NCNNCameraClassifier(); // 构造函数
     ~NCNNCameraClassifier(); // 析构函数
-    void resetMajorityFilter(); //重置多数投票滤波器
+    void resetMajorityFilter(); // 兼容现有调用：清除当前原始预测，不再维护NCNN投票窗口
     bool init(); // 初始化NCNN模型处理器
     bool captureFrame(); // 捕获当前摄像头帧，调用extract_model_roi提取ROI
     bool runInference(); // 运行模型推理，返回是否成功
@@ -219,6 +218,11 @@ public:
     bool save_current_training_pack_jpgs(const char *path_prefix = nullptr, int quality = 95) const; // 保存原图/几何归一化中间图/最终ROI三份JPG
     int16_t getPredictionIndex() const { return max_index_; } // 获取预测类别索引
     float getPredictionConfidence() const { return max_confidence_; } // 获取预测类别置信度
+    float getClassProbability(int16_t class_index) const
+    {
+        return (class_index >= 0 && class_index < NCNN_OUTPUT_CLASS_NUM)
+            ? class_probabilities_[class_index] : 0.0f;
+    }
     const char* getPredictionLabel() const; // 获取预测类别标签
     int16_t getFrameCount() const { return frame_count_; } // 获取已处理帧数
     long long getLastInferenceTime() const { return last_inference_time_us_; } // 获取上次推理耗时（微秒）
@@ -230,7 +234,7 @@ public:
     void SetNormalize(const float mean_vals[3], const float norm_vals[3]);
 private:
     bool preprocessImage(); // 图像预处理函数：缩放、BGR→RGB、from_pixels、归一化
-    void parseOutput(const ncnn::Mat& logits); // 模型输出解析函数：Argmax + 多数投票滤波
+    void parseOutput(const ncnn::Mat& logits); // 模型输出解析函数：原始Softmax + Argmax
     ncnn::Net                 net_;              // NCNN网络
     std::vector<std::string>  labels_;           // 类别标签
     bool                     initialized_;      // 初始化标志
@@ -242,7 +246,6 @@ private:
     float                    norm_vals_[3];
     std::string              input_name_;
     std::string              output_name_;
-    MajorityVoteFilter*      majority_filter_;  // 多数投票滤波器指针
     cv::Mat src_img_; // 原始摄像头图像（BGR格式）
     cv::Mat resized_img_; // 模型输入尺寸的图像
     cv::Mat rgb_img_; // BGR转RGB后的图像
@@ -254,6 +257,7 @@ private:
     long long last_inference_time_us_; // 上次推理耗时（微秒）
     int16_t max_index_; // 模型输出的最大置信度类别索引
     float max_confidence_; // 模型输出的最大置信度值
+    float class_probabilities_[NCNN_OUTPUT_CLASS_NUM]; // 当前帧原始六小类Softmax概率
     ncnn::Mat ncnn_input_; // NCNN输入矩阵（from_pixels + normalize后的结果）
 };
 //=================================================== NCNN =================================================
