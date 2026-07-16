@@ -108,9 +108,11 @@ void debug_information::detour_debug(uint16_t time)
             const int16_t middle_column = middle_line.middle[DETOUR_ANGLE_LINE].column;
             static const char* kTypeName[] = {"无", "左绕行", "右绕行", "直行"};
             static const char* kPhaseName[] = {"退出", "转向", "保持", "回正"};
-            printf("\033[33m[绕行] 方向:%s 阶段:%s 前瞻行:%d 偏差:%.1f 差分:%.1f 冷却:%d\033[0m\r\n",
+            printf("\033[33m[绕行] 方向:%s 阶段:%s mid_col:%d 偏差:%.1f yaw_rate:%.1f ret_img:%.1f entry:%.1f 命中:%d/5 冷却:%d\033[0m\r\n",
                    kTypeName[detour.type], kPhaseName[detour.phase], middle_column,
-                   differ.differ_far, differ.raw_delta, detour.exit_cool_count);
+                   differ.differ_far, detour.avg_yaw_rate,
+                   detour.return_image_differ, detour.entry_differ_far,
+                   detour.return_match_count, detour.exit_cool_count);
             printf("\033[33m[绕行PID] 偏差环{误差:%.1f P:%.1f I:%.1f D:%.1f 目标角速度:%.1f} "
                    "角速度环{角速度:%.1f 误差:%.1f P:%.1f I:%.1f D:%.1f 转向量:%.1f} "
                    "轮速{目标:%.1f/%.1f 实际:%.1f/%.1f}\033[0m\r\n",

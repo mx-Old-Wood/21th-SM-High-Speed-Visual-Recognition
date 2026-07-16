@@ -8,7 +8,7 @@ boundary_t boundary;
 white_column_t longest_white_column;
 middle_line_t middle_line;
 // 远端/BLDC/环岛 前瞻行查表
-// ======================= 80 100 120 140 150 160 170 180 190 200 ===================== //
+// ========================= 80 100 120 140 150 160 170 180 190 200 ======================= //
 uint8_t far_prospect[]    = {62, 61, 60, 58, 57, 56, 55, 54, 53, 52};
 uint8_t island_prospect[] = {60, 59, 58, 56, 55, 54, 53, 52, 51, 50};
 uint8_t BLDC_prospect[]   = {46, 46, 46, 46, 46, 46, 46, 46, 46, 46};
@@ -646,12 +646,6 @@ void differ_t::deal_differ(void)
     calculate_BLDC(); // BLDC
     // calculate decision differ
     differ_decision = differ_far;
-    // 绕行RETURN阶段（陀螺仪兜底）：偏差已在calculate_far中由turn_yaw直接算出，跳过图像PD
-    if (detour.phase == DETOUR_PHASE_RETURN)
-    {
-        last_differ_far = differ_far;
-        return;
-    }
     // image differ PID
     bool island_type = (island.left.active() || island.right.active());
     float image_differ_err = (island_type ? island_Kp[SET_DIFFER_TYPE] : differ_Kp[SET_DIFFER_TYPE]) * differ_far
@@ -701,7 +695,16 @@ void differ_t::calculate_far(void)
     else if (detour.phase == DETOUR_PHASE_RETURN)
     {
         far_line = DETOUR_ANGLE_LINE;
-        // 计算真实图像偏差（和正常循迹一样），供tick_return判断是否回到赛道
+        // 反向角速度转向：出去转多快，回来就多快，不依赖图像
+        float now_differ = -detour.avg_yaw_rate / angle_Kp;
+        now_differ = limit_value(now_differ, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
+        raw_delta = now_differ - last_raw_differ;
+        last_raw_differ = now_differ;
+        differ_far = FAR_DIFFER_FILTER * now_differ + (1 - FAR_DIFFER_FILTER) * last_differ_far;
+        differ_far = limit_value(differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
+        last_differ_far = differ_far;
+        detour.push_differ(differ_far);
+        // 同时算图像偏差供退出判断
         {
             uint8_t fc = 0;
             float fs = 0.0;
@@ -709,21 +712,12 @@ void differ_t::calculate_far(void)
             {
                 fc++;
                 if (ii <= middle_line.middle_end_row)
-                    fs += (ref_column - middle_line.middle[middle_line.middle_end_row].column);
+                    fs += (START_MIDDLE_COLUMN - middle_line.middle[middle_line.middle_end_row].column);
                 else
-                    fs += (ref_column - middle_line.middle[ii].column);
+                    fs += (START_MIDDLE_COLUMN - middle_line.middle[ii].column);
             }
             detour.return_image_differ = fs / fc;
         }
-        // 陀螺仪反向转角消偏
-        float now_differ = -detour.turn_yaw * DETOUR_RETURN_GYRO_GAIN;
-        now_differ = limit_value(now_differ, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
-        raw_delta = now_differ - last_raw_differ;
-        last_raw_differ = now_differ;
-        differ_far = FAR_DIFFER_FILTER * now_differ + (1 - FAR_DIFFER_FILTER) * last_differ_far;
-        differ_far = limit_value(differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
-        last_differ_far = differ_far;
-        detour.push_differ(differ_far); // 每帧维护滑动窗口
         return;
     }
     if (ramp.active()) // 坡道
@@ -747,6 +741,8 @@ void differ_t::calculate_far(void)
         }
         // 计算远端误差
         float now_differ = far_sum_differ/far_count;
+        if (detour.phase == DETOUR_PHASE_RETURN)
+            detour.return_image_differ = now_differ;
         raw_delta = now_differ - last_raw_differ; // 滤波前提取原始差分（微分先行）
         last_raw_differ = now_differ;
         differ_far = FAR_DIFFER_FILTER * now_differ + (1 - FAR_DIFFER_FILTER) * last_differ_far; // 互补滤波

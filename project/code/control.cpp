@@ -1,7 +1,7 @@
 #include "control.h"
 #include "sync_data.h"
 
-int16_t set_speed = 80; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -27,8 +27,8 @@ static uint16_t departure_time_count = 0;
 bldc_control_t BLDC_control = 
 {
     .start_lock = false,        // BLDC发车锁
-    // ================  80   100   120   140   150   160   170   180    190   200 ================ //
-    // ================ 500   500   500   500   500   600   650   650    680   750 ================ //
+    // ================  80   100   120   140   150   160   170   180   190   200 ================ //
+    // ================ 500   500   500   600   600   600   630   660   690   720 ================ //
     .bldc_constant_pwm = 600    // BLDC常规PWM
 };
 
@@ -150,7 +150,7 @@ void speed_calculate_dir(const sync_snapshot& snap)
         left_speed.set = 0.0;
         right_speed.set = 0.0;
         stop_count++;
-        if (stop_count >= 50) // T = T0 * 50
+        if (stop_count >= 100) // T = T0 * 50
         {
             stop.finish_stop_flag = 1;
             stop_count = 0;

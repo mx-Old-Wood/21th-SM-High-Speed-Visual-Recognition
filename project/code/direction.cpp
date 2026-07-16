@@ -23,14 +23,14 @@ float gyro_Kd = 1.6f;
 // 角度环 set_speed = 80
 float angle_Kp = 7.2f;
 float angle_Ki = 0.0f;
-float angle_Kd = 0.0f;
+float angle_Kd = 1.6f;
 // 偏差环
-// ==================  80    100   120  140  150   160   170   180   190   200 ================== //
-// ================== 500    500   500  500  500   600   170   180   190   200 ================== //
-float differ_Kp[] = { 1.0,  1.15, 1.25, 1.4, 1.5, 1.45, 1.48,  1.5, 1.53,  1.8};
-float differ_Kd[]  = { 0.0,  0.0,  0.0, 0.0, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
-float island_Kp[] = { 1.0,  1.25, 1.35, 1.5, 1.6, 1.45, 1.48,  1.5, 1.53,  1.9};
-float island_Kd[]  = { 0.0,  0.0,  0.0, 0.0, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
+// ==================  80   100   120   140   150   160   170   180   190   200 ================== //
+// ================== 500   500   500   600   600   600   630   660   690   720 ================== //
+float differ_Kp[] = { 1.0, 1.15, 1.25, 1.36, 1.44, 1.58, 1.62, 1.64, 1.69, 1.74};
+float differ_Kd[] = { 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
+float island_Kp[] = { 1.0, 1.25, 1.35, 1.48, 1.54, 1.66,  1.7, 1.72, 1.77, 1.82};
+float island_Kd[] = { 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
 // 滤波
 low_pass_filter_t gyro_yaw_filter;
 
@@ -233,8 +233,7 @@ void gyroscope_t::get_angle(void)
 void gyro_deal_element_t::deal(const sync_snapshot& snap)
 {
     bool island_active = snap.island_copy.left.active() || snap.island_copy.right.active();
-    bool detour_active = detour.active();
-    if (!island_active && !detour_active) return;
+    if (!island_active) return;
     gyro.get_angle();
     // 环岛偏航角累计
     {
@@ -255,9 +254,6 @@ void gyro_deal_element_t::deal(const sync_snapshot& snap)
             gyro_element.island += delta;
         }
     }
-    // 绕行偏航角累计（独立于环岛）
-    if (detour_active)
-        detour.tick_yaw(gyro.angle.yaw);
 }
 
 /**
@@ -321,6 +317,8 @@ void dir_inner_pid(void)
     const float output_ratio = detour.active() ? DETOUR_INNER_OUT : LIMIT_INNER_OUT;
     gyro_dir_inner.limit_integral = set_speed * integral_ratio;
     gyro_dir_inner.limit_actual_out = set_speed * output_ratio;
+    // TURN阶段采样角速度，RETURN时反向使用
+    detour.tick_yaw_rate(gyro.angular_velocity.yaw);
     // 角速度环
     float actual_filter = gyro_yaw_filter.apply(gyro.angular_velocity.yaw * GYRO_SCALE_FACTOR, INNER_FILTER_ALPHA);
     gyro_dir_inner.set    = differ_dir_outer.actual_out;

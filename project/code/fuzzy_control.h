@@ -9,7 +9,7 @@
 #define FZ_SPEED_MAX_RATIO      (1.1f)      // 最大速度比例（直道）
 #define FZ_ISLAND_MIN_SPEED     (0.85f)     // 环岛最小速度比例
 #define FZ_ISLAND_MAX_SPEED     (1.05f)     // 环岛最大速度比例
-#define FZ_DEC_MAX_STEP         (5.0f)      // 减速步进限幅
+#define FZ_DEC_MAX_STEP         (10.0f)     // 减速步进限幅
 #define FZ_ACC_MAX_STEP         (0.2f)      // 加速步进限幅
 #define FZ_EC_WINDOW            (10)        // EC 计算窗口（帧数，10×5ms=50ms）
 #define FZ_EC_WEIGHT            (0.8f)      // EC 在 danger 分数中的权重
