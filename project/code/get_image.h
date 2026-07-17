@@ -101,10 +101,6 @@ extern middle_line_t middle_line;
 #define FAR_DIFFER_MAX              (60.0)              // 60.0 远端偏差最大
 #define BLDC_DIFFER_MAX             (30.0)              // 30.0 BLDC偏差最大
 #define IMAGE_DIFFER_MAX            (240.0)             // 240.0 图像偏差最大
-#define DETOUR_DIFFER_MAX           (20.0)              // 20.0 绕行补偿最大偏差
-#define DETOUR_TURN_COMPENSATION    (0.3)               // 绕行补偿系数
-#define DETOUR_RETURN_COMPENSATION  (0.3)               // 回来补偿系数
-#define DETOUR_MIN_DIFFER           (12.0)              // 最小补偿误差
 #define PID_DIFFER_MAX              (480.0)             // 480.0 PID图像偏差最大
 #define RAMP_MAX_DIFFER             (20.0)              // 坡道偏差最大值
 #define ISLAND_MIN_DIFFER           (8.0)               // 环岛偏差最小值

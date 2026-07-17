@@ -670,46 +670,48 @@ void differ_t::calculate_far(void)
         // 绕行: 固定60行，左绕减左边界，右绕减右边界，无效时保持上次
         uint8_t far_line = DETOUR_ANGLE_LINE;
         float now_differ = differ_far;
-        float detour_compensation = (detour.phase == DETOUR_PHASE_TURN) ? DETOUR_TURN_COMPENSATION : DETOUR_RETURN_COMPENSATION;
         if (detour.type == DETOUR_TURN_LEFT && boundary.left[far_line].flag == 1)
         {
-            now_differ = START_MIDDLE_COLUMN - boundary.left[far_line].column;
-            float detour_delta = limit_value(detour.detour_differ * detour_compensation, DETOUR_DIFFER_MAX, -DETOUR_DIFFER_MAX);
-            if (detour_delta > DETOUR_MIN_DIFFER) // 在左侧
-                now_differ -= detour_delta;
-            else if (detour_delta < -DETOUR_MIN_DIFFER) // 在右侧
-                now_differ += detour_delta;
+            now_differ = ref_column - boundary.left[far_line].column;
         }
         else if (detour.type == DETOUR_TURN_RIGHT && boundary.right[far_line].flag == 1)
         {
-            now_differ = START_MIDDLE_COLUMN - boundary.right[far_line].column;
-            float detour_delta = limit_value(detour.detour_differ * detour_compensation, DETOUR_DIFFER_MAX, -DETOUR_DIFFER_MAX);
-            if (detour_delta > DETOUR_MIN_DIFFER) // 在左侧
-                now_differ += detour_delta;
-            else if (detour_delta < -DETOUR_MIN_DIFFER) // 在右侧
-                now_differ -= detour_delta;
+            now_differ = ref_column - boundary.right[far_line].column;
         }
-        now_differ = limit_value(now_differ, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
-        // 渐变过渡: 从正常循迹偏差平滑切入绕行边界偏差，消方向盘突变
-        if (detour.trans_count > 0)
+        now_differ = limit_value(now_differ, DETOUR_MAX_DIFFER, -DETOUR_MAX_DIFFER);
+        float detour_delta = limit_value(detour.detour_differ * DETOUR_TURN_COMPENSATION, DETOUR_DIFFER_MAX, -DETOUR_DIFFER_MAX);
+        now_differ += detour_delta; // 修正转向
+        raw_delta = now_differ - last_raw_differ;
+        last_raw_differ = now_differ;
+        differ_far = FAR_DIFFER_FILTER * now_differ + (1 - FAR_DIFFER_FILTER) * last_differ_far;
+        differ_far = limit_value(differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
+        last_differ_far = differ_far;
+    }
+    else if (detour.phase == DETOUR_PHASE_RETURN)
+    {
+        // 回正阶段: 与正常循迹相同计算方式，方便加偏置
+        int16_t i = 0;
+        uint8_t far_count = 0;
+        float far_sum_differ = 0.0;
+        for (i = far_line; i >= (far_line - 4); i--)
         {
-            detour.trans_count--;
-            float t = 1.0f - detour.trans_count / 5.0f;
-            float target = now_differ;
-            // 首帧锁定历史状态，消除 raw_delta 瞬跳
-            if (detour.trans_count == 4)
-            {
-                last_raw_differ = detour.entry_differ_far;
-                last_differ_far = detour.entry_differ_far;
-            }
-            now_differ = detour.entry_differ_far * (1.0f - t) + target * t;
-            if (detour.trans_count == 0)
-            {
-                last_raw_differ = now_differ;
-                last_differ_far = now_differ;
-            }
+            far_count++;
+            if (i <= middle_line.middle_end_row)
+                far_sum_differ += (ref_column - middle_line.middle[middle_line.middle_end_row].column);
+            else
+                far_sum_differ += (ref_column - middle_line.middle[i].column);
         }
-
+        float now_differ = far_sum_differ / far_count;
+        if(detour.type == DETOUR_TURN_LEFT && detour.detour_differ > DETOUR_COMPENSATION_VALUE)
+        {
+            now_differ = limit_value(now_differ, -DETOUR_MIN_DIFFER, -DETOUR_MAX_DIFFER);
+        }
+        else if(detour.type == DETOUR_TURN_RIGHT && detour.detour_differ < -DETOUR_COMPENSATION_VALUE)
+        {
+            now_differ = limit_value(now_differ, DETOUR_MAX_DIFFER, DETOUR_MIN_DIFFER);
+        }
+        float detour_delta = limit_value(detour.detour_differ * DETOUR_RETURN_COMPENSATION, DETOUR_DIFFER_MAX, -DETOUR_DIFFER_MAX);
+        now_differ += detour_delta; // 修正转向
         raw_delta = now_differ - last_raw_differ;
         last_raw_differ = now_differ;
         differ_far = FAR_DIFFER_FILTER * now_differ + (1 - FAR_DIFFER_FILTER) * last_differ_far;

@@ -293,13 +293,12 @@ void thread_image_control()
                     const bool island_block_red = (island.left.active() && island.left.type != ISLAND_TYPE3) || (island.right.active() && island.right.type != ISLAND_TYPE3);
                     const bool red_detection_allowed = integral_limit_flag && !roadblock.active() && (detour.active() || (!island_block_red && !detour.cool()));
                     if (red_detection_allowed)
-                    {
                         update_red_detection_image_chain();
-                        if (detour.active())
-                            detour.red_visible = stop.detect_RGB_red;
-                    }
                     else if (!detour.active())
                         stop.detect_RGB_red = false;
+
+                    if (detour.active())
+                        detour.red_visible = stop.detect_RGB_red;
                     // 当前帧的图像、边线和红框已对齐，模型线程可开始读取。
                     red_frame_lock.unlock();
                     // 发布双缓冲快照供速度/陀螺仪线程读取
@@ -438,9 +437,7 @@ void thread_model()
             // 退出绕行后冷却帧递减
             detour.tick_cool();
             // 红色色块已在图像线程检测完毕，此处只读 Red 做推理
-            if (detour.active())
-                detour.red_visible = stop.detect_RGB_red;
-            else if (model_type == 0 && Red.found &&
+            if (model_type == 0 && Red.found &&
                      Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA &&
                      Active_classifier.captureFrame())
             {
