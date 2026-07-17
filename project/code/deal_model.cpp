@@ -44,7 +44,7 @@ unsigned int g_red_quad_pick_counts[RedQuadSourceCount] = {0};
 unsigned int g_red_quad_pick_total = 0;          // 总选中次数
 bool g_red_loose_precheck_latched = false;       // 宽松预检触发日志锁存,避免连续刷屏
 bool g_red_detection_chain_reset_request = false; // 轻量检测后,下次严格检测前重置严格链路平滑状态
-bool g_red_fast_log_latched = false;             // 同一红块检测过程只输出一次粗检命中
+bool g_red_fast_log_latched = false;             // 同一红块检测过程只输出一次趋势结果
 uint8_t g_red_fast_log_idle_frames = 0;
 
 struct LooseRedResult
@@ -55,6 +55,148 @@ struct LooseRedResult
     double cx = 0.0;
     double cy = 0.0;
 };
+
+enum class FastRedShadowKind : uint8_t
+{
+    PanelLike,
+    ObstacleLike,
+    Unknown,
+};
+
+struct FastRedShadowTrack
+{
+    bool active = false;
+    uint8_t samples = 0;
+    FastRedResult first;
+    FastRedResult previous;
+    FastRedResult latest;
+    float max_center_step = 0.0f;
+};
+
+FastRedShadowTrack g_fast_red_shadow_track;
+
+float fast_red_growth_ratio(int current, int first)
+{
+    return static_cast<float>(current) / static_cast<float>(std::max(first, 1));
+}
+
+const char* fast_red_shadow_kind_name(FastRedShadowKind kind)
+{
+    switch (kind)
+    {
+        case FastRedShadowKind::PanelLike: return "PANEL_LIKE";
+        case FastRedShadowKind::ObstacleLike: return "OBSTACLE_LIKE";
+        default: return "UNKNOWN";
+    }
+}
+
+FastRedShadowKind classify_fast_red_shadow(const FastRedShadowTrack& track)
+{
+    const FastRedResult& first = track.first;
+    const FastRedResult& latest = track.latest;
+    float width_growth = fast_red_growth_ratio(latest.width, first.width);
+    float height_growth = fast_red_growth_ratio(latest.height, first.height);
+    float continuity_limit = std::max(14.0f, 0.45f * std::max(first.width, latest.width));
+    bool center_continuous = track.max_center_step <= continuity_limit;
+
+    // 横向窄条且面积增长不由高度单独主导，更像绕行标志底部红条。
+    bool panel_shape = latest.aspect >= 1.65f &&
+                       latest.fill_ratio >= 0.22f &&
+                       latest.height <= std::max(18, static_cast<int>(latest.width * 0.70f));
+    bool panel_growth = track.samples < 2 ||
+                        height_growth <= std::max(1.85f, width_growth * 1.45f);
+    if (center_continuous && panel_shape && panel_growth)
+        return FastRedShadowKind::PanelLike;
+
+    // 近似方块，或接近过程中高度增长明显快于宽度，更像红色避障物。
+    bool obstacle_shape = latest.aspect <= 1.25f && latest.fill_ratio >= 0.28f;
+    bool vertical_growth = track.samples >= 2 &&
+                           height_growth >= 1.35f &&
+                           height_growth > width_growth * 1.25f &&
+                           latest.aspect < 1.65f;
+    if (center_continuous && (obstacle_shape || vertical_growth))
+        return FastRedShadowKind::ObstacleLike;
+
+    return FastRedShadowKind::Unknown;
+}
+
+void finish_fast_red_shadow_track(void)
+{
+    FastRedShadowTrack& track = g_fast_red_shadow_track;
+    if (!track.active)
+        return;
+
+    if (!g_red_fast_log_latched)
+    {
+        const FastRedResult& first = track.first;
+        const FastRedResult& latest = track.latest;
+        float area_growth = fast_red_growth_ratio(latest.estimated_area, first.estimated_area);
+        float width_growth = fast_red_growth_ratio(latest.width, first.width);
+        float height_growth = fast_red_growth_ratio(latest.height, first.height);
+        float center_move = latest.center_x - first.center_x;
+        float continuity_limit = std::max(14.0f, 0.45f * std::max(first.width, latest.width));
+        bool center_continuous = track.max_center_step <= continuity_limit;
+        FastRedShadowKind kind = classify_fast_red_shadow(track);
+
+        printf("[FAST RED] samples=%u first_area=%d area=%d growth=%.2f "
+               "box=(%d,%d,%d,%d) aspect=%.2f fill=%.2f bottom=%d "
+               "width_growth=%.2f height_growth=%.2f bottom_move=%d "
+               "center_move=%.1f max_center_step=%.1f continuous=%d kind=%s\n",
+               static_cast<unsigned int>(track.samples),
+               first.estimated_area, latest.estimated_area, area_growth,
+               latest.left, latest.top, latest.width, latest.height,
+               latest.aspect, latest.fill_ratio, latest.bottom,
+               width_growth, height_growth, latest.bottom - first.bottom,
+               center_move, track.max_center_step, center_continuous ? 1 : 0,
+               fast_red_shadow_kind_name(kind));
+        g_red_fast_log_latched = true;
+    }
+
+    track = FastRedShadowTrack();
+}
+
+void update_fast_red_shadow_track(const FastRedResult& result)
+{
+    FastRedShadowTrack& track = g_fast_red_shadow_track;
+    if (!result.found)
+    {
+        finish_fast_red_shadow_track();
+        return;
+    }
+    if (g_red_fast_log_latched)
+        return;
+
+    if (track.active)
+    {
+        float center_limit = std::max(24.0f, 0.75f * std::max(track.latest.width, result.width));
+        int bottom_limit = std::max(18, 2 * std::max(track.latest.height, result.height));
+        bool same_candidate = std::fabs(result.center_x - track.latest.center_x) <= center_limit &&
+                              std::abs(result.bottom - track.latest.bottom) <= bottom_limit;
+        if (!same_candidate)
+            finish_fast_red_shadow_track();
+    }
+
+    if (!track.active)
+    {
+        track.active = true;
+        track.samples = 1;
+        track.first = result;
+        track.previous = result;
+        track.latest = result;
+        track.max_center_step = 0.0f;
+    }
+    else
+    {
+        track.max_center_step = std::max(
+            track.max_center_step, std::fabs(result.center_x - track.previous.center_x));
+        track.previous = result;
+        track.latest = result;
+        track.samples++;
+    }
+
+    if (track.samples >= 3)
+        finish_fast_red_shadow_track();
+}
 
 void clear_formal_red_result(void)
 {
@@ -113,8 +255,10 @@ static inline bool is_red_bgr565_fast(uint16_t pixel)
 }
 
 bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
-                                         int16_t min_col, int16_t max_col)
+                                         int16_t min_col, int16_t max_col,
+                                         FastRedResult& result)
 {
+    result = FastRedResult();
     auto detect_start = std::chrono::high_resolution_clock::now();
     auto update_detect_time = [&]()
     {
@@ -144,6 +288,10 @@ bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
     int hit_rows = 0;
     int best_run = 0;
     int bottom_row = 0;
+    int top_row = UVC_HEIGHT;
+    int left_col = UVC_WIDTH;
+    int right_col = -1;
+    long long center_sum = 0;
 
     for (int16_t r = row_min; r < row_max; r += RED_FAST_ROW_STEP)
     {
@@ -155,6 +303,9 @@ bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
         int row_red = 0;
         int row_run = 0;
         int row_best_run = 0;
+        int row_left_col = UVC_WIDTH;
+        int row_right_col = -1;
+        long long row_center_sum = 0;
         const uint16_t* row_ptr = rgb_image_ptr + r * UVC_WIDTH;
         for (int16_t c = left_bound; c < right_bound; c += RED_FAST_COL_STEP)
         {
@@ -163,6 +314,9 @@ bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
                 row_red++;
                 row_run++;
                 row_best_run = std::max(row_best_run, row_run);
+                row_left_col = std::min<int>(row_left_col, c);
+                row_right_col = std::max<int>(row_right_col, c);
+                row_center_sum += c;
             }
             else
             {
@@ -176,6 +330,10 @@ bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
             bottom_row = r;
             total_red += row_red;
             best_run = std::max(best_run, row_best_run);
+            top_row = std::min<int>(top_row, r);
+            left_col = std::min(left_col, row_left_col);
+            right_col = std::max(right_col, row_right_col);
+            center_sum += row_center_sum;
         }
     }
 
@@ -183,6 +341,25 @@ bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
                  (hit_rows >= RED_FAST_MIN_HIT_ROWS) &&
                  (best_run >= RED_FAST_MIN_RUN) &&
                  (bottom_row >= RED_FAST_MIN_BOTTOM_ROW);
+    result.found = found;
+    result.sampled_pixels = total_red;
+    result.estimated_area = total_red * RED_FAST_ROW_STEP * RED_FAST_COL_STEP;
+    if (total_red > 0 && right_col >= left_col && bottom_row >= top_row)
+    {
+        result.top = top_row;
+        result.bottom = bottom_row;
+        result.left = left_col;
+        result.right = std::min(UVC_WIDTH - 1, right_col + RED_FAST_COL_STEP - 1);
+        result.width = result.right - result.left + 1;
+        result.height = result.bottom - result.top + RED_FAST_ROW_STEP;
+        result.aspect = static_cast<float>(result.width) /
+                        static_cast<float>(std::max(result.height, 1));
+        int box_area = std::max(1, result.width * result.height);
+        result.fill_ratio = std::clamp(
+            static_cast<float>(result.estimated_area) / static_cast<float>(box_area),
+            0.0f, 1.0f);
+        result.center_x = static_cast<float>(center_sum) / static_cast<float>(total_red);
+    }
     update_detect_time();
     return found;
 #else
@@ -190,6 +367,7 @@ bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
     (void)max_row;
     (void)min_col;
     (void)max_col;
+    result.found = true;
     update_detect_time();
     return true;
 #endif
@@ -1089,15 +1267,15 @@ static bool validate_red_strip(const cv::Mat& mask_img,
 } // namespace
 
 bool detect_red_block_precheck_fast(int16_t min_row, int16_t max_row,
-                                    int16_t min_col, int16_t max_col)
+                                    int16_t min_col, int16_t max_col,
+                                    FastRedResult* result)
 {
+    FastRedResult current;
     bool found = detect_red_block_precheck_fast_impl(
-        min_row, max_row, min_col, max_col);
-    if (found && !g_red_fast_log_latched)
-    {
-        printf("[SUCCESS] Fast Red Block Found! [IMAGE FAST PRECHECK]\n");
-        g_red_fast_log_latched = true;
-    }
+        min_row, max_row, min_col, max_col, current);
+    if (result != nullptr)
+        *result = current;
+    update_fast_red_shadow_track(current);
     return found;
 }
 
@@ -2323,20 +2501,35 @@ void update_red_detection_image_chain(void)
 #endif
     bool run_strict_red_detect = true;
     bool fast_red_detected = false;
-    if (!use_light_red_detect && !detour_active_now && model_type == 0 &&
-        !stop.detect_RGB_red && !Red.found)
+    bool fast_red_observed = false;
+    bool fast_pre_detour = !use_light_red_detect && !detour_active_now && model_type == 0;
+    bool fast_behavior_gate = fast_pre_detour && !stop.detect_RGB_red && !Red.found;
+    if (fast_pre_detour)
     {
-        fast_red_detected = detect_red_block_precheck_fast(
-            red_min_row, red_max_row, red_min_col, red_max_col);
-        run_strict_red_detect = fast_red_detected;
-        if (!run_strict_red_detect)
+        FastRedResult fast_result;
+        fast_red_observed = detect_red_block_precheck_fast(
+            red_min_row, red_max_row, red_min_col, red_max_col, &fast_result);
+
+        // 只有原有门控允许时，粗检结果才能触发严格检测和提前减速。
+        // 其余帧的快速扫描仅供三帧趋势统计，不改变任何控制状态。
+        if (fast_behavior_gate)
         {
-            stop.detect_RGB_red = false;
-            model_coord_flag = 0;
-            clear_formal_red_result();
-            zero_quad(Red.quad);
-            zero_quad(Red.panel_quad);
+            fast_red_detected = fast_red_observed;
+            run_strict_red_detect = fast_red_detected;
+            if (!run_strict_red_detect)
+            {
+                stop.detect_RGB_red = false;
+                model_coord_flag = 0;
+                clear_formal_red_result();
+                zero_quad(Red.quad);
+                zero_quad(Red.panel_quad);
+            }
         }
+    }
+    else
+    {
+        // 模型已出结果或已进入绕行时，以当前累积帧数结算一次影子分类。
+        finish_fast_red_shadow_track();
     }
 
     if (use_light_red_detect)
@@ -2350,7 +2543,7 @@ void update_red_detection_image_chain(void)
 
     bool red_chain_idle = !detour_active_now && !detour.cool() &&
                           !stop.detect_RGB_red && !Red.found &&
-                          model_type == 0;
+                          model_type == 0 && !fast_red_observed;
     if (red_chain_idle)
     {
         if (g_red_fast_log_idle_frames < kFastRedLogRearmFrames)

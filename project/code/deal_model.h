@@ -48,6 +48,22 @@ struct FindBlockResult // 寻找红色色块结果结构体
     float panel_score;              // 上方面板候选得分，供ROI融合时决定信任度
 };
 
+struct FastRedResult
+{
+    bool found = false;
+    int sampled_pixels = 0;         // 按快速检测步进采样到的红色点数
+    int estimated_area = 0;          // 采样点数按行列步进换算的像素面积
+    int top = 0;
+    int bottom = 0;
+    int left = 0;
+    int right = 0;
+    int width = 0;
+    int height = 0;
+    float aspect = 0.0f;
+    float fill_ratio = 0.0f;
+    float center_x = 0.0f;
+};
+
 enum RedRoiStrategyId
 {
     RedRoiStrategyNone = 0,
@@ -91,7 +107,8 @@ extern RedRuntimeState g_red_runtime;
 #define g_red_roi_locked_valid      (g_red_runtime.locked_valid)
 
 bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col);      // 搜索红色色块
-bool detect_red_block_precheck_fast(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // RGB565赛道域粗检,命中即提前减速
+bool detect_red_block_precheck_fast(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col,
+                                    FastRedResult* result = nullptr); // RGB565赛道域粗检,命中即提前减速
 bool detect_red_block_light(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 轻量红色检测,仅维护减速/绕行红块状态
 void update_red_detection_image_chain(void); // 图像线程在边线/元素处理后更新红块状态
 float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col);   // 搜索绿色色块
