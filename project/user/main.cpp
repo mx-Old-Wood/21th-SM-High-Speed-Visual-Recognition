@@ -296,6 +296,20 @@ void thread_image_control()
                     }
                     search_image_edge();
                     middle_line.obtain_middle_line(boundary);
+                    // 避障安全层：绕行TURN阶段也保持检测，KEEP/RETURN（出去阶段）不检测（边界异常易误判）
+                    {
+                        bool no_zebra  = !zebra_line.detecte_type();
+                        bool no_cross  = !crossroad.active();
+                        bool no_ramp   = !ramp.active();
+                        bool no_island = island.left.none_type() && island.right.none_type();
+                        bool detour_exit = (detour.phase == DETOUR_PHASE_KEEP || detour.phase == DETOUR_PHASE_RETURN);
+                        if (!detour_exit && no_zebra && no_cross && no_ramp && no_island)
+                        {
+                            search_roadblock();
+                            if (roadblock.active())
+                                detour.reset_state();
+                        }
+                    }
                     debug_information::detour_debug(5);
                     const bool red_detection_allowed = integral_limit_flag &&
                         !roadblock.active() &&

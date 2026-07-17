@@ -1452,15 +1452,16 @@ void judge_element(void)
 {
     /************************************************************
      *   元素判断顺序
-     *   斑马线 -> 十字路口 -> 坡道 -> 避障 -> 环岛 -> 直道
+     *   斑马线 -> 十字路口 -> 坡道 -> 环岛 -> 直道
+     *   避障已提升为安全层，在 search_image_edge() 之后独立调用
      *   已有元素判断时不进行其余元素判断，降低元素判断之间的干扰，直道除外(十字补线之后可以当作直道)
      ************************************************************/
     // 发车防误判：里程不足时不判断元素
     if (start_misjudge_element())
         return;
-    // 速度线程累计RETURN里程；图像线程在此消费达标标志并退出绕行
+    // 绕行RETURN阶段里程计数，达标后自动退出绕行
     detour.tick_return();
-    // 绕行TURN阶段不判断任何元素，KEEP/RETURN阶段恢复正常元素判断（如十字补线）
+    // 绕行TURN阶段不判断元素（避障已提升为安全层，在外层独立执行），KEEP/RETURN阶段恢复正常元素判断（如十字补线）
     if (detour.phase == DETOUR_PHASE_TURN)
         return;
     if (integral_limit_flag == 1 || element_debug == 1)
@@ -1486,9 +1487,6 @@ void judge_element(void)
         // 坡道（需斑马线未确认、十字/避障/环岛未触发）
         if (no_zebra && no_cross && no_roadblock && no_island)
             search_ramp();
-        // 避障（需斑马线未确认、十字/坡道/环岛未触发）
-        if (no_zebra && no_cross && no_ramp && no_island)
-            search_roadblock();
         // 左环岛（需斑马线未确认、十字/坡道/避障/右环岛未触发）
         if (no_zebra && no_cross && no_ramp && no_roadblock && island.right.none_type())
             search_left_island();
