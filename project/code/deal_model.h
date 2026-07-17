@@ -8,9 +8,31 @@
 #define  MIN_START_AERA             (2000.0)    // 最小发车面积阈值 2000.0 ( < 4000 )
 #define  MIN_AREA                   (5.0)       // 最小色块面积，过滤噪声轮廓
 #define  MAX_AREA                   (1840.0)    // 最大色块面积 15cm 840.0
-#define  DEAL_MODEL_AREA            (60.0)      // 模型识别最小面积阈值 彩钻风100 35cm,灵眼100 30cm
-#define  MAX_MODEL_AREA             (600.0)     // 模型识别最大面积阈值 20cm 600.0
+#define  DEAL_MODEL_AREA            (60.0)     // 模型识别最小面积阈值 彩钻风100 35cm,灵眼100 30cm
+#define  MAX_MODEL_AREA             (1000.0)     // 模型识别最大面积阈值 20cm 600.0
 #define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
+#define  RED_DETECT_MIN_ROW         (80)        // 红块检测向上扩展,提前发现远处障碍
+#define  RED_DETECT_MAX_ROW         (180)       // 红块检测最大行,保持现有近处范围
+#define  ENABLE_RED_FAST_PRECHECK   (1)         // 图像链路赛道域RGB565粗检,命中即减速并运行严格检测
+#define  RED_FAST_ROW_STEP          (1)         // 快速粗检行步进,降低常态CPU占用
+#define  RED_FAST_COL_STEP          (2)         // 快速粗检列步进,降低常态CPU占用
+#define  RED_FAST_MIN_TOTAL_PIXELS  (10)        // 快速粗检最小红色采样点数
+#define  RED_FAST_MIN_HIT_ROWS      (2)         // 至少跨两个采样行,拒绝单行噪点
+#define  RED_FAST_MIN_ROW_PIXELS    (5)         // 快速粗检单行最小红色采样点数
+#define  RED_FAST_MIN_RUN           (3)         // 快速粗检单行最小连续红色采样点数
+#define  RED_FAST_MIN_BOTTOM_ROW    (80)        // 最远允许触发行,与红块检测区第80行对齐
+#define  ENABLE_RED_LOOSE_PRECHECK  (1)         // HSV轻量检测,用于绕行后维护红块状态
+#define  ENABLE_RED_LOOSE_EARLY_SLOWDOWN (0)    // 严格检测失败后不再用宽松检测直接触发提前减速
+#define  ENABLE_RED_LIGHT_AFTER_MODEL (1)       // 绕行模型已输出后,使用轻量红检测维护红块状态
+#define  RED_LOOSE_MIN_AREA         (30.0f)     // 宽松/轻量检测最小轮廓面积,过滤赛道红色小噪点
+#define  RED_LOOSE_MAX_AREA         (2200.0f)   // 宽松/轻量检测最大轮廓面积
+#define  RED_LOOSE_MIN_WIDTH        (16)        // 宽松/轻量检测最小外接框宽度
+#define  RED_LOOSE_MIN_HEIGHT       (6)         // 宽松/轻量检测最小外接框高度
+#define  RED_LOOSE_MIN_BOTTOM_ROW   (92)        // 宽松/轻量检测最小底边行号,过滤靠上的远处/噪点误触发
+#define  RED_LOOSE_MIN_ASPECT       (1.25f)     // 宽松/轻量检测最小宽高比,红条应偏横向
+#define  RED_LOOSE_CENTER_TOLERANCE (0.04f)     // 宽松/轻量检测中心容差
+#define  RED_LOOSE_ROW_EXPAND_UP    (22)        // 宽松/轻量检测向上扩展像素
+#define  RED_LOOSE_COL_EXPAND       (12)        // 宽松/轻量检测左右扩展像素
 
 struct FindBlockResult // 寻找红色色块结果结构体
 {
@@ -69,6 +91,9 @@ extern RedRuntimeState g_red_runtime;
 #define g_red_roi_locked_valid      (g_red_runtime.locked_valid)
 
 bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col);      // 搜索红色色块
+bool detect_red_block_precheck_fast(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // RGB565赛道域粗检,命中即提前减速
+bool detect_red_block_light(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 轻量红色检测,仅维护减速/绕行红块状态
+void update_red_detection_image_chain(void); // 图像线程在边线/元素处理后更新红块状态
 float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col);   // 搜索绿色色块
 //=================================================== 色块识别 =================================================
 
@@ -83,7 +108,6 @@ float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int1
 #define  MODEL_ROI_WARP_INTERP      (cv::INTER_LINEAR) // 几何归一化插值方式，兼顾自然边缘与细节保留
 #define  MODEL_ROI_RESIZE_INTERP    (cv::INTER_LANCZOS4) // ROI缩放插值方式，提升小目标细节保留
 #define  MODEL_ROI_EXTRA_PAD        (4)          // 几何归一化前额外安全边，降低边缘被截概率
-#define  CONFIDENCE_THRESHOLD       (0.5f)       // 置信度阈值，低于此值的预测直接丢弃（0~1）
 #define  MAJORITY_FILTER_SIZE       (4)          // 多数投票滤波窗口大小
 
 enum image_categories
@@ -189,7 +213,7 @@ class NCNNCameraClassifier // NCNN模型处理类
 public:
     NCNNCameraClassifier(); // 构造函数
     ~NCNNCameraClassifier(); // 析构函数
-    void resetMajorityFilter(); //重置多数投票滤波器
+    void resetMajorityFilter(); // 兼容现有调用：清除当前原始预测，不再维护NCNN投票窗口
     bool init(); // 初始化NCNN模型处理器
     bool captureFrame(); // 捕获当前摄像头帧，调用extract_model_roi提取ROI
     bool runInference(); // 运行模型推理，返回是否成功
@@ -197,6 +221,11 @@ public:
     bool save_current_training_pack_jpgs(const char *path_prefix = nullptr, int quality = 95) const; // 保存原图/几何归一化中间图/最终ROI三份JPG
     int16_t getPredictionIndex() const { return max_index_; } // 获取预测类别索引
     float getPredictionConfidence() const { return max_confidence_; } // 获取预测类别置信度
+    float getClassProbability(int16_t class_index) const
+    {
+        return (class_index >= 0 && class_index < NCNN_OUTPUT_CLASS_NUM)
+            ? class_probabilities_[class_index] : 0.0f;
+    }
     const char* getPredictionLabel() const; // 获取预测类别标签
     int16_t getFrameCount() const { return frame_count_; } // 获取已处理帧数
     long long getLastInferenceTime() const { return last_inference_time_us_; } // 获取上次推理耗时（微秒）
@@ -208,7 +237,7 @@ public:
     void SetNormalize(const float mean_vals[3], const float norm_vals[3]);
 private:
     bool preprocessImage(); // 图像预处理函数：缩放、BGR→RGB、from_pixels、归一化
-    void parseOutput(const ncnn::Mat& logits); // 模型输出解析函数：Argmax + 多数投票滤波
+    void parseOutput(const ncnn::Mat& logits); // 模型输出解析函数：原始Softmax + Argmax
     ncnn::Net                 net_;              // NCNN网络
     std::vector<std::string>  labels_;           // 类别标签
     bool                     initialized_;      // 初始化标志
@@ -220,7 +249,6 @@ private:
     float                    norm_vals_[3];
     std::string              input_name_;
     std::string              output_name_;
-    MajorityVoteFilter*      majority_filter_;  // 多数投票滤波器指针
     cv::Mat src_img_; // 原始摄像头图像（BGR格式）
     cv::Mat resized_img_; // 模型输入尺寸的图像
     cv::Mat rgb_img_; // BGR转RGB后的图像
@@ -232,6 +260,7 @@ private:
     long long last_inference_time_us_; // 上次推理耗时（微秒）
     int16_t max_index_; // 模型输出的最大置信度类别索引
     float max_confidence_; // 模型输出的最大置信度值
+    float class_probabilities_[NCNN_OUTPUT_CLASS_NUM]; // 当前帧原始六小类Softmax概率
     ncnn::Mat ncnn_input_; // NCNN输入矩阵（from_pixels + normalize后的结果）
 };
 //=================================================== NCNN =================================================

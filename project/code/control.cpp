@@ -1,7 +1,7 @@
 #include "control.h"
 #include "sync_data.h"
 
-int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 100; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -71,16 +71,12 @@ void speed_control(const sync_snapshot& snap)
     right_speed.actual = (float)encoder.right;
     const bool departure_active = !integral_limit_flag;
     if (departure_active)
-        motor_departure();
-    else
-        speed_calculate_dir(snap);
-    // 红色检测时临时增强前馈系数，set骤降时产生更大的负向增量实现快速制动
-    float save_left_pin  = left_speed.forward.pin;
-    float save_right_pin = right_speed.forward.pin;
-    if (integral_limit_flag && stop.detect_RGB_red && !detour.active())
     {
-        left_speed.forward.pin  = RED_SPEED_FEEDFORWARD_PIN;
-        right_speed.forward.pin = RED_SPEED_FEEDFORWARD_PIN;
+        motor_departure();
+    }
+    else
+    {
+        speed_calculate_dir(snap);
     }
     const float left_out_before = left_speed.out;
     const float right_out_before = right_speed.out;
@@ -95,8 +91,6 @@ void speed_control(const sync_snapshot& snap)
         left_speed.increment = left_step;
         right_speed.increment = right_step;
     }
-    left_speed.forward.pin  = save_left_pin;
-    right_speed.forward.pin = save_right_pin;
     motor_control(7000);
 }
 

@@ -32,8 +32,8 @@ tiny_classifier_fp32.ncnn.bin
 | 线程 | 请求 CPU | 周期 | `SCHED_FIFO` 优先级 | 主要职责 |
 |---|---:|---:|---:|---|
 | `thread_speed_control` | 0 | 5 ms | 80 | 编码器采样、速度 PID、转向双环调度和电机输出 |
-| `thread_model` | 0 | 20 ms | 70 | 红色色块检测、ROI 生成、模型推理和绕行决策 |
-| `thread_image_control` | 0 | 15 ms | 60 | 采图、OTSU 二值化、边界/中线/赛道元素处理和图传 |
+| `thread_model` | 0 | 25 ms | 70 | ROI 生成、模型推理、大类聚合和绕行决策 |
+| `thread_image_control` | 0 | 15 ms | 60 | 采图、OTSU 二值化、边界/中线/赛道元素、红块检测和图传 |
 | `thread_gyro` | 0 | 10 ms | 50 | IMU 采样、四元数解算和角度积分 |
 | `thread_menu` | 0 | 50 ms | 30 | 菜单交互与绿色发车检测 |
 
@@ -56,12 +56,14 @@ UVC Camera
     |                                  v            v
     |                             speed thread   gyro thread
     |
-    +--> model thread --> 红块 ROI --> ncnn/TFLM --> detour 状态机
+    +--> image thread --> 赛道域红块粗检/严格检测
+                              |
+                              +--> model thread --> 红块 ROI --> ncnn/TFLM --> detour 状态机
                                                         |
 编码器 ------------------------------------------------+--> PWM/GPIO
 ```
 
-图像线程通过 `sync_data` 的双缓冲快照发布边界、中线和赛道元素，速度线程与陀螺仪线程在一个周期内读取同一份已发布数据。摄像头内部使用互斥锁保护帧缓冲；运行状态和遥控命令使用原子变量。其他历史共享状态仍包含 `volatile`/普通全局变量，继续扩展并发逻辑时应先明确唯一写入者，必要时改为原子变量或快照字段。
+图像线程通过 `sync_data` 的双缓冲快照发布边界、中线和赛道元素，速度线程与陀螺仪线程在一个周期内读取同一份已发布数据。摄像头内部使用互斥锁保护帧缓冲；红块状态与模型 ROI 使用独立互斥锁，保证模型读到同一帧的图像与红框。运行状态和遥控命令使用原子变量。其他历史共享状态仍包含 `volatile`/普通全局变量，继续扩展并发逻辑时应先明确唯一写入者，必要时改为原子变量或快照字段。
 
 ## 运行流程
 
@@ -85,7 +87,7 @@ UVC Camera
     -> PWM
 ```
 
-模型线程先检测红色色块并生成归一化 ROI，再执行分类。分类结果驱动 `detour` 状态机完成转出、保持、按陀螺仪角度返回和退出冷却。环岛的非指定阶段、路障状态以及绕行冷却期会抑制重复识别。
+图像线程先在赛道有效边界内做 RGB565 粗检，命中后立即进入低速并运行严格 HSV/轮廓检测。只有严格红框和面积门控同时通过才生成模型 ROI。ncnn 将六个小类概率合并为武器、物资、载具三大类，最多三帧完成决策；分类结果驱动 `detour` 状态机。环岛的非指定阶段、路障状态以及绕行冷却期会抑制重复识别。
 
 ## 目录结构
 
@@ -205,6 +207,8 @@ ls -l tiny_classifier_fp32.ncnn.param tiny_classifier_fp32.ncnn.bin
 | `USE_TCP_SERVER` | `0` | `system_initialization.h` | `0` 关闭；`1..4` 为彩色、灰度、赛道图或示波器 |
 | `USE_BLDC` | `0` | `control.h` | 启用可选 BLDC 电调控制 |
 | `USE_GREEN_DETECT` | `1` | `deal_model.h` | 菜单确认后使用绿色区域判定发车 |
+| `ENABLE_RED_FAST_PRECHECK` | `1` | `deal_model.h` | 在赛道域先做 RGB565 红色粗检 |
+| `ENABLE_RED_LIGHT_AFTER_MODEL` | `1` | `deal_model.h` | 模型输出后用轻量 HSV 检测维护绕行红块状态 |
 | `USE_IMAGE_SEND` | `0` | `upper_computer.h` | UDP 图传 |
 | `UDP_SEND_MODE` | `2` | `upper_computer.h` | `0` 灰度，`1` 彩色，`2` 处理后图像 |
 | `USE_OSCILLOSCOPE` | `0` | `upper_computer.h` | UDP 示波器数据 |

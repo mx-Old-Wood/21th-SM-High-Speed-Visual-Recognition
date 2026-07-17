@@ -20,10 +20,12 @@ std::atomic<int16_t> remote_cmd_right{0}; // 遥控右轮速度命令（图像�
 #define THREAD_SPEED_PERIOD_MS      (5)
 #define THREAD_GYRO_PERIOD_MS       (10)
 #define THREAD_IMAGE_PERIOD_MS      (15) // 60帧
-#define THREAD_MODEL_PERIOD_MS      (20) // 50帧
+#define THREAD_MODEL_PERIOD_MS      (25) // 40帧
 #define THREAD_MENU_PERIOD_MS       (50)
 
 std::atomic<bool> system_running{true}; // 退出控制
+// 图像线程更新红框时，模型线程不得读取半更新的 ROI 几何。
+static std::mutex red_model_mutex;
 
 static int first_available_cpu(const cpu_set_t& cpuset)
 {
@@ -268,7 +270,8 @@ void thread_image_control()
                 BLDC_control.control(differ.differ_BLDC);
                 #endif
             }
-            // 图像控制逻辑，一次加锁完成采集+灰度+彩色转换
+            // 将相机帧、边线和红框作为一个模型输入快照更新。
+            std::unique_lock<std::mutex> red_frame_lock(red_model_mutex);
             if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) == 3)
             {
                 if (rgb_image_ptr != nullptr || gray_image_ptr != nullptr)
@@ -287,6 +290,18 @@ void thread_image_control()
                     }
                     search_image_edge();
                     middle_line.obtain_middle_line(boundary);
+                    const bool island_block_red = (island.left.active() && island.left.type != ISLAND_TYPE3) || (island.right.active() && island.right.type != ISLAND_TYPE3);
+                    const bool red_detection_allowed = integral_limit_flag && !roadblock.active() && (detour.active() || (!island_block_red && !detour.cool()));
+                    if (red_detection_allowed)
+                    {
+                        update_red_detection_image_chain();
+                        if (detour.active())
+                            detour.red_visible = stop.detect_RGB_red;
+                    }
+                    else if (!detour.active())
+                        stop.detect_RGB_red = false;
+                    // 当前帧的图像、边线和红框已对齐，模型线程可开始读取。
+                    red_frame_lock.unlock();
                     // 发布双缓冲快照供速度/陀螺仪线程读取
                     {
                         int16_t feedback = 1 - global_publish_index.load(std::memory_order_relaxed);
@@ -378,6 +393,8 @@ void thread_image_control()
                     std::cerr << "\033[33m[Image Thread] 无有效图像数据，跳过处理\033[0m" << std::endl;
                 }
             }
+            if (red_frame_lock.owns_lock())
+                red_frame_lock.unlock();
             system_delay_ms(2); // 采集间隔，避免过快循环，释放CPU资源
         }
         else
@@ -405,58 +422,30 @@ void thread_model()
     {
         if (system_self_lock && green_detect && BLDC_control.start_lock && integral_limit_flag)
         {
+            // 路障: 清除绕行状态
             if (roadblock.active())
             {
-                stop.detect_RGB_red = false;
                 model_type = 0;
                 last_model_type = 0;
                 detour.reset_state();
                 next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
                 auto now = std::chrono::steady_clock::now();
                 if (next < now)
-                {
                     next = now + std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
-                }
                 std::this_thread::sleep_until(next);
                 continue;
             }
-            // 退出绕行后冷却期，防止立即重新检测到同一色块
+            // 退出绕行后冷却帧递减
             detour.tick_cool();
-            debug_information::detour_debug(5); // 模型线程20ms一帧，每100ms输出一次
-            // 环岛1/2/4/5阶段不寻找红色色块，只有3阶段寻找
-            bool island_block_red = (island.left.active() && island.left.type != ISLAND_TYPE3) || (island.right.active() && island.right.type != ISLAND_TYPE3);
-            if (island_block_red)
-            {
-                stop.detect_RGB_red = false;
-                next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
-                auto now = std::chrono::steady_clock::now();
-                if (next < now)
-                    next = now + std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
-                std::this_thread::sleep_until(next);
-                continue;
-            }
-            // 冷却期间跳过红色色块检测
-            if (detour.cool())
-            {
-                stop.detect_RGB_red = false;
-                next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
-                auto now = std::chrono::steady_clock::now();
-                if (next < now)
-                    next = now + std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
-                std::this_thread::sleep_until(next);
-                continue;
-            }
-            // 红色色块检测：每个模型线程周期都检测，首次发现后立即进行模型推理
-            int16_t red_max_row = stop.detect_RGB_red ? MAX_RED_DETECT_ROW : DETECT_MAX_ROW;
-            bool red_found = detect_red_block(DETECT_MIN_ROW, red_max_row, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+            // 红色色块已在图像线程检测完毕，此处只读 Red 做推理
             if (detour.active())
-                detour.red_visible = red_found;
-            // 检测到合格色块 → 进行模型推理
-            else if (model_type == 0 && Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
+                detour.red_visible = stop.detect_RGB_red;
+            else if (model_type == 0 && Red.found &&
+                     Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA &&
+                     Active_classifier.captureFrame())
             {
-                if (Active_classifier.captureFrame())
+                if (Active_classifier.runInference())
                 {
-                    Active_classifier.runInference();
                     detect_model();
                     if (model_type == DETOUR_TURN_LEFT || model_type == DETOUR_TURN_RIGHT)
                         detour.detour_turn_state(static_cast<detour_type_t>(model_type));

@@ -24,12 +24,14 @@ void display_image(void); // 屏幕显示图像
 #define MAX_RED_DETECT_ROW          (200)               // 红色检测后扩大行
 #define DETECT_MIN_COLUMN           (60)                // 色块检测最小列
 #define DETECT_MAX_COLUMN           (260)               // 色块检测最大列
+#define DETOUR_DETECT_MAX_ROW       (195)               // 绕行时向近端扩大红块维护区域
 //=================================================== 识别色块区域 =================================================
 
 //=================================================== 图像处理 =================================================
 #define MAX_DELTA_COLUMN            (5)                 // 连续边界最大变化列
 #define LEFT_BOUNDARY_COLUMN        (32)                // 左边界列
 #define RIGHT_BOUNDARY_COLUMN       (128)               // 右边界列
+#define BOUNDARY_OFFSET             (10)                // 绕行偏移量
 #define WANT_START_ROW              (90)                // 起始行
 #define WANT_END_ROW                (40)                // 结束行
 #define CHANGE_COLUMN               (5)                 // 变化列

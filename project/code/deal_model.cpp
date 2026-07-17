@@ -34,10 +34,276 @@ constexpr float kCoarseHullShortScale = 1.24f;  // 粗提取凸包短轴放大�
 constexpr int kRedTimingLogInterval = 10;        // 红色色块耗时日志打印间隔（帧）
 constexpr int kLocalSearchMinMarginX = 56;       // 局部搜索时 X 方向最小内边距（像素）
 constexpr int kLocalSearchMinMarginY = 40;       // 局部搜索时 Y 方向最小内边距（像素）
+constexpr int kRedTrackMaskMargin = 5;           // 红色检测赛道边界内缩,减少边线外干扰
+constexpr uint8_t kFastRedLogRearmFrames = 10;   // 完全无红约150ms后,为下一目标重新允许打印
+constexpr float kModelRoiMinSourceHeight = 11.0f; // 透视源区高度下限,为10像素校验留浮点余量
+constexpr int kModelRoiTrackingResetGapMs = 120;  // 较长调用间隔视为新目标,防止几何平滑跨障碍污染
 
 // 各来源策略被选中的次数统计（用于调试和分析策略命中率）
 unsigned int g_red_quad_pick_counts[RedQuadSourceCount] = {0};
 unsigned int g_red_quad_pick_total = 0;          // 总选中次数
+bool g_red_loose_precheck_latched = false;       // 宽松预检触发日志锁存,避免连续刷屏
+bool g_red_detection_chain_reset_request = false; // 轻量检测后,下次严格检测前重置严格链路平滑状态
+bool g_red_fast_log_latched = false;             // 同一红块检测过程只输出一次粗检命中
+uint8_t g_red_fast_log_idle_frames = 0;
+
+struct LooseRedResult
+{
+    bool found = false;
+    cv::Rect rect;
+    float area = 0.0f;
+    double cx = 0.0;
+    double cy = 0.0;
+};
+
+void clear_formal_red_result(void)
+{
+    Red.found = false;
+    Red.angle = 0.0f;
+    Red.area = 0.0f;
+    Red.rotated_box = cv::RotatedRect();
+    Red.bounding_box = cv::Rect();
+    Red.quad_valid = false;
+    Red.panel_valid = false;
+    Red.panel_score = 0.0f;
+}
+
+bool get_reliable_track_bounds(int16_t uvc_row, int16_t col_min, int16_t col_max,
+                               int16_t& left_bound, int16_t& right_bound)
+{
+    int16_t gray_r = std::clamp<int16_t>(uvc_row / 2, 0, ROW - 1);
+    bool left_valid = boundary.left[gray_r].flag == 1;
+    bool right_valid = boundary.right[gray_r].flag == 1;
+    if (!left_valid && !right_valid)
+        return false;
+
+    // 单边丢线时只放开丢失侧到图像边界；仍可见的一侧继续作为硬边界。
+    // 双边都丢失时上面直接拒绝，禁止退化为全图红色搜索。
+    left_bound = left_valid
+        ? static_cast<int16_t>(boundary.left[gray_r].column * 2 + kRedTrackMaskMargin)
+        : 0;
+    right_bound = right_valid
+        ? static_cast<int16_t>(boundary.right[gray_r].column * 2 - kRedTrackMaskMargin)
+        : UVC_WIDTH;
+    left_bound = std::max(left_bound, col_min);
+    right_bound = std::min(right_bound, col_max);
+    return left_bound < right_bound;
+}
+
+static inline bool is_red_bgr565_fast(uint16_t pixel)
+{
+    auto red_like = [](int r5, int g6, int b5) -> bool
+    {
+        int r = (r5 * 255) / 31;
+        int g = (g6 * 255) / 63;
+        int b = (b5 * 255) / 31;
+        return (r >= 96) &&
+               (r > g + 24) &&
+               (r > b + 18) &&
+               (r * 100 >= g * 135) &&
+               (r * 100 >= b * 115);
+    };
+
+    int low5 = pixel & 0x1F;
+    int mid6 = (pixel >> 5) & 0x3F;
+    int high5 = (pixel >> 11) & 0x1F;
+    // camera.cpp 固定使用 COLOR_BGR2BGR565：高5位为R，低5位为B。
+    // 不再双向兼容，避免将强蓝色像素当成红色。
+    return red_like(high5, mid6, low5);
+}
+
+bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
+                                         int16_t min_col, int16_t max_col)
+{
+    auto detect_start = std::chrono::high_resolution_clock::now();
+    auto update_detect_time = [&]()
+    {
+        auto detect_end = std::chrono::high_resolution_clock::now();
+        red_detect_time_us =
+            std::chrono::duration_cast<std::chrono::microseconds>(detect_end - detect_start).count();
+    };
+
+#if ENABLE_RED_FAST_PRECHECK == 1
+    if (rgb_image_ptr == nullptr)
+    {
+        update_detect_time();
+        return false;
+    }
+
+    int16_t row_min = std::max<int16_t>(0, std::min(min_row, max_row));
+    int16_t row_max = std::min<int16_t>(UVC_HEIGHT, std::max(min_row, max_row));
+    int16_t col_min = std::max<int16_t>(0, std::min(min_col, max_col));
+    int16_t col_max = std::min<int16_t>(UVC_WIDTH, std::max(min_col, max_col));
+    if (row_max <= row_min || col_max <= col_min)
+    {
+        update_detect_time();
+        return false;
+    }
+
+    int total_red = 0;
+    int hit_rows = 0;
+    int best_run = 0;
+    int bottom_row = 0;
+
+    for (int16_t r = row_min; r < row_max; r += RED_FAST_ROW_STEP)
+    {
+        int16_t left_bound = 0;
+        int16_t right_bound = 0;
+        if (!get_reliable_track_bounds(r, col_min, col_max, left_bound, right_bound))
+            continue;
+
+        int row_red = 0;
+        int row_run = 0;
+        int row_best_run = 0;
+        const uint16_t* row_ptr = rgb_image_ptr + r * UVC_WIDTH;
+        for (int16_t c = left_bound; c < right_bound; c += RED_FAST_COL_STEP)
+        {
+            if (is_red_bgr565_fast(row_ptr[c]))
+            {
+                row_red++;
+                row_run++;
+                row_best_run = std::max(row_best_run, row_run);
+            }
+            else
+            {
+                row_run = 0;
+            }
+        }
+
+        if (row_red >= RED_FAST_MIN_ROW_PIXELS || row_best_run >= RED_FAST_MIN_RUN)
+        {
+            hit_rows++;
+            bottom_row = r;
+            total_red += row_red;
+            best_run = std::max(best_run, row_best_run);
+        }
+    }
+
+    bool found = (total_red >= RED_FAST_MIN_TOTAL_PIXELS) &&
+                 (hit_rows >= RED_FAST_MIN_HIT_ROWS) &&
+                 (best_run >= RED_FAST_MIN_RUN) &&
+                 (bottom_row >= RED_FAST_MIN_BOTTOM_ROW);
+    update_detect_time();
+    return found;
+#else
+    (void)min_row;
+    (void)max_row;
+    (void)min_col;
+    (void)max_col;
+    update_detect_time();
+    return true;
+#endif
+}
+
+[[maybe_unused]] bool detect_red_block_loose_precheck(int16_t min_row, int16_t max_row,
+                                                      int16_t min_col, int16_t max_col,
+                                                      LooseRedResult& result)
+{
+    result = LooseRedResult();
+#if ENABLE_RED_LOOSE_PRECHECK == 1
+    if (rgb_image_ptr == nullptr) return false;
+
+    int16_t row_min = std::min(min_row, max_row);
+    int16_t row_max = std::max(min_row, max_row);
+    int16_t col_min = std::min(min_col, max_col);
+    int16_t col_max = std::max(min_col, max_col);
+    row_min = std::max(static_cast<int16_t>(0),
+                       static_cast<int16_t>(row_min - RED_LOOSE_ROW_EXPAND_UP));
+    row_max = std::min(static_cast<int16_t>(UVC_HEIGHT), row_max);
+    col_min = std::max(static_cast<int16_t>(0),
+                       static_cast<int16_t>(col_min - RED_LOOSE_COL_EXPAND));
+    col_max = std::min(static_cast<int16_t>(UVC_WIDTH),
+                       static_cast<int16_t>(col_max + RED_LOOSE_COL_EXPAND));
+    if (row_max <= row_min || col_max <= col_min) return false;
+
+    int16_t roi_w = col_max - col_min;
+    int16_t roi_h = row_max - row_min;
+    static cv::Mat roi_rgb565;
+    roi_rgb565.create(roi_h, roi_w, CV_8UC2);
+    for (int16_t r = 0; r < roi_h; r++)
+    {
+        memcpy(roi_rgb565.ptr(r), rgb_image_ptr + (row_min + r) * UVC_WIDTH + col_min, roi_w * 2);
+    }
+
+    static cv::Mat roi_bgr, hsv;
+    cv::cvtColor(roi_rgb565, roi_bgr, cv::COLOR_BGR5652BGR);
+    cv::cvtColor(roi_bgr, hsv, cv::COLOR_BGR2HSV);
+
+    static cv::Mat mask1, mask2, red_mask;
+    mask1.create(roi_h, roi_w, CV_8UC1);
+    mask2.create(roi_h, roi_w, CV_8UC1);
+    red_mask.create(roi_h, roi_w, CV_8UC1);
+    mask1.setTo(cv::Scalar(0));
+    mask2.setTo(cv::Scalar(0));
+    red_mask.setTo(cv::Scalar(0));
+
+    for (int16_t r = row_min; r < row_max; r++)
+    {
+        int16_t local_r = r - row_min;
+        int16_t left_bound = 0;
+        int16_t right_bound = 0;
+        if (!get_reliable_track_bounds(r, col_min, col_max, left_bound, right_bound))
+            continue;
+
+        int16_t local_left = left_bound - col_min;
+        int16_t local_right = right_bound - col_min;
+        cv::Mat hsv_span = hsv.row(local_r).colRange(local_left, local_right);
+        cv::Mat mask1_span = mask1.row(local_r).colRange(local_left, local_right);
+        cv::Mat mask2_span = mask2.row(local_r).colRange(local_left, local_right);
+        cv::Mat red_span = red_mask.row(local_r).colRange(local_left, local_right);
+        cv::inRange(hsv_span, cv::Scalar(0, 100, 100), cv::Scalar(10, 255, 255), mask1_span);
+        cv::inRange(hsv_span, cv::Scalar(160, 100, 100), cv::Scalar(179, 255, 255), mask2_span);
+        cv::bitwise_or(mask1_span, mask2_span, red_span);
+    }
+    if (cv::countNonZero(red_mask) == 0) return false;
+
+    static std::vector<std::vector<cv::Point>> contours;
+    contours.clear();
+    cv::findContours(red_mask, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+
+    float best_score = -1e9f;
+    for (size_t i = 0; i < contours.size(); ++i)
+    {
+        float area = static_cast<float>(cv::contourArea(contours[i]));
+        if (area < RED_LOOSE_MIN_AREA || area > RED_LOOSE_MAX_AREA) continue;
+        cv::Rect rect = cv::boundingRect(contours[i]);
+        int global_bottom = row_min + rect.y + rect.height;
+        if (rect.width < RED_LOOSE_MIN_WIDTH || rect.height < RED_LOOSE_MIN_HEIGHT) continue;
+        if (global_bottom < RED_LOOSE_MIN_BOTTOM_ROW) continue;
+        if (static_cast<float>(rect.width) < static_cast<float>(rect.height) * RED_LOOSE_MIN_ASPECT) continue;
+        if (rect.height > rect.width * 2) continue;
+        cv::Moments m = cv::moments(contours[i]);
+        if (m.m00 == 0.0) continue;
+
+        double cx = m.m10 / m.m00 + col_min;
+        double cy = m.m01 / m.m00 + row_min;
+        bool box_center =
+            ((cx - col_min) >= (col_max - col_min) * RED_LOOSE_CENTER_TOLERANCE) &&
+            ((cx - col_min) <= (col_max - col_min) * (1.0f - RED_LOOSE_CENTER_TOLERANCE));
+        if (!box_center) continue;
+
+        float bottom_y = static_cast<float>(global_bottom);
+        float center_offset = std::fabs(static_cast<float>(cx) - (col_min + col_max) * 0.5f);
+        float score = area + bottom_y * 2.5f + rect.width * 0.7f - center_offset * 0.6f;
+        if (score > best_score)
+        {
+            best_score = score;
+            result.found = true;
+            result.rect = cv::Rect(rect.x + col_min, rect.y + row_min, rect.width, rect.height);
+            result.area = area;
+            result.cx = cx;
+            result.cy = cy;
+        }
+    }
+    return result.found;
+#else
+    (void)min_row;
+    (void)max_row;
+    (void)min_col;
+    (void)max_col;
+    return false;
+#endif
+}
 
 std::string build_default_model_roi_path(const char* prefix, int frame_count)
 {
@@ -822,11 +1088,24 @@ static bool validate_red_strip(const cv::Mat& mask_img,
 
 } // namespace
 
+bool detect_red_block_precheck_fast(int16_t min_row, int16_t max_row,
+                                    int16_t min_col, int16_t max_col)
+{
+    bool found = detect_red_block_precheck_fast_impl(
+        min_row, max_row, min_col, max_col);
+    if (found && !g_red_fast_log_latched)
+    {
+        printf("[SUCCESS] Fast Red Block Found! [IMAGE FAST PRECHECK]\n");
+        g_red_fast_log_latched = true;
+    }
+    return found;
+}
+
 /**
  * @brief 搜索红色色块
  * @param void
  * @return bool 是否找到红色色块
- * @note 在 DETECT_* 矩形框内搜索红色色块，通过左右边界 mask 裁剪到赛道内，边界消失时使用最后有效点的列坐标替代。
+ * @note 按元素补线后的边界逐行裁剪赛道域；单边丢失时仅在丢失侧回退到图像边界，双边丢失时拒绝该行。
  * @author YuYu
  */
 bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
@@ -863,15 +1142,8 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     {
         stop.detect_RGB_red = false;
         model_coord_flag = 0;                                       //清除坐标系
-        Red.found = false;
-        Red.angle = 0.0f;
-        Red.area = 0.0f;
-        Red.rotated_box = cv::RotatedRect();                        //清空最小外接矩形
-        Red.bounding_box = cv::Rect();                              //清空边界框
-        Red.quad_valid = false;                                     //清除角点标志位
+        clear_formal_red_result();
         zero_quad(Red.quad);                                        //清除角点
-        Red.panel_valid = false;
-        Red.panel_score = 0.0f;
         zero_quad(Red.panel_quad);                                  //验证后的面板四点归零
         smooth_rr = cv::RotatedRect();                              //平滑后的旋转矩形清空
         smooth_valid = false;
@@ -903,6 +1175,11 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         zero_quad(red_debug_refined_quad);
         zero_quad(g_red_roi_locked_quad);
     };
+    if (g_red_detection_chain_reset_request)
+    {
+        reset_red_detection_state();
+        g_red_detection_chain_reset_request = false;
+    }
 
     bool find_block = false;
     if (rgb_image_ptr == nullptr)
@@ -1013,27 +1290,9 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
         for(int16_t r = row_min; r < row_max; r++)
         {
             int16_t local_r = r - row_min;
-            int16_t gray_r = r / 2;
-            int16_t left_bound = col_min;
-            int16_t right_bound = col_max;
-            if(boundary.left[gray_r].flag == 1 && boundary.right[gray_r].flag == 1)
-            {
-                left_bound = (boundary.left[gray_r].column * 2) + 5;
-                right_bound = (boundary.right[gray_r].column * 2) - 5;
-            }
-            else if(boundary.left[gray_r].flag == 1 && boundary.right[gray_r].flag == 0)
-            {
-                left_bound = (boundary.left[gray_r].column * 2) + 5;
-                right_bound = (boundary.right[boundary.right_last_point.row + 5].column * 2) - 5;
-            }
-            else if(boundary.left[gray_r].flag == 0 && boundary.right[gray_r].flag == 1)
-            {
-                left_bound = (boundary.left[boundary.left_last_point.row + 5].column * 2) + 5;
-                right_bound = (boundary.right[gray_r].column * 2) - 5;
-            }
-            left_bound = std::max(left_bound, col_min);
-            right_bound = std::min(right_bound, col_max);
-            if(left_bound >= right_bound) continue;
+            int16_t left_bound = 0;
+            int16_t right_bound = 0;
+            if (!get_reliable_track_bounds(r, col_min, col_max, left_bound, right_bound)) continue;
     
             int16_t local_left = left_bound - col_min;
             int16_t local_right = right_bound - col_min;
@@ -1919,7 +2178,8 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             copy_quad(Red.panel_quad, best_panel_quad);
         }
         find_block = best_candidate_valid;
-        if(find_block && model_coord_flag == 0)
+        bool first_red_coord = (find_block && model_coord_flag == 0);
+        if(first_red_coord)
         {
             model_coord_flag = 1;
             model_control.block_x = (uint8_t)(best_cx/2); // y 轴坐标
@@ -1954,6 +2214,13 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             }
             Red.angle = local_rr.angle;
             Red.found = true;
+            g_red_loose_precheck_latched = false;
+            if (first_red_coord)
+            {
+                int red_bottom = (Red.bounding_box.y + Red.bounding_box.height - 1) / 2;
+                DetourChainProfiler::mark_red(model_control.block_y, model_control.block_x,
+                                              red_bottom, Red.area);
+            }
             update_detect_time();
             return true;
         }
@@ -1961,8 +2228,140 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
     }
     // 所有搜索窗耗尽
     reset_red_detection_state();
+#if ENABLE_RED_LOOSE_EARLY_SLOWDOWN == 1
+    {
+        LooseRedResult loose_result;
+        if (detect_red_block_loose_precheck(full_row_min, full_row_max,
+                                            full_col_min, full_col_max,
+                                            loose_result))
+        {
+            stop.detect_RGB_red = true;
+            model_coord_flag = 1;
+            model_control.block_x = (uint8_t)std::clamp<int>(static_cast<int>(std::lround(loose_result.cx / 2.0)), 0, 255);
+            model_control.block_y = (uint8_t)std::clamp<int>(static_cast<int>(std::lround(loose_result.cy / 2.0)), 0, 255);
+            model_control.middle_end_row = middle_line.middle_end_row + 5;
+            model_control.middle_end_column =
+                middle_line.middle[middle_line.middle_end_row + 5].column - START_MIDDLE_COLUMN;
+            red_debug_strategy_name = "Loose";
+            red_debug_candidate_name = "Color";
+            if (!g_red_loose_precheck_latched)
+            {
+                g_red_loose_precheck_latched = true;
+                printf("[RED LOOSE] early slowdown: area=%.1f rect=(%d,%d,%d,%d) center=(%.1f,%.1f) bottom=%d\n",
+                       loose_result.area,
+                       loose_result.rect.x, loose_result.rect.y,
+                       loose_result.rect.width, loose_result.rect.height,
+                       loose_result.cx, loose_result.cy,
+                       loose_result.rect.y + loose_result.rect.height);
+            }
+            update_detect_time();
+            return true;
+        }
+    }
+#endif
+    g_red_loose_precheck_latched = false;
     update_detect_time();
     return false;
+}
+
+bool detect_red_block_light(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
+{
+    auto detect_start = std::chrono::high_resolution_clock::now();
+    auto update_detect_time = [&]()
+    {
+        auto detect_end = std::chrono::high_resolution_clock::now();
+        red_detect_time_us =
+            std::chrono::duration_cast<std::chrono::microseconds>(detect_end - detect_start).count();
+    };
+
+    clear_formal_red_result();
+    zero_quad(Red.quad);
+    zero_quad(Red.panel_quad);
+    Red.quad_valid = false;
+    Red.panel_valid = false;
+    g_red_detection_chain_reset_request = true;
+    red_debug_strategy_name = "Light";
+    red_debug_candidate_name = "Color";
+
+    LooseRedResult light_result;
+    if (detect_red_block_loose_precheck(min_row, max_row, min_col, max_col, light_result))
+    {
+        stop.detect_RGB_red = true;
+        model_coord_flag = 1;
+        model_control.block_x = (uint8_t)std::clamp<int>(
+            static_cast<int>(std::lround(light_result.cx / 2.0)), 0, 255);
+        model_control.block_y = (uint8_t)std::clamp<int>(
+            static_cast<int>(std::lround(light_result.cy / 2.0)), 0, 255);
+        model_control.middle_end_row = middle_line.middle_end_row + 5;
+        model_control.middle_end_column =
+            middle_line.middle[middle_line.middle_end_row + 5].column - START_MIDDLE_COLUMN;
+        update_detect_time();
+        return true;
+    }
+
+    stop.detect_RGB_red = false;
+    model_coord_flag = 0;
+    update_detect_time();
+    return false;
+}
+
+void update_red_detection_image_chain(void)
+{
+    int16_t red_min_row = RED_DETECT_MIN_ROW;
+    int16_t red_max_row = RED_DETECT_MAX_ROW;
+    const int16_t red_min_col = 0;
+    const int16_t red_max_col = UVC_WIDTH;
+    bool detour_active_now = detour.active();
+
+    if (detour_active_now)
+        red_max_row = DETOUR_DETECT_MAX_ROW;
+
+#if ENABLE_RED_LIGHT_AFTER_MODEL == 1
+    bool use_light_red_detect = detour_active_now && model_type != 0;
+#else
+    bool use_light_red_detect = false;
+#endif
+    bool run_strict_red_detect = true;
+    bool fast_red_detected = false;
+    if (!use_light_red_detect && !detour_active_now && model_type == 0 &&
+        !stop.detect_RGB_red && !Red.found)
+    {
+        fast_red_detected = detect_red_block_precheck_fast(
+            red_min_row, red_max_row, red_min_col, red_max_col);
+        run_strict_red_detect = fast_red_detected;
+        if (!run_strict_red_detect)
+        {
+            stop.detect_RGB_red = false;
+            model_coord_flag = 0;
+            clear_formal_red_result();
+            zero_quad(Red.quad);
+            zero_quad(Red.panel_quad);
+        }
+    }
+
+    if (use_light_red_detect)
+        detect_red_block_light(red_min_row, red_max_row, red_min_col, red_max_col);
+    else if (run_strict_red_detect)
+        detect_red_block(red_min_row, red_max_row, red_min_col, red_max_col);
+
+    // 粗检本周期命中即触发提前减速；严格红框仍是模型推理的必要条件。
+    if (fast_red_detected)
+        stop.detect_RGB_red = true;
+
+    bool red_chain_idle = !detour_active_now && !detour.cool() &&
+                          !stop.detect_RGB_red && !Red.found &&
+                          model_type == 0;
+    if (red_chain_idle)
+    {
+        if (g_red_fast_log_idle_frames < kFastRedLogRearmFrames)
+            g_red_fast_log_idle_frames++;
+        if (g_red_fast_log_idle_frames >= kFastRedLogRearmFrames)
+            g_red_fast_log_latched = false;
+    }
+    else
+    {
+        g_red_fast_log_idle_frames = 0;
+    }
 }
 
 /**
@@ -2037,53 +2436,99 @@ float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int1
 //=================================================== 色块识别 =================================================
 
 //=================================================== 模型识别 =================================================
-uint8_t model_index_categorize(int class_index)
+#if MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 6
+namespace
 {
-    if (class_index < 0)
-        return 0;
-    uint8_t type = 0;
-    #if (MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 3)
-    switch (class_index)
+enum ModelMajorClass : uint8_t
+{
+    ModelMajorWeapon = 0,
+    ModelMajorSupplies,
+    ModelMajorVehicle,
+    ModelMajorCount
+};
+
+constexpr float kModelSingleScore = 0.90f;
+constexpr float kModelSingleMargin = 0.45f;
+constexpr float kModelTwoFrameScore = 1.10f;
+constexpr float kModelTwoFrameMargin = 0.30f;
+constexpr float kModelThreeFrameAverage = 0.45f;
+constexpr float kModelThreeFrameMargin = 0.25f;
+constexpr int kModelDecisionMaxFrames = 3;
+constexpr int kModelDecisionResetGapMs = 80;
+
+struct ModelMajorDecisionState
+{
+    float score_sum[ModelMajorCount] = {0.0f, 0.0f, 0.0f};
+    uint8_t top_votes[ModelMajorCount] = {0, 0, 0};
+    int frame_count = 0;
+    std::chrono::steady_clock::time_point last_frame;
+
+    void reset()
     {
-        case Weapon:        //武器
-            type = 1;
-            break;
-        case Supplies:      //物资
-            type = 2;
-            break;
-        case Vehicle:       //载具
-            type = 3;
-            break;
-        default:
-            break;
+        memset(score_sum, 0, sizeof(score_sum));
+        memset(top_votes, 0, sizeof(top_votes));
+        frame_count = 0;
+        last_frame = std::chrono::steady_clock::time_point();
     }
-    #elif (MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 6)
-    switch (class_index)
+};
+
+const char *model_major_name(int major)
+{
+    switch (major)
     {
-        case Firearms:      //武器-枪械
-            type = 1;
-            break;
-        case Explosive:     //武器-炸药
-            type = 1;
-            break;
-        case First_Aid_Kit: //物资-急救包
-            type = 2;
-            break;
-        case Telescope:     //物资-望远镜
-            type = 2;
-            break;
-        case Armoured:      //载具-装甲车
-            type = 3;
-            break;
-        case Ambulance:     //载具-救护车   
-            type = 3;
-            break;
-        default:
-            break;
+    case ModelMajorWeapon: return "Weapon";
+    case ModelMajorSupplies: return "Supplies";
+    case ModelMajorVehicle: return "Vehicle";
+    default: return "Unknown";
     }
-    #endif
-    return type;
 }
+
+uint8_t model_major_to_type(int major)
+{
+    switch (major)
+    {
+    case ModelMajorWeapon: return 1;
+    case ModelMajorSupplies: return 2;
+    case ModelMajorVehicle: return 3;
+    default: return 3;
+    }
+}
+
+void model_best_two(const float *scores, int *best_class,
+                    float *best_score, float *second_score)
+{
+    *best_class = 0;
+    *best_score = scores[0];
+    *second_score = 0.0f;
+    for (int i = 1; i < ModelMajorCount; ++i)
+    {
+        if (scores[i] > *best_score)
+        {
+            *second_score = *best_score;
+            *best_score = scores[i];
+            *best_class = i;
+        }
+        else if (scores[i] > *second_score)
+        {
+            *second_score = scores[i];
+        }
+    }
+}
+
+void model_current_major_scores(float *scores)
+{
+    scores[ModelMajorWeapon] =
+        Active_classifier.getClassProbability(Firearms) +
+        Active_classifier.getClassProbability(Explosive);
+    scores[ModelMajorSupplies] =
+        Active_classifier.getClassProbability(First_Aid_Kit) +
+        Active_classifier.getClassProbability(Telescope);
+    scores[ModelMajorVehicle] =
+        Active_classifier.getClassProbability(Armoured) +
+        Active_classifier.getClassProbability(Ambulance);
+}
+} // namespace
+#endif
 
 /**
  * @brief 搜索模型
@@ -2092,10 +2537,6 @@ uint8_t model_index_categorize(int class_index)
  * @note 搜索模型，返回其类型
  * @author YuYu、毛线
  */
-#if MODEL_TESTING == 0
-static bool model_finish_flag = false;
-#endif
-
 void detect_model(void)
 {
     // 模型识别
@@ -2105,6 +2546,7 @@ void detect_model(void)
     if(i >= 2)
     {
         model_type = 2;
+        DetourChainProfiler::mark_model_decide(model_type, i, "testing");
         printf("model type: %d\n", model_type);
     }
     if(i >= 4) // 假设0.03s识别完模型
@@ -2112,67 +2554,105 @@ void detect_model(void)
         // classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
         i = 0;
     }
-    #else
-    static float accum_score[NCNN_OUTPUT_CLASS_NUM] = {0.0f};
-    static int   frame_count = 0;
-
-    constexpr float SingleShotConf  = 0.90f;    // 单帧高置信直出
-    constexpr float AccumThreshold  = 1.20f;    // 累积阈值：2×0.6 / 3×0.4
-    constexpr int   MaxFrames       = 4;        // 兜底帧数
-
-    float confidence = Active_classifier.getPredictionConfidence();
-    if(confidence >= CONFIDENCE_THRESHOLD)
+    #elif MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 6
+    static ModelMajorDecisionState decision;
+    auto now = std::chrono::steady_clock::now();
+    if (decision.frame_count > 0)
     {
-        accum_score[Active_classifier.getPredictionIndex()] += confidence;
+        long long gap_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            now - decision.last_frame).count();
+        if (gap_ms > kModelDecisionResetGapMs)
+            decision.reset();
     }
-    frame_count++;                               // 每帧都计数，保证低置信度场景也能在4帧内兜底退出
+    decision.last_frame = now;
 
-    int best_class = -1;
-    float best_score = 0.0f;
-    for(int j = 0; j < NCNN_OUTPUT_CLASS_NUM; j++)
-    {
-        if(accum_score[j] > best_score)
-        {
-            best_score = accum_score[j];
-            best_class = j;
-        }
-    }
+    float frame_scores[ModelMajorCount] = {0.0f, 0.0f, 0.0f};
+    model_current_major_scores(frame_scores);
 
-    bool single_shot = (confidence >= SingleShotConf);          // 单帧高分
-    bool accum_hit = (best_score >= AccumThreshold);            // 累积达标
-    bool timed_out = (frame_count >= MaxFrames);                // 超时兜底
-    if (!model_finish_flag && (single_shot || accum_hit))
-    {
-        model_type = model_index_categorize(best_class);
-        model_finish_flag = true;
-        printf("model output(early): %s (%.2f) | score: %.2f/%df | model type: %d\n",
-               Active_classifier.getPredictionLabel(), confidence,
-               best_score, frame_count, model_type);
-    }
-    else if (!model_finish_flag && timed_out)
-    {
-        if (best_class >= 0)
-        {
-            model_type = model_index_categorize(best_class);
-            printf("model output(timeout): best=%d score=%.2f/%df | model type: %d\n",
-                   best_class, best_score, frame_count, model_type);
-        }
-        else
-        {
-            model_type = 3;  // 无有效预测，默认载具直行
-            printf("model output failed (no valid pred in %df); model type: %d (default Vehicle)\n",
-                   frame_count, model_type);
-        }
-        model_finish_flag = true;
-    }
+    int frame_best = 0;
+    float frame_best_score = 0.0f;
+    float frame_second_score = 0.0f;
+    model_best_two(frame_scores, &frame_best,
+                   &frame_best_score, &frame_second_score);
 
-    if(model_finish_flag == true)
+    for (int i = 0; i < ModelMajorCount; ++i)
+        decision.score_sum[i] += frame_scores[i];
+    if (decision.top_votes[frame_best] < 255)
+        decision.top_votes[frame_best]++;
+    decision.frame_count++;
+
+    int cumulative_best = 0;
+    float cumulative_best_score = 0.0f;
+    float cumulative_second_score = 0.0f;
+    model_best_two(decision.score_sum, &cumulative_best,
+                   &cumulative_best_score, &cumulative_second_score);
+    float frame_margin = frame_best_score - frame_second_score;
+    float cumulative_margin = cumulative_best_score - cumulative_second_score;
+
+    printf("[MODEL FRAME] n=%d raw=%s(%.2f) major=W%.2f/S%.2f/V%.2f top=%s margin=%.2f\n",
+           decision.frame_count,
+           Active_classifier.getPredictionLabel(),
+           Active_classifier.getPredictionConfidence(),
+           frame_scores[ModelMajorWeapon],
+           frame_scores[ModelMajorSupplies],
+           frame_scores[ModelMajorVehicle],
+           model_major_name(frame_best), frame_margin);
+
+    bool single = decision.frame_count == 1 &&
+                  frame_best_score >= kModelSingleScore &&
+                  frame_margin >= kModelSingleMargin;
+    bool agree_two = decision.frame_count == 2 &&
+                     decision.top_votes[cumulative_best] == 2 &&
+                     cumulative_best_score >= kModelTwoFrameScore &&
+                     cumulative_margin >= kModelTwoFrameMargin;
+    bool resolve_three = decision.frame_count >= kModelDecisionMaxFrames &&
+                         decision.top_votes[cumulative_best] >= 2 &&
+                         cumulative_best_score / (float)decision.frame_count >=
+                             kModelThreeFrameAverage &&
+                         cumulative_margin >= kModelThreeFrameMargin;
+    bool failed_three = decision.frame_count >= kModelDecisionMaxFrames &&
+                        !resolve_three;
+
+    if (single || agree_two || resolve_three || failed_three)
     {
-        frame_count = 0;
-        memset(accum_score, 0, sizeof(accum_score));
+        const char *reason = single ? "single" :
+                             (agree_two ? "agree2" :
+                              (resolve_three ? "resolve3" : "failed3"));
+        int decided_major = failed_three ? ModelMajorVehicle : cumulative_best;
+        int decided_frames = decision.frame_count;
+        float decided_score = decision.score_sum[decided_major];
+        float decided_margin = failed_three ? 0.0f : cumulative_margin;
+
+        model_type = model_major_to_type(decided_major);
+        DetourChainProfiler::mark_model_decide(
+            model_type, decided_frames, reason);
+        printf("model output(%s): major=%s score=%.2f margin=%.2f frames=%d | model type: %d\n",
+               reason, model_major_name(decided_major), decided_score,
+               decided_margin, decided_frames, model_type);
+
+        decision.reset();
         Active_classifier.resetMajorityFilter();
-        model_finish_flag = false;
     }
+    #else
+    // TFLite/3类后端没有六小类概率，保留直接大类映射。
+    int prediction_index = Active_classifier.getPredictionIndex();
+    switch (prediction_index)
+    {
+    case Weapon:
+        model_type = DETOUR_TURN_LEFT;
+        break;
+    case Supplies:
+        model_type = DETOUR_TURN_RIGHT;
+        break;
+    case Vehicle:
+    default:
+        model_type = DETOUR_STRAIGHT;
+        break;
+    }
+    printf("model output(single): %s (%.2f) | model type: %d\n",
+           Active_classifier.getPredictionLabel(),
+           Active_classifier.getPredictionConfidence(), model_type);
+    Active_classifier.resetMajorityFilter();
     #endif
 }
 
@@ -2310,6 +2790,7 @@ int16_t majority_vote_get(MajorityVoteFilter *filter)
 bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
                    bool draw_result, cv::Mat* warped_symbol_roi)
 {
+    ModelChainProfiler::set_roi_result(ModelRoiResult::NotRun);
     auto roi_start = std::chrono::high_resolution_clock::now();
     auto update_roi_time = [&]()
     {
@@ -2317,6 +2798,12 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
         red_roi_time_us =
             std::chrono::duration_cast<std::chrono::microseconds>(roi_end - roi_start).count();
         red_chain_time_us = red_detect_time_us + red_roi_time_us;
+    };
+    auto finish_roi = [&](ModelRoiResult result)
+    {
+        ModelChainProfiler::set_roi_result(result);
+        update_roi_time();
+        return result == ModelRoiResult::Success;
     };
     static float smooth_top_width = 0.0f;
     static float smooth_roi_height = 0.0f;
@@ -2327,6 +2814,23 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     static cv::Point2f smooth_side_dir(1.0f, 0.0f);
     static cv::Point2f smooth_bottom_center(0.0f, 0.0f);
     static bool smooth_geo_valid = false;
+    static std::chrono::steady_clock::time_point last_roi_call;
+    auto roi_call_now = std::chrono::steady_clock::now();
+    bool reset_roi_tracking =
+        last_roi_call.time_since_epoch().count() != 0 &&
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            roi_call_now - last_roi_call).count() > kModelRoiTrackingResetGapMs;
+    last_roi_call = roi_call_now;
+    if (reset_roi_tracking)
+    {
+        smooth_top_width = 0.0f;
+        smooth_roi_height = 0.0f;
+        smooth_top_valid = false;
+        smooth_up_dir = cv::Point2f(0.0f, -1.0f);
+        smooth_side_dir = cv::Point2f(1.0f, 0.0f);
+        smooth_bottom_center = cv::Point2f(0.0f, 0.0f);
+        smooth_geo_valid = false;
+    }
     auto safe_normalize =
         [](const cv::Point2f& vec, const cv::Point2f& fallback) -> cv::Point2f
     {
@@ -2343,8 +2847,8 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     if (!Red.found)
     {
         smooth_top_valid = false;
-        update_roi_time();
-        return false;
+        smooth_geo_valid = false;
+        return finish_roi(ModelRoiResult::NoFormalRed);
     }
 
     cv::Point2f upper_left, upper_right, lower_right, lower_left;
@@ -2372,8 +2876,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     float red_height = cv::norm(up_dir);
     if (red_height < 1.0f)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::RedHeight);
     }
 
     up_dir /= red_height;
@@ -2381,8 +2884,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     float top_edge_width = cv::norm(top_edge_vec);
     if (top_edge_width < 1.0f)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::RedWidth);
     }
     cv::Point2f bottom_edge_vec = lower_right - lower_left;
     float bottom_edge_width = cv::norm(bottom_edge_vec);
@@ -2446,8 +2948,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     float bottom_width = cv::norm(bottom_right_anchor - bottom_left_anchor);
     if (bottom_width < 1.0f)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::AnchorWidth);
     }
 
     // 符号区高度自适应：直道时符号紧贴红条上方，弯道时透视拉伸需要更多高度
@@ -2470,6 +2971,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     roi_height_meas = std::clamp(roi_height_meas,
                                  red_height * (height_mult - 0.20f) + top_margin_px * 0.40f,
                                  red_height * (height_mult + clamp_upper_margin + 0.12f * far_ratio) + top_margin_px);
+    roi_height_meas = std::max(roi_height_meas, kModelRoiMinSourceHeight);
 
     float top_expand = bottom_width * (0.015f + 0.020f * far_ratio + 0.030f * curve_ratio);
     float top_width_meas = std::clamp(bottom_width + top_expand * 2.0f,
@@ -2490,6 +2992,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
         smooth_top_width = top_width_meas;
         smooth_top_valid = true;
     }
+    smooth_roi_height = std::max(smooth_roi_height, kModelRoiMinSourceHeight);
 
     if (curve_ratio < 0.18f)
     {
@@ -2515,6 +3018,30 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     cv::Point2f src_bottom_right = bottom_right_anchor;
     cv::Point2f src_top_left = top_center - side_dir * (smooth_top_width * 0.5f);
     cv::Point2f src_top_right = top_center + side_dir * (smooth_top_width * 0.5f);
+
+    // 高度不足时扩展原图中红条上方的真实符号区，而不是只放大透视输出画布。
+    auto required_top_growth = [&](const cv::Point2f& top, const cv::Point2f& bottom)
+    {
+        cv::Point2f side = top - bottom;
+        float length = cv::norm(side);
+        if (length >= kModelRoiMinSourceHeight)
+            return 0.0f;
+
+        // |side + up_dir * grow| = min_height 的正根，up_dir 已归一化。
+        float projection = side.dot(up_dir);
+        float radicand = projection * projection +
+                         kModelRoiMinSourceHeight * kModelRoiMinSourceHeight -
+                         length * length;
+        return -projection + std::sqrt(std::max(0.0f, radicand));
+    };
+    float grow = std::max(required_top_growth(src_top_left, src_bottom_left),
+                          required_top_growth(src_top_right, src_bottom_right));
+    if (grow > 0.0f)
+    {
+        grow += 0.5f;
+        src_top_left += up_dir * grow;
+        src_top_right += up_dir * grow;
+    }
     cv::Point2f src_pts[4] = {
         src_top_left,
         src_top_right,
@@ -2528,10 +3055,13 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     float dst_height = cv::max(cv::norm(src_pts[0] - src_pts[3]), cv::norm(src_pts[1] - src_pts[2]));
     dst_width  = std::min(dst_width,  200.0f);
     dst_height = std::min(dst_height, 300.0f);
-    if (dst_width < 10.0f || dst_height < 10.0f)
+    if (dst_width < 10.0f)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::WarpWidth);
+    }
+    if (dst_height < 10.0f)
+    {
+        return finish_roi(ModelRoiResult::WarpHeight);
     }
 
     int iw = static_cast<int>(dst_width);
@@ -2556,8 +3086,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     int crop_h = std::min(src_bgr.rows - crop_y, static_cast<int>(std::ceil(max_y - min_y)) + pad * 2);
     if (crop_w <= 0 || crop_h <= 0)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::Crop);
     }
 
     cv::Mat crop_img = src_bgr(cv::Rect(crop_x, crop_y, crop_w, crop_h));
@@ -2577,8 +3106,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
         crop_x, crop_y, ih, far_ratio);
     if (symbol_bottom < 4)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::SymbolBottom);
     }
     cv::Mat symbol_roi = roi_img(cv::Range(0, symbol_bottom), cv::Range::all()).clone();
     finalize_model_symbol_roi(symbol_roi, roi_img, warped_symbol_roi);
@@ -2591,8 +3119,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     if (cv::invert(perspective_mat, inv_M) <= 0.0)
     {
         roi_img.release();
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::InverseTransform);
     }
     std::vector<cv::Point2f> cls_warped_vec(cls_warped, cls_warped + 4);
     std::vector<cv::Point2f> cls_crop_vec;
@@ -2609,8 +3136,7 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
     {
         roi_img.release();
         roi_rect = cv::Rect();
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::OutputRect);
     }
 
     // ---- 逆透视：分类区4角点映射回原图 → 画绿框 ----
@@ -2640,17 +3166,14 @@ bool get_model_roi(cv::Mat& src_bgr, cv::Mat& roi_img, cv::Rect& roi_rect,
 
     if (roi_img.empty())
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::OutputEmpty);
     }
     if (roi_img.rows * roi_img.cols <= ROI_MIN_AREA)
     {
-        update_roi_time();
-        return false;
+        return finish_roi(ModelRoiResult::OutputSmall);
     }
 
-    update_roi_time();
-    return true;
+    return finish_roi(ModelRoiResult::Success);
 }
 //=================================================== 模型识别 =================================================
 
@@ -2787,8 +3310,10 @@ bool TFLiteCameraClassifier::init(zf_device_uvc* uvc)
  */
 bool TFLiteCameraClassifier::captureFrame()
 {
+    ModelChainProfiler::set_roi_result(ModelRoiResult::NotRun);
     if (uvc_ptr_ == nullptr)
     {
+        ModelChainProfiler::set_roi_result(ModelRoiResult::NotReady);
         return false;
     }
 
@@ -2797,12 +3322,14 @@ bool TFLiteCameraClassifier::captureFrame()
     if (camera.get_frame_bgr(src_img_) != 0)
     {
         printf("TFLITE第%d帧:图像为空 (BGR直通)\n", frame_count_ + 1);
+        ModelChainProfiler::set_roi_result(ModelRoiResult::FrameUnavailable);
         return false;
     }
 #else
     // BGR565 路径: BGR565(5-6-5bit) → BGR(8bit) 精度损失 (兼容旧逻辑)
     if (rgb_image_ptr == nullptr)
     {
+        ModelChainProfiler::set_roi_result(ModelRoiResult::FrameUnavailable);
         return false;
     }
 
@@ -2811,6 +3338,7 @@ bool TFLiteCameraClassifier::captureFrame()
     if (src_img_.empty())
     {
         printf("TFLITE第%d帧:图像为空\n", frame_count_ + 1);
+        ModelChainProfiler::set_roi_result(ModelRoiResult::FrameUnavailable);
         return false;
     }
 #endif
@@ -3027,13 +3555,13 @@ NCNNCameraClassifier::NCNNCameraClassifier()
       input_height_(NCNN_INPUT_HEIGHT),
       input_name_("in0"),
       output_name_("out0"),
-      majority_filter_(nullptr),
       frame_count_(0),
       first_frame_logged_(false),
       last_inference_time_us_(0),
       max_index_(-1),
       max_confidence_(0.0f)
 {
+    memset(class_probabilities_, 0, sizeof(class_probabilities_));
     // 默认使用ImageNet标准归一化
     mean_vals_[0] = 123.675f;
     mean_vals_[1] = 116.28f;
@@ -3047,23 +3575,18 @@ NCNNCameraClassifier::NCNNCameraClassifier()
  * @brief NCNN推理类析构函数
  * @param void
  * @return void
- * @note 释放多数投票滤波器资源（NCNN网络自动管理）
+ * @note NCNN网络自动管理资源
  * @author 毛线
  */
 NCNNCameraClassifier::~NCNNCameraClassifier()
 {
-    if (majority_filter_)
-    {
-        majority_vote_free(majority_filter_);
-        majority_filter_ = nullptr;
-    }
 }
 
 /**
  * @brief 初始化NCNN模型
  * @param void
  * @return bool 是否初始化成功
- * @note 配置NCNN选项，加载模型参数和权重文件，初始化多数投票滤波器
+ * @note 配置NCNN选项并加载模型参数和权重文件
  * @author 毛线
  */
 bool NCNNCameraClassifier::init()
@@ -3094,12 +3617,6 @@ bool NCNNCameraClassifier::init()
     }
 
     initialized_ = true;
-    majority_filter_ = majority_vote_init(MAJORITY_FILTER_SIZE, NCNN_OUTPUT_CLASS_NUM);
-    if (!majority_filter_)
-    {
-        printf("NCNN: 多数投票滤波器初始化失败\n");
-        return false;
-    }
     printf("===== NCNN模型初始化成功 =====\n");
     return true;
 }
@@ -3113,9 +3630,11 @@ bool NCNNCameraClassifier::init()
  */
 bool NCNNCameraClassifier::captureFrame()
 {
+    ModelChainProfiler::set_roi_result(ModelRoiResult::NotRun);
     if (!initialized_)
     {
         printf("NCNN: 模型未初始化，请先调用 init()\n");
+        ModelChainProfiler::set_roi_result(ModelRoiResult::NotReady);
         return false;
     }
 
@@ -3124,12 +3643,14 @@ bool NCNNCameraClassifier::captureFrame()
     if (camera.get_frame_bgr(src_img_) != 0)
     {
         printf("NCNN: 第%d帧:图像为空 (BGR直通)\n", frame_count_ + 1);
+        ModelChainProfiler::set_roi_result(ModelRoiResult::FrameUnavailable);
         return false;
     }
 #else
     // BGR565 路径: BGR565(5-6-5bit) → BGR(8bit) 精度损失 (兼容旧逻辑)
     if (rgb_image_ptr == nullptr)
     {
+        ModelChainProfiler::set_roi_result(ModelRoiResult::FrameUnavailable);
         return false;
     }
 
@@ -3138,6 +3659,7 @@ bool NCNNCameraClassifier::captureFrame()
     if (src_img_.empty())
     {
         printf("NCNN: 第%d帧:图像为空\n", frame_count_ + 1);
+        ModelChainProfiler::set_roi_result(ModelRoiResult::FrameUnavailable);
         return false;
     }
 #endif
@@ -3276,60 +3798,68 @@ bool NCNNCameraClassifier::runInference()
  * @brief 解析推理输出
  * @param logits NCNN输出矩阵
  * @return void
- * @note 从输出logits中提取类别索引和置信度，经多数投票滤波后存入成员变量
+ * @note 保存当前帧原始六小类Softmax概率和Argmax，不做时序滤波
  * @author 毛线
  */
 void NCNNCameraClassifier::parseOutput(const ncnn::Mat& logits)
 {
-    // Softmax: 将logits转为概率分布
-    float softmax[NCNN_OUTPUT_CLASS_NUM];
-    float exp_sum = 0.0f;
-    for (int i = 0; i < logits.w && i < NCNN_OUTPUT_CLASS_NUM; ++i)
+    memset(class_probabilities_, 0, sizeof(class_probabilities_));
+    max_index_ = -1;
+    max_confidence_ = 0.0f;
+
+    int class_count = std::min(logits.w, (int)NCNN_OUTPUT_CLASS_NUM);
+    if (class_count <= 0)
+        return;
+
+    // 减去最大logit后再做Softmax，避免exp溢出。
+    float max_logit = logits[0];
+    for (int i = 1; i < class_count; ++i)
     {
-        softmax[i] = exp(logits[i]);
-        exp_sum += softmax[i];
-    }
-    for (int i = 0; i < logits.w && i < NCNN_OUTPUT_CLASS_NUM; ++i)
-    {
-        softmax[i] /= exp_sum;
+        if (logits[i] > max_logit)
+            max_logit = logits[i];
     }
 
-    // 获取最大概率类别
-    int class_id = 0;
-    float best_prob = softmax[0];
-    for (int i = 1; i < logits.w && i < NCNN_OUTPUT_CLASS_NUM; ++i)
+    float exp_sum = 0.0f;
+    for (int i = 0; i < class_count; ++i)
     {
-        if (softmax[i] > best_prob)
+        class_probabilities_[i] = expf(logits[i] - max_logit);
+        exp_sum += class_probabilities_[i];
+    }
+    if (exp_sum <= 0.0f)
+        return;
+
+    for (int i = 0; i < class_count; ++i)
+    {
+        class_probabilities_[i] /= exp_sum;
+    }
+
+    int class_id = 0;
+    float best_prob = class_probabilities_[0];
+    for (int i = 1; i < class_count; ++i)
+    {
+        if (class_probabilities_[i] > best_prob)
         {
-            best_prob = softmax[i];
+            best_prob = class_probabilities_[i];
             class_id = i;
         }
     }
 
-    // 多数投票滤波
-    int16_t filtered_class = majority_vote_update(majority_filter_, class_id);
-
-    max_index_ = filtered_class;
-    max_confidence_ = (filtered_class >= 0 && filtered_class < static_cast<int>(logits.w))
-                      ? softmax[filtered_class] : best_prob;
+    max_index_ = class_id;
+    max_confidence_ = best_prob;
 }
 
 /**
- * @brief 重置多数投票滤波器
+ * @brief 清除当前NCNN预测
  * @param void
  * @return void
- * @note 清除窗口内的计数、历史和指针，避免跨周期误判
+ * @note 兼容现有界面调用；NCNN不再维护多数投票窗口
  * @author 毛线
  */
 void NCNNCameraClassifier::resetMajorityFilter()
 {
-    if (majority_filter_)
-    {
-        memset(majority_filter_->counts, 0, majority_filter_->max_classes * sizeof(int16_t));
-        memset(majority_filter_->history, 0, majority_filter_->window_size * sizeof(int16_t));
-        majority_filter_->head = 0;
-        majority_filter_->filled = 0;
-    }
+    memset(class_probabilities_, 0, sizeof(class_probabilities_));
+    max_index_ = -1;
+    max_confidence_ = 0.0f;
 }
 
 /**

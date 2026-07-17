@@ -1,5 +1,25 @@
 #include "debug.h"
 
+void ModelChainProfiler::set_roi_result(ModelRoiResult result)
+{
+    (void)result;
+}
+
+void DetourChainProfiler::mark_red(int row, int col, int bottom, float area)
+{
+    (void)row;
+    (void)col;
+    (void)bottom;
+    (void)area;
+}
+
+void DetourChainProfiler::mark_model_decide(uint8_t model, int frames, const char* reason)
+{
+    (void)model;
+    (void)frames;
+    (void)reason;
+}
+
 //-------------------------------------------------------------------------------------------------------------------
 // 函数简介  图像差速调试记录
 // 参数说明  error 当前差速偏差
@@ -99,29 +119,4 @@ void debug_information::speed_debug(int16_t set_speed, uint16_t time, uint16_t p
 //-------------------------------------------------------------------------------------------------------------------
 void debug_information::detour_debug(uint16_t time)
 {
-    static uint16_t count = 0;
-    count++;
-    if (count >= time)
-    {
-        if (detour.active())
-        {
-            const int16_t middle_column = middle_line.middle[DETOUR_ANGLE_LINE].column;
-            static const char* kTypeName[] = {"无", "左绕行", "右绕行", "直行"};
-            static const char* kPhaseName[] = {"退出", "转向", "保持", "回正"};
-            printf("\033[33m[绕行] 方向:%s 阶段:%s mid_col:%d 偏差:%.1f yaw_rate:%.1f ret_img:%.1f entry:%.1f 命中:%d/5 冷却:%d\033[0m\r\n",
-                   kTypeName[detour.type], kPhaseName[detour.phase], middle_column,
-                   differ.differ_far, detour.avg_yaw_rate,
-                   detour.return_image_differ, detour.entry_differ_far,
-                   detour.return_match_count, detour.exit_cool_count);
-            printf("\033[33m[绕行PID] 偏差环{误差:%.1f P:%.1f I:%.1f D:%.1f 目标角速度:%.1f} "
-                   "角速度环{角速度:%.1f 误差:%.1f P:%.1f I:%.1f D:%.1f 转向量:%.1f} "
-                   "轮速{目标:%.1f/%.1f 实际:%.1f/%.1f}\033[0m\r\n",
-                   differ_dir_outer.err, differ_dir_outer.proportion, differ_dir_outer.integral,
-                   differ_dir_outer.differential, differ_dir_outer.actual_out,
-                   gyro_dir_inner.actual, gyro_dir_inner.err, gyro_dir_inner.proportion,
-                   gyro_dir_inner.integral, gyro_dir_inner.differential, gyro_dir_inner.actual_out,
-                   left_speed.set, right_speed.set, left_speed.actual, right_speed.actual);
-        }
-        count = 0;
-    }
 }

@@ -11,12 +11,11 @@ struct sync_snapshot; // 前向声明，定义在 sync_data.h
 #define OVERLOAD_PWM_THRESHOLD              (3000)      // 堵转判断PWM阈值
 #define OVERLOAD_SPEED_THRESHOLD            (50)        // 堵转判断轮速阈值
 #define FILTER_SIZE                         (4)         // 滤波窗口大小
-#define DETECT_DECREASE_SPEED               (0.2f)      // 红色色块减速速度系数
 #define WHEEL_IN_STEPP                      (0.30f)     // 入弯时每5ms轮速目标最大下降比例(绕行/急停除外)
 #define WHEEL_OUT_STEPP                     (0.36f)     // 出弯时每5ms轮速目标最大上升比例(绕行/急停除外)
 #define ACCEL_RATIO                         (0.2f)      // 外轮加速系数（内轮减速系数为1.0）
 #define PID_MAX_PIN                         (800)       // PID前馈最大值
-#define RED_SPEED_FEEDFORWARD_PIN           (12.0f)     // 红色检测增强前馈系数(正常=4.8)
+#define DETECT_DECREASE_SPEED               (0.2f)      // 红色色块减速速度系数
 
 extern int16_t set_speed;
 extern int16_t constant_speed;
@@ -114,7 +113,7 @@ void pid_inc_init(void); // PID初始化
 //=================================================== 有刷电机控制 =================================================
 
 //=================================================== BLDC 电机控制=================================================
-#define  USE_BLDC                   (1)     // 是否使用BLDC控制
+#define  USE_BLDC                   (0)     // 是否使用BLDC控制
 #define  BLDC_MIN_PWM               (500)   // BLDC最小PWM
 #define  BLDC_MAX_PWM               (900)   // BLDC最大PWM
 #define  BLDC_START_WAIT_TIME       (1000)  // BLDC起动等待时间(ms)

@@ -3,6 +3,40 @@
 
 #include "zf_common_headfile.hpp"
 
+enum class ModelRoiResult : uint8_t
+{
+    NotRun = 0,
+    Success,
+    NotReady,
+    FrameUnavailable,
+    NoFormalRed,
+    RedHeight,
+    RedWidth,
+    AnchorWidth,
+    WarpWidth,
+    WarpHeight,
+    Crop,
+    SymbolBottom,
+    InverseTransform,
+    OutputRect,
+    OutputEmpty,
+    OutputSmall,
+};
+
+// deal_model 保留参考工程的链路打点接口；当前工程不启用统计输出。
+class ModelChainProfiler
+{
+public:
+    static void set_roi_result(ModelRoiResult result);
+};
+
+class DetourChainProfiler
+{
+public:
+    static void mark_red(int row, int col, int bottom, float area);
+    static void mark_model_decide(uint8_t model, int frames, const char* reason);
+};
+
 class debug_information
 {
 public:

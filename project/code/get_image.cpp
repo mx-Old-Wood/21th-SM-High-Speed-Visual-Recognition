@@ -1,5 +1,6 @@
 #include "get_image.h"
 #include "direction.h"
+#include "detour.h"
 
 // 原始图像
 uint8_t image_buffer[ROW][COL]; // 图像缓冲区
@@ -311,9 +312,10 @@ void boundary_t::search_edge_point(uint8_t type, uint8_t row, uint8_t start_colu
     }
     else
         assist_column = edge[row + 1].column + dir_sign * CHANGE_COLUMN;
-    // 限制查找范围
-    start_column = limit_value(start_column, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
-    end_column   = limit_value(end_column,   RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+    // 限制查找范围（绕行时外扩 DETOUR_BOUNDARY_EXPAND）
+    int expand = (detour.phase == DETOUR_PHASE_TURN || detour.phase == DETOUR_PHASE_KEEP) ? DETOUR_BOUNDARY_EXPAND : 0;
+    start_column = limit_value(start_column, RIGHT_BOUNDARY_COLUMN + expand, LEFT_BOUNDARY_COLUMN - expand);
+    end_column   = limit_value(end_column,   RIGHT_BOUNDARY_COLUMN + expand, LEFT_BOUNDARY_COLUMN - expand);
     assist_column = limit_value(assist_column, start_column, end_column);
     // 搜索步进方向: 左=-1(递减), 右=+1(递增)
     int8_t step_primary = -dir_sign;
@@ -321,7 +323,7 @@ void boundary_t::search_edge_point(uint8_t type, uint8_t row, uint8_t start_colu
     // 扫描宏: 从 init_col 向 target_col 方向扫描
     #define TRY_FIND(init_col, target_col, step) do { \
         int16_t __col = (int16_t)(init_col); \
-        while (__col >= LEFT_BOUNDARY_COLUMN && __col <= RIGHT_BOUNDARY_COLUMN \
+        while (__col >= (LEFT_BOUNDARY_COLUMN - expand) && __col <= (RIGHT_BOUNDARY_COLUMN + expand) \
             && ((step) < 0 ? (__col > (target_col)) : (__col < (target_col)))) \
         { \
             if (search_verge_point(row, (uint8_t)__col, type) \
@@ -547,19 +549,8 @@ void middle_line_t::obtain_middle_line(boundary_t &boundary)
     uint8_t row;
     uint8_t middle_column;
     uint8_t left_loss_count = 0, right_loss_count = 0;
-    // 相位机推进（边界篡改前，保证本帧phase一致）
+    // 相位机推进
     detour.tick_phase();
-    // TURN/KEEP阶段强制对侧边界为常量实现单边循迹，RETURN阶段恢复双边自然回正
-    if (detour.phase == DETOUR_PHASE_TURN || detour.phase == DETOUR_PHASE_KEEP)
-    {
-        for (row = WANT_START_ROW; row >= want_end_row; row--)
-        {
-            if (detour.type == DETOUR_TURN_LEFT)
-                boundary.right[row] = (verge_t){row, RIGHT_BOUNDARY_COLUMN, 1};
-            else if (detour.type == DETOUR_TURN_RIGHT)
-                boundary.left[row]  = (verge_t){row, LEFT_BOUNDARY_COLUMN, 1};
-        }
-    }
     middle_end_row = (uint8_t)find_min(boundary.left_last_point.row, boundary.right_last_point.row);
     // 从 WANT_START_ROW 开始向下查找中线，直到 middle_end_row
     for (row = WANT_START_ROW; row >= middle_end_row; row--)
@@ -674,53 +665,43 @@ void differ_t::calculate_far(void)
         far_line = prospect_table[SET_DIFFER_TYPE];
     #endif
     int16_t ref_column = START_MIDDLE_COLUMN;
-    // TURN/KEEP: 固定前瞻 + 大偏移参照列，强制单边转向
-    // RETURN:   全程陀螺仪反向转角消偏，不依赖图像
-    if (detour.phase == DETOUR_PHASE_TURN)
+    if (detour.phase == DETOUR_PHASE_TURN || detour.phase == DETOUR_PHASE_KEEP)
     {
-        far_line = DETOUR_ANGLE_LINE;
-        if (detour.type == DETOUR_TURN_LEFT)
-            ref_column = LEFT_MIDDLE_COLUMN;
-        else if (detour.type == DETOUR_TURN_RIGHT)
-            ref_column = RIGHT_MIDDLE_COLUMN;
-    }
-    else if (detour.phase == DETOUR_PHASE_KEEP)
-    {
-        far_line = DETOUR_ANGLE_LINE;
-        if (detour.type == DETOUR_TURN_LEFT)
-            ref_column = LEFT_MIDDLE_COLUMN;
-        else if (detour.type == DETOUR_TURN_RIGHT)
-            ref_column = RIGHT_MIDDLE_COLUMN;
-    }
-    else if (detour.phase == DETOUR_PHASE_RETURN)
-    {
-        far_line = DETOUR_ANGLE_LINE;
-        // 反向角速度转向：出去转多快，回来就多快，不依赖图像
-        float now_differ = -detour.avg_yaw_rate / angle_Kp;
-        now_differ = limit_value(now_differ, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
+        // 绕行: 固定60行，左绕减左边界，右绕减右边界，无效时保持上次
+        uint8_t far_line = DETOUR_ANGLE_LINE;
+        float now_differ = differ_far;
+        if (detour.type == DETOUR_TURN_LEFT && boundary.left[far_line].flag == 1)
+            now_differ = START_MIDDLE_COLUMN - boundary.left[far_line].column;
+        else if (detour.type == DETOUR_TURN_RIGHT && boundary.right[far_line].flag == 1)
+            now_differ = START_MIDDLE_COLUMN - boundary.right[far_line].column;
+
+        // 渐变过渡: 从正常循迹偏差平滑切入绕行边界偏差，消方向盘突变
+        if (detour.trans_count > 0)
+        {
+            detour.trans_count--;
+            float t = 1.0f - detour.trans_count / 5.0f;
+            float target = now_differ;
+            // 首帧锁定历史状态，消除 raw_delta 瞬跳
+            if (detour.trans_count == 4)
+            {
+                last_raw_differ = detour.entry_differ_far;
+                last_differ_far = detour.entry_differ_far;
+            }
+            now_differ = detour.entry_differ_far * (1.0f - t) + target * t;
+            if (detour.trans_count == 0)
+            {
+                last_raw_differ = now_differ;
+                last_differ_far = now_differ;
+            }
+        }
+
         raw_delta = now_differ - last_raw_differ;
         last_raw_differ = now_differ;
         differ_far = FAR_DIFFER_FILTER * now_differ + (1 - FAR_DIFFER_FILTER) * last_differ_far;
         differ_far = limit_value(differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
         last_differ_far = differ_far;
-        detour.push_differ(differ_far);
-        // 同时算图像偏差供退出判断
-        {
-            uint8_t fc = 0;
-            float fs = 0.0;
-            for (int16_t ii = far_line; ii >= (far_line - 4); ii--)
-            {
-                fc++;
-                if (ii <= middle_line.middle_end_row)
-                    fs += (START_MIDDLE_COLUMN - middle_line.middle[middle_line.middle_end_row].column);
-                else
-                    fs += (START_MIDDLE_COLUMN - middle_line.middle[ii].column);
-            }
-            detour.return_image_differ = fs / fc;
-        }
-        return;
     }
-    if (ramp.active()) // 坡道
+    else if (ramp.active()) // 坡道
     {
         differ_far = ref_column - middle_line.middle[RAMP_DIFFER_ROW].column;
         differ_far = limit_value(differ_far, RAMP_MAX_DIFFER, -RAMP_MAX_DIFFER);
@@ -741,8 +722,6 @@ void differ_t::calculate_far(void)
         }
         // 计算远端误差
         float now_differ = far_sum_differ/far_count;
-        if (detour.phase == DETOUR_PHASE_RETURN)
-            detour.return_image_differ = now_differ;
         raw_delta = now_differ - last_raw_differ; // 滤波前提取原始差分（微分先行）
         last_raw_differ = now_differ;
         differ_far = FAR_DIFFER_FILTER * now_differ + (1 - FAR_DIFFER_FILTER) * last_differ_far; // 互补滤波
@@ -753,7 +732,6 @@ void differ_t::calculate_far(void)
         differ_far = limit_value(differ_far, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
         last_differ_far = differ_far;
     }
-    detour.push_differ(differ_far); // 每帧维护滑动窗口
     // printf("far_line = %d\r\n", far_line);
     // printf("differ_far = %f\r\n", differ_far);
 }

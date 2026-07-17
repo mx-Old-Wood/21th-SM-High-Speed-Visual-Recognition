@@ -1,4 +1,5 @@
 #include "deal_image.h"
+#include "detour.h"
 
 // 基础循迹
 uint8_t want_start_row = WANT_START_ROW;
@@ -73,7 +74,8 @@ static void search_single_edge(uint8_t type)
     verge_t *first_point = (type == 1) ? &boundary.left_first_point  : &boundary.right_first_point;
     verge_t *last_point = (type == 1) ? &boundary.left_last_point : &boundary.right_last_point;
     verge_t *lose_line = (type == 1) ? &boundary.left_lose_line : &boundary.right_lose_line;
-    uint8_t boundary_column = (type == 1) ? LEFT_BOUNDARY_COLUMN : RIGHT_BOUNDARY_COLUMN;
+    int expand = (detour.phase == DETOUR_PHASE_TURN || detour.phase == DETOUR_PHASE_KEEP) ? DETOUR_BOUNDARY_EXPAND : 0;
+    uint8_t boundary_column = (type == 1) ? (LEFT_BOUNDARY_COLUMN - expand) : (RIGHT_BOUNDARY_COLUMN + expand);
     int8_t dir_sign = (type == 1) ? 1 : -1;
     uint8_t row;
     uint8_t point_count = 0, lose_count = 0;
@@ -109,12 +111,12 @@ static void search_single_edge(uint8_t type)
     {
         // 基于 row+1 和 row+3 的趋势外推预测当前行边界列
         forecast_column = (int16_t)edge[row + 1].column + ((int16_t)edge[row + 1].column - (int16_t)edge[row + 3].column) / 2;
-        forecast_column = limit_value(forecast_column, (RIGHT_BOUNDARY_COLUMN - RANGE_COLUMN), (LEFT_BOUNDARY_COLUMN + RANGE_COLUMN));
+        forecast_column = limit_value(forecast_column, (RIGHT_BOUNDARY_COLUMN - RANGE_COLUMN + expand), (LEFT_BOUNDARY_COLUMN + RANGE_COLUMN - expand));
         boundary.search_edge_point(type, row, forecast_column + dir_sign * RANGE_COLUMN, forecast_column - dir_sign * RANGE_COLUMN);
         if (edge[row].flag == 0) // 未找到 → 丢线预测填充
         {
             lose_count++;
-            edge[row].column = (uint8_t)limit_value(forecast_column, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+            edge[row].column = (uint8_t)limit_value(forecast_column, RIGHT_BOUNDARY_COLUMN + expand, LEFT_BOUNDARY_COLUMN - expand);
             edge[row].flag = 1;
         }
         else if (lose_count > 0) // 可能恢复，校验候选点是否贴近趋势线
@@ -123,7 +125,7 @@ static void search_single_edge(uint8_t type)
             {
                 // 偏离趋势太远，判定为噪声像素，用预测值覆盖
                 lose_count++;
-                edge[row].column = (uint8_t)limit_value(forecast_column, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+                edge[row].column = (uint8_t)limit_value(forecast_column, RIGHT_BOUNDARY_COLUMN + expand, LEFT_BOUNDARY_COLUMN - expand);
                 edge[row].flag = 1;
             }
             else // 与趋势一致，真实恢复
@@ -163,7 +165,7 @@ static void search_single_edge(uint8_t type)
         for (uint8_t fill_row = (first_point->row + 3); fill_row <= want_start_row; fill_row++)
         {
             int16_t col = add_line(fill_row, k, b);
-            edge[fill_row].column = (uint8_t)limit_value(col, RIGHT_BOUNDARY_COLUMN, LEFT_BOUNDARY_COLUMN);
+            edge[fill_row].column = (uint8_t)limit_value(col, RIGHT_BOUNDARY_COLUMN + expand, LEFT_BOUNDARY_COLUMN - expand);
             edge[fill_row].flag = 1;
         }
     }

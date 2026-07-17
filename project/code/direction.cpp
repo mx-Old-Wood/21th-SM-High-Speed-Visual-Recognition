@@ -317,8 +317,6 @@ void dir_inner_pid(void)
     const float output_ratio = detour.active() ? DETOUR_INNER_OUT : LIMIT_INNER_OUT;
     gyro_dir_inner.limit_integral = set_speed * integral_ratio;
     gyro_dir_inner.limit_actual_out = set_speed * output_ratio;
-    // TURN阶段采样角速度，RETURN时反向使用
-    detour.tick_yaw_rate(gyro.angular_velocity.yaw);
     // 角速度环
     float actual_filter = gyro_yaw_filter.apply(gyro.angular_velocity.yaw * GYRO_SCALE_FACTOR, INNER_FILTER_ALPHA);
     gyro_dir_inner.set    = differ_dir_outer.actual_out;
