@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <cstring>
 #include <mutex>
+#include <atomic>
 #include <unistd.h>
 
 // 远程遥控参数
@@ -22,7 +23,7 @@ std::atomic<int16_t> remote_cmd_right{0}; // 遥控右轮速度命令（图像�
 #define THREAD_MENU_PERIOD_MS       (50)
 
 std::atomic<bool> system_running{true}; // 退出控制
-// 图像线程更新红框时，模型线程不得读取半更新的ROI几何。
+// 图像线程更新红框时，模型线程不得读取半更新的 ROI 几何。
 static std::mutex red_model_mutex;
 
 static int first_available_cpu(const cpu_set_t& cpuset)
@@ -151,33 +152,13 @@ void thread_speed_control()
                 continue; // 跳过本周期 PID 控制
             }
             // 速度控制逻辑
-            // 先更新反馈/绕行状态，再运行方向环，避免CUT_OUT首拍沿用SLOW_DOWN转向量。
-            const bool detour_entered = speed_feedback_update();
             static uint8_t PIT_5ms_count = 0;
             PIT_5ms_count = (PIT_5ms_count + 1) % 4;
             if (PIT_5ms_count == 0)
                 differ_outer_pid(snap); // 偏差环(20ms)
-            if (PIT_5ms_count % 2 == 0 || detour_entered)
+            if (PIT_5ms_count % 2 == 0)
                 dir_inner_pid(); // 转向环(10ms)
             speed_control(snap); // 速度控制(5ms)
-            if (stop.misjudge_flag)
-            {
-                static uint16_t misjudge_count = 0;
-                if (detour.state != DETOUR_NORMAL)
-                {
-                    misjudge_count = 0;
-                }
-                else
-                {
-                    misjudge_count++;
-                    if (misjudge_count > 200) // 1.0s
-                    {
-                        stop.misjudge_flag = false;
-                        misjudge_count = 0;
-                        // Vehicle 直行通过由 detour.wait_red_clear 在红块消失后复位。
-                    }
-                }
-            }
             #elif 1 == USE_REMOTE_CONTROL
             // 远程遥控逻辑：读取上位机指令，直接驱动电机
             {
@@ -256,7 +237,7 @@ void thread_gyro()
 // 图像控制
 void thread_image_control()
 {
-    // 设置CPU0，优先级60
+    // 单核系统：图像线程绑定 CPU0，优先级60
     thread_cpu_and_priority(0, 60);
     auto next = std::chrono::steady_clock::now();
     // 预分配 OTSU 临时缓冲和 image_buffer 包装，避免每帧构造和 memcpy
@@ -288,7 +269,7 @@ void thread_image_control()
                 BLDC_control.control(differ.differ_BLDC);
                 #endif
             }
-            // 图像控制逻辑，一次加锁完成采集+灰度+彩色转换
+            // 将相机帧、边线和红框作为一个模型输入快照更新。
             std::unique_lock<std::mutex> red_frame_lock(red_model_mutex);
             if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) == 3)
             {
@@ -299,13 +280,30 @@ void thread_image_control()
                     float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
                     cv::threshold(gray_wrapper, img_buf, (OTSU_threshold - 10), 255, cv::THRESH_BINARY);
                     // 图像处理逻辑
-                    if (!stop.misjudge_flag)
-                        motor_control_stop();
+                    if (!detour.active())
+                    {
+                        if (detour.stop_guard())
+                            detour.tick_stop_guard();
+                        else
+                            motor_control_stop();
+                    }
                     search_image_edge();
                     middle_line.obtain_middle_line(boundary);
-                    if (integral_limit_flag)
+                    const bool island_block_red =
+                        (island.left.active() && island.left.type != ISLAND_TYPE3) ||
+                        (island.right.active() && island.right.type != ISLAND_TYPE3);
+                    const bool red_detection_allowed = integral_limit_flag &&
+                        !roadblock.active() &&
+                        (detour.active() || (!island_block_red && !detour.cool()));
+                    if (red_detection_allowed)
+                    {
                         update_red_detection_image_chain();
-                    // 当前帧的相机图像、边线和红框已对齐，模型线程可开始读取。
+                        if (detour.active())
+                            detour.red_visible = stop.detect_RGB_red;
+                    }
+                    else if (!detour.active())
+                        stop.detect_RGB_red = false;
+                    // 当前帧的图像、边线和红框已对齐，模型线程可开始读取。
                     red_frame_lock.unlock();
                     // 发布双缓冲快照供速度/陀螺仪线程读取
                     {
@@ -420,94 +418,94 @@ void thread_image_control()
 // 模型识别
 void thread_model()
 {
-    // 设置CPU0，优先级70
+    // 单核系统：模型线程绑定 CPU0，优先级70
     thread_cpu_and_priority(0, 70);
     auto next = std::chrono::steady_clock::now();
-    ModelChainProfiler model_profiler;
     while (system_running.load())
     {
-        bool model_loop_active = system_self_lock && green_detect &&
-                                 BLDC_control.start_lock && integral_limit_flag;
-        bool model_loop_capture = false;
-        bool model_loop_inference = false;
-        bool model_loop_red = false;
-        bool model_loop_strict = false;
-        uint8_t model_loop_type = 0;
-        model_profiler.begin(model_loop_active);
-        if (model_loop_active)
+        if (system_self_lock && green_detect && BLDC_control.start_lock && integral_limit_flag)
         {
-            bool detour_active_now = detour_is_active();
-            std::lock_guard<std::mutex> lock(red_model_mutex);
-            // 红块检测已由图像线程完成；模型线程从发布的红框状态开始计时。
-            model_profiler.mark_detect();
-
-            if (!stop.detect_RGB_red)
+            if (roadblock.active())
             {
-                if (detour_active_now)
-                    model_profiler.mark_gate(ModelGateState::Maintenance);
-                else
-                    model_profiler.mark_gate(ModelGateState::NoRed);
-            }
-            else if (detour.rearm_frames != 0)
-            {
-                model_profiler.mark_gate(ModelGateState::Rearm);
-            }
-            else if (model_type != 0)
-            {
-                model_profiler.mark_gate(ModelGateState::Maintenance);
-            }
-            else if (!Red.found)
-            {
-                model_profiler.mark_gate(ModelGateState::NoFormalRed);
-            }
-            else if (Red.area <= DEAL_MODEL_AREA)
-            {
-                model_profiler.mark_gate(ModelGateState::AreaLow);
-            }
-            else if (Red.area >= MAX_MODEL_AREA)
-            {
-                model_profiler.mark_gate(ModelGateState::AreaHigh);
-            }
-            else
-            {
-                // 严格红块和面积门控通过，尝试生成 ROI 并推理。
-                model_profiler.mark_gate(ModelGateState::Ready);
-                bool capture_ok = Active_classifier.captureFrame();
-                model_profiler.mark_capture(capture_ok);
-                if (capture_ok)
                 {
-                    model_loop_capture = true;
-                    bool infer_ok = Active_classifier.runInference();
-                    model_profiler.mark_infer(infer_ok);
-                    if (infer_ok)
+                    std::lock_guard<std::mutex> lock(red_model_mutex);
+                    stop.detect_RGB_red = false;
+                    model_type = 0;
+                    last_model_type = 0;
+                    detour.reset_state();
+                }
+                next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                auto now = std::chrono::steady_clock::now();
+                if (next < now)
+                {
+                    next = now + std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                }
+                std::this_thread::sleep_until(next);
+                continue;
+            }
+            // 退出绕行后冷却期，防止立即重新检测到同一色块
+            {
+                std::lock_guard<std::mutex> lock(red_model_mutex);
+                detour.tick_cool();
+            }
+            // 环岛1/2/4/5阶段不寻找红色色块，只有3阶段寻找
+            bool island_block_red = (island.left.active() && island.left.type != ISLAND_TYPE3) || (island.right.active() && island.right.type != ISLAND_TYPE3);
+            if (island_block_red)
+            {
+                {
+                    std::lock_guard<std::mutex> lock(red_model_mutex);
+                    stop.detect_RGB_red = false;
+                }
+                next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                auto now = std::chrono::steady_clock::now();
+                if (next < now)
+                    next = now + std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                std::this_thread::sleep_until(next);
+                continue;
+            }
+            // 冷却期间跳过红色色块检测
+            if (detour.cool())
+            {
+                {
+                    std::lock_guard<std::mutex> lock(red_model_mutex);
+                    stop.detect_RGB_red = false;
+                }
+                next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                auto now = std::chrono::steady_clock::now();
+                if (next < now)
+                    next = now + std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                std::this_thread::sleep_until(next);
+                continue;
+            }
+            {
+                std::lock_guard<std::mutex> lock(red_model_mutex);
+                // 红色色块已在图像线程检测完毕，此处只读取完整快照。
+                if (detour.active())
+                    detour.red_visible = stop.detect_RGB_red;
+                // 严格红框和面积门控通过后，最多用三帧完成大类决策。
+                else if (model_type == 0 && Red.found &&
+                         Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA &&
+                         Active_classifier.captureFrame())
+                {
+                    if (Active_classifier.runInference())
                     {
-                        model_loop_inference = true;
                         detect_model();
-                        model_profiler.mark_decide();
-                        debug_information::detour_turn_result_debug(model_type);
+                        if (model_type == DETOUR_TURN_LEFT || model_type == DETOUR_TURN_RIGHT)
+                            detour.detour_turn_state(static_cast<detour_type_t>(model_type));
+                        else if (model_type == DETOUR_STRAIGHT)
+                        {
+                            detour.reset_state();
+                            stop.detect_RGB_red = false;
+                            model_type = 0;
+                        }
                     }
                 }
             }
-            model_loop_red = stop.detect_RGB_red;
-            model_loop_strict = Red.found;
-            model_loop_type = model_type;
         }
         else
         {
             // 菜单模式：空闲
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        }
-        if (model_loop_active)
-        {
-            long long infer_us = model_loop_inference ? Active_classifier.getLastInferenceTime() : 0;
-            long long roi_us = model_loop_capture ? red_roi_time_us : 0;
-            model_profiler.finish(THREAD_MODEL_PERIOD_MS,
-                                  model_loop_red,
-                                  model_loop_strict,
-                                  model_loop_inference,
-                                  roi_us,
-                                  infer_us,
-                                  model_loop_type);
         }
         next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
         auto now = std::chrono::steady_clock::now();
@@ -594,8 +592,8 @@ int main(int, char**)
     std::thread menu_thread(thread_menu);
     printf("Speed thread: request CPU0, %dms, priority 80\n", THREAD_SPEED_PERIOD_MS);
     printf("Gyro thread:  request CPU0, %dms, priority 50\n", THREAD_GYRO_PERIOD_MS);
-    printf("Image thread: request CPU1, %dms, priority 60\n", THREAD_IMAGE_PERIOD_MS);
-    printf("Model thread: request CPU1, %dms, priority 70\n", THREAD_MODEL_PERIOD_MS);
+    printf("Image thread: request CPU0, %dms, priority 60\n", THREAD_IMAGE_PERIOD_MS);
+    printf("Model thread: request CPU0, %dms, priority 70\n", THREAD_MODEL_PERIOD_MS);
     printf("Menu thread:  request CPU0, %dms, priority 30\n", THREAD_MENU_PERIOD_MS);
     printf("\033[1;32mAll threads created successfully!\033[0m\n");
     printf("\033[1;32mNote: Run with 'sudo' for real-time priority!\033[0m\n");

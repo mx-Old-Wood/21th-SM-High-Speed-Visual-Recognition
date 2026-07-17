@@ -24,11 +24,11 @@ static float last_left_wheel_set = 0.0f;
 static float last_right_wheel_set = 0.0f;
 static uint16_t departure_time_count = 0;
 // BLDC控制初始化
-bldc_control_t BLDC_control =
+bldc_control_t BLDC_control = 
 {
     .start_lock = false,        // BLDC发车锁
-    // ================  80   100   120   140   150   160   170   180    190   200 ================ //
-    // ================ 500   500   500   500   500   600   650   650    680   750 ================ //
+    // ================  80   100   120   140   150   160   170   180   190   200 ================ //
+    // ================ 500   500   500   600   600   600   630   660   690   720 ================ //
     .bldc_constant_pwm = 600    // BLDC常规PWM
 };
 
@@ -41,7 +41,7 @@ bldc_control_t BLDC_control =
  * @author YuYu
  */
 void motor_init(void)
-{
+{  
     // 电机初始化
     drv8701e_pwm_1.get_dev_info(&drv8701e_pwm_1_info);
     drv8701e_pwm_2.get_dev_info(&drv8701e_pwm_2_info);
@@ -52,10 +52,15 @@ void motor_init(void)
     printf("motor initial ok\r\n");
 }
 
-// 先采集反馈并推进状态机，使同周期的方向环能看到SLOW_DOWN->CUT_OUT转换。
-bool speed_feedback_update(void)
+/**
+ * @brief 速度控制
+ * @param void
+ * @return void
+ * @note 速度控制
+ * @author YuYu
+ */
+void speed_control(const sync_snapshot& snap)
 {
-    const bool detour_was_active = detour_is_active();
     int16_t left = encoder_dir_2.get_count();
     encoder_dir_2.clear_count();
     int16_t right = -encoder_dir_1.get_count();
@@ -64,40 +69,14 @@ bool speed_feedback_update(void)
     encoder.right = filter_right.calculate(right);
     left_speed.actual = (float)encoder.left;
     right_speed.actual = (float)encoder.right;
-    if (start_misjudge.active())
-        start_misjudge.accumulate(encoder.left, encoder.right);
-
-    detour_accumulate_distance(left, right); // 旧里程用滤波值,影子航位用本周期原始脉冲
-    detour_dead_reckon_update();   // 积分绕行相对航向，不生成图像目标
-    detour_state_update();         // 推进绕行状态机(速度线程独占)
-
-    return !detour_was_active && detour_is_active();
-}
-
-/**
- * @brief 速度控制
- * @param void
- * @return void
- * @note 根据已更新的状态和方向环输出计算轮速并驱动电机
- * @author YuYu
- */
-void speed_control(const sync_snapshot& snap)
-{
-
     const bool departure_active = !integral_limit_flag;
     if (departure_active)
-        motor_departure();
-    else
-        speed_calculate_dir(snap);
-
-    // SLOW_DOWN临时增强前馈，使状态机的限速设定快速落地。
-    // 红块本身不越过绕行状态机直接改写轮速。
-    float save_left_pin  = left_speed.forward.pin;
-    float save_right_pin = right_speed.forward.pin;
-    if (detour.state == DETOUR_SLOW_DOWN)
     {
-        left_speed.forward.pin  = RED_SPEED_FEEDFORWARD_PIN;
-        right_speed.forward.pin = RED_SPEED_FEEDFORWARD_PIN;
+        motor_departure();
+    }
+    else
+    {
+        speed_calculate_dir(snap);
     }
     const float left_out_before = left_speed.out;
     const float right_out_before = right_speed.out;
@@ -112,8 +91,6 @@ void speed_control(const sync_snapshot& snap)
         left_speed.increment = left_step;
         right_speed.increment = right_step;
     }
-    left_speed.forward.pin  = save_left_pin;
-    right_speed.forward.pin = save_right_pin;
     motor_control(7000);
 }
 
@@ -161,13 +138,13 @@ void motor_departure(void)
  */
 void speed_calculate_dir(const sync_snapshot& snap)
 {
-    if (stop.stop_flag == 2 && !stop.finish_stop_flag && !detour_is_active()) // 紧急状况下停车（绕行除外）
+    if (stop.stop_flag == 2 && !stop.finish_stop_flag && !detour.active()) // 紧急状况下停车（绕行除外）
     {
         static int16_t stop_count = 0;
         left_speed.set = 0.0;
         right_speed.set = 0.0;
         stop_count++;
-        if (stop_count >= 50) // T = T0 * 50
+        if (stop_count >= 100) // T = T0 * 50
         {
             stop.finish_stop_flag = 1;
             stop_count = 0;
@@ -210,80 +187,25 @@ void speed_calculate_dir(const sync_snapshot& snap)
                 set_speed = fuzzy.fuzzy_speed_control(snap.angle_line_copy.differ_far, constant_speed);
         }
         #endif
-        // 绕行阶段速度/差速:由显式状态机驱动
-        bool detour_active = detour_is_active();
-        bool slow_active   = (detour.state == DETOUR_SLOW_DOWN);
-        static float detour_speed_factor_smooth = DETOUR_CUT_OUT_ENTRY_SPEED_FACTOR;
-        static bool last_detour_active = false;
-        if (detour_active && !last_detour_active)
-            detour_speed_factor_smooth = DETOUR_CUT_OUT_ENTRY_SPEED_FACTOR;
-        if (detour_active || slow_active)
+        if (detour.active())
         {
-            float speed_factor;
-            float max_speed_differ_out;
-            if (slow_active)
-            {
-                // 等待分类时只限制速度包络，不改变正常循迹方向。
-                detour_speed_factor_smooth = DETOUR_SLOW_SPEED_FACTOR;
-                speed_factor = DETOUR_SLOW_SPEED_FACTOR;
-                max_speed_differ_out = set_speed * speed_factor * DETOUR_SLOW_DIFF_RATIO;
-            }
-            else
-            {
-                float target_speed_factor = detour_speed_factor(TURN_SPEED);
-                float step = (target_speed_factor > detour_speed_factor_smooth)
-                             ? DETOUR_SPEED_FACTOR_RISE_STEP
-                             : DETOUR_SPEED_FACTOR_FALL_STEP;
-                float factor_diff = target_speed_factor - detour_speed_factor_smooth;
-                if (factor_diff > step)
-                    detour_speed_factor_smooth += step;
-                else if (factor_diff < -step)
-                    detour_speed_factor_smooth -= step;
-                else
-                    detour_speed_factor_smooth = target_speed_factor;
-                speed_factor = detour_speed_factor_smooth;
-                float steer_factor = speed_factor;
-                if (steer_factor < DETOUR_STEER_FACTOR_MIN)
-                    steer_factor = DETOUR_STEER_FACTOR_MIN;
-                steer_factor = detour_steer_factor_limit(steer_factor);
-                // 方向确认后立即用非反转强差速边减速边建角；
-                // 前角达到统一横向安全线后才回到原CUT_OUT混合。
-                if (detour_rolling_cutout_active())
-                    steer_factor = DETOUR_ROLLING_CUTOUT_FACTOR;
-                max_speed_differ_out = set_speed * steer_factor;
-            }
-            detour.debug_speed_factor = speed_factor;
-            detour.debug_steer_factor = (set_speed != 0)
-                                        ? fabsf(max_speed_differ_out /
-                                                (float)set_speed)
-                                        : 0.0f;
-            float left_pulse  = set_speed * speed_factor;
-            float right_pulse = set_speed * speed_factor;
-
-            // 电机层只混合速度与唯一角速度环输出，不再叠加阶段转向保护。
-            float speed_differ_out = gyro_dir_inner.actual_out;
-            speed_differ_out = limit_value(speed_differ_out, max_speed_differ_out, -max_speed_differ_out);
-            if (speed_differ_out > 0)
-            {
-                left_speed.set = left_pulse - speed_differ_out;
-                right_speed.set = (speed_differ_out > right_pulse) ? speed_differ_out : right_pulse;
-            }
-            else if (speed_differ_out < 0)
-            {
-                left_speed.set = ((-speed_differ_out) > left_pulse) ? (-speed_differ_out) : left_pulse;
-                right_speed.set = right_pulse + speed_differ_out;
-            }
-            else
-            {
-                left_speed.set = left_pulse;
-                right_speed.set = right_pulse;
-            }
-            if (left_speed.set < 0) left_speed.set = 0;
-            if (right_speed.set < 0) right_speed.set = 0;
+            float detour_set_speed = set_speed * detour.speed_ratio();
+            float detour_steer = gyro_dir_inner.actual_out;
+            if (detour_steer > detour_set_speed)
+                detour_steer = detour_set_speed;
+            else if (detour_steer < -detour_set_speed)
+                detour_steer = -detour_set_speed;
+            left_speed.set  = (detour_steer > 0) ? detour_set_speed - detour_steer : detour_set_speed - ACCEL_RATIO * detour_steer;
+            right_speed.set = (detour_steer < 0) ? detour_set_speed + detour_steer : detour_set_speed + ACCEL_RATIO * detour_steer;
+        }
+        else if (stop.detect_RGB_red)
+        {
+            const float red_detect_speed = set_speed * DETECT_DECREASE_SPEED;
+            left_speed.set = red_detect_speed;
+            right_speed.set = red_detect_speed;
         }
         else if (snap.ramp_copy.active())
         {
-            detour_speed_factor_smooth = DETOUR_SLOW_SPEED_FACTOR;
             float speed_factor = snap.ramp_copy.decrease_type() ? RAMP_DECREASE_SPEED_RATIO : RAMP_RECOVER_SPEED_RATIO;
             float ramp_set_speed = set_speed * speed_factor;
             left_speed.set  = (gyro_dir_inner.actual_out > 0) ? ramp_set_speed - gyro_dir_inner.actual_out : ramp_set_speed - ACCEL_RATIO * gyro_dir_inner.actual_out;
@@ -291,17 +213,12 @@ void speed_calculate_dir(const sync_snapshot& snap)
         }
         else
         {
-            detour_speed_factor_smooth = DETOUR_SLOW_SPEED_FACTOR;
             left_speed.set  = (gyro_dir_inner.actual_out > 0) ? set_speed - gyro_dir_inner.actual_out : set_speed - ACCEL_RATIO * gyro_dir_inner.actual_out;
             right_speed.set = (gyro_dir_inner.actual_out < 0) ? set_speed + gyro_dir_inner.actual_out : set_speed + ACCEL_RATIO * gyro_dir_inner.actual_out;
         }
-        last_detour_active = detour_active;
-        detour_debug_print(); // 统一绕行调试输出(DETOUR_DEBUG=0 时空函数)
     }
     // 绕行保持原始轮速响应，紧急停车必须立即置零；其余状态限制每个5ms周期的目标变化。
-    const bool bypass_wheel_set_slew = detour_is_active() ||
-                                       detour.state == DETOUR_SLOW_DOWN ||
-                                       stop.stop_flag == 2;
+    const bool bypass_wheel_set_slew = detour.active() || stop.stop_flag == 2;
     if (!wheel_set_slew_init)
     {
         last_left_wheel_set = (float)encoder.left;
@@ -407,7 +324,7 @@ void motor_control_stop(void)
             }
         }
         uint8_t mid_black = (image_buffer[check_row][mid_col] == BLACK);
-        if (!left_found && !right_found && mid_black && !detour_is_active()) // 跑出赛道停车（绕行除外）
+        if (!left_found && !right_found && mid_black && !detour.active()) // 跑出赛道停车（绕行除外）
         {
             stop.stop_flag = 2;
         }
@@ -490,7 +407,7 @@ void pid_inc_init(void)
     left_speed.actual = 0.0;                        // 定义实际速度
     left_speed.increment  = 0.0;                    // 定义PID增量
     left_speed.proportion = 0.0;                    // 比例
-    left_speed.integral = 0.0;                      // 积分
+    left_speed.integral = 0.0;                      // 积分  
     left_speed.differential = 0.0;                  // PID微分项
     left_speed.out = 0.0;                           // PID返回值，电机输出
     left_speed.limit_actual_out = 7000.0;
@@ -559,14 +476,14 @@ void bldc_control_t::start(void)
 /**
  * @brief 根据赛道状态和图像偏差控制BLDC占空比
  * @param err BLDC前瞻偏差
- * @note 优先级：停车 > 绕行减速 > 坡道 > 环岛 > 弯道 > 常规循迹
+ * @note 优先级：停车 > 红色色块 > 坡道 > 环岛 > 弯道 > 常规循迹
  */
 void bldc_control_t::control(float err)
 {
     bldc_mode_t mode = NORMAL;
     if (stop.stop_flag == 2)
         mode = STOP;
-    else if (detour.state == DETOUR_SLOW_DOWN)
+    else if (stop.detect_RGB_red)
         mode = RED;
     else if (ramp.active())
         mode = RAMP;

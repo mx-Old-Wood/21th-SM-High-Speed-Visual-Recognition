@@ -1,5 +1,4 @@
 #include "deal_model.h"
-#include "debug.h"
 
 // 色块检查
 uint8_t model_coord_flag = 0; // 0:未获取坐标 1:已获取坐标
@@ -2308,11 +2307,11 @@ bool detect_red_block_light(int16_t min_row, int16_t max_row, int16_t min_col, i
 
 void update_red_detection_image_chain(void)
 {
-    int16_t red_min_row = DETECT_MIN_ROW;
-    int16_t red_max_row = DETECT_MAX_ROW;
+    int16_t red_min_row = RED_DETECT_MIN_ROW;
+    int16_t red_max_row = RED_DETECT_MAX_ROW;
     const int16_t red_min_col = 0;
     const int16_t red_max_col = UVC_WIDTH;
-    bool detour_active_now = detour_is_active();
+    bool detour_active_now = detour.active();
 
     if (detour_active_now)
         red_max_row = DETOUR_DETECT_MAX_ROW;
@@ -2349,8 +2348,7 @@ void update_red_detection_image_chain(void)
     if (fast_red_detected)
         stop.detect_RGB_red = true;
 
-    bool red_chain_idle = detour.state == DETOUR_NORMAL &&
-                          detour.rearm_frames == 0 &&
+    bool red_chain_idle = !detour_active_now && !detour.cool() &&
                           !stop.detect_RGB_red && !Red.found &&
                           model_type == 0;
     if (red_chain_idle)
@@ -2364,8 +2362,6 @@ void update_red_detection_image_chain(void)
     {
         g_red_fast_log_idle_frames = 0;
     }
-
-    debug_information::detour_turn_debug(1);
 }
 
 /**
@@ -2440,6 +2436,7 @@ float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int1
 //=================================================== 色块识别 =================================================
 
 //=================================================== 模型识别 =================================================
+#if MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 6
 namespace
 {
 enum ModelMajorClass : uint8_t
@@ -2531,6 +2528,7 @@ void model_current_major_scores(float *scores)
         Active_classifier.getClassProbability(Ambulance);
 }
 } // namespace
+#endif
 
 /**
  * @brief 搜索模型
@@ -2556,7 +2554,7 @@ void detect_model(void)
         // classifier.resetMajorityFilter(); // 清除滤波器状态，避免误判持续影响后续识别(静态测试保持注释状态,车辆动态识别时启用)
         i = 0;
     }
-    #else
+    #elif MODEL_SELECTION == 2 && NCNN_OUTPUT_CLASS_NUM == 6
     static ModelMajorDecisionState decision;
     auto now = std::chrono::steady_clock::now();
     if (decision.frame_count > 0)
@@ -2635,6 +2633,26 @@ void detect_model(void)
         decision.reset();
         Active_classifier.resetMajorityFilter();
     }
+    #else
+    // TFLite/3类后端没有六小类概率，保留直接大类映射。
+    int prediction_index = Active_classifier.getPredictionIndex();
+    switch (prediction_index)
+    {
+    case Weapon:
+        model_type = DETOUR_TURN_LEFT;
+        break;
+    case Supplies:
+        model_type = DETOUR_TURN_RIGHT;
+        break;
+    case Vehicle:
+    default:
+        model_type = DETOUR_STRAIGHT;
+        break;
+    }
+    printf("model output(single): %s (%.2f) | model type: %d\n",
+           Active_classifier.getPredictionLabel(),
+           Active_classifier.getPredictionConfidence(), model_type);
+    Active_classifier.resetMajorityFilter();
     #endif
 }
 

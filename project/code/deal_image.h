@@ -92,7 +92,6 @@ struct crossroad_t // 十字路口
 extern crossroad_t crossroad;
 
 void search_cross_road(void); // 搜索十字路口
-bool probe_straight_cross(void); // 只读检查正入十字几何，不补线也不改元素状态
 //=================================================== 十字 =================================================
 
 //=================================================== 斑马线 =================================================
@@ -203,8 +202,8 @@ void search_roadblock(void); // 搜索避障
 #define RAMP_JUDGE_WIDTH            (6)         // (赛道宽度 - 直道宽度)的阈值
 #define RAMP_JUDGE_TIMES            (10)        // 判断坡道的次数
 #define RAMP_DIFFER_ROW             (75)        // 坡道计算误差行
-#define RAMP_DECREASE_DISTANCE      (5000)      // 计算退出坡道的距离 8000
-#define RAMP_RECOVER_DISTANCE       (10000)     // 计算退出坡道的距离 12000
+#define RAMP_DECREASE_DISTANCE      (7000)      // 计算退出坡道的距离 8000
+#define RAMP_RECOVER_DISTANCE       (12000)     // 计算退出坡道的距离 12000
 #define RAMP_DECREASE_SPEED_RATIO   (0.6f)      // 坡道退出第一阶段速度系数
 #define RAMP_RECOVER_SPEED_RATIO    (0.8f)      // 坡道退出第二阶段速度系数
 
@@ -298,7 +297,7 @@ void search_right_island(void); // 搜索右环岛
 //=================================================== 环岛 =================================================
 
 //=================================================== 发车防误判 =================================================
-#define START_MISJUDGE_DISTANCE     (24000)     // 发车防误判里程阈值 1m
+#define START_MISJUDGE_DISTANCE     (16000)     // 发车防误判里程阈值 1m
 
 struct start_misjudge_t // 发车防误判状态
 {
@@ -352,8 +351,6 @@ extern uint8_t element_debug; // 菜单元素测试标志（跳过发车条件�
 
 void judge_element(void); // 判断元素
 void element_reminder(void); // 元素提醒
-void freeze_element_state_for_detour(void); // 绕行时冻结当前元素状态并清空运行态
-void restore_element_state_after_detour(bool straight_cross_handoff); // 恢复冻结状态，必要时交给NORMAL正入十字补线
 //=================================================== 调试 =================================================
 
 #endif 

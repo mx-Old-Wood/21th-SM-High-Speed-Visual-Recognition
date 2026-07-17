@@ -20,11 +20,11 @@ void display_image(void); // 屏幕显示图像
 
 //=================================================== 识别色块区域 =================================================
 #define DETECT_MIN_ROW              (100)               // 色块检测最小行
-#define DETECT_MAX_ROW              (180)               // 色块检测最大行
-#define DETECT_MIN_COLUMN           (70)                // 色块检测最小列
-#define DETECT_MAX_COLUMN           (250)               // 色块检测最大列
-// 绕行阶段向下扩大检测行；列域由当前赛道边线逐行构造
-#define DETOUR_DETECT_MAX_ROW       (195)
+#define DETECT_MAX_ROW              (160)               // 色块检测最大行
+#define MAX_RED_DETECT_ROW          (200)               // 红色检测后扩大行
+#define DETECT_MIN_COLUMN           (60)                // 色块检测最小列
+#define DETECT_MAX_COLUMN           (260)               // 色块检测最大列
+#define DETOUR_DETECT_MAX_ROW       (195)               // 绕行时向近端扩大红块维护区域
 //=================================================== 识别色块区域 =================================================
 
 //=================================================== 图像处理 =================================================
@@ -98,10 +98,8 @@ extern middle_line_t middle_line;
 
 //=================================================== 偏差处理 =================================================
 #define FAR_DIFFER_MAX              (60.0)              // 60.0 远端偏差最大
-#define MODEL_FAR_DIFFER_MAX        (100.0)             // 100.0 模型(绕行)远端偏差最大
 #define BLDC_DIFFER_MAX             (30.0)              // 30.0 BLDC偏差最大
 #define IMAGE_DIFFER_MAX            (240.0)             // 240.0 图像偏差最大
-#define MODEL_IMAGE_DIFFER_MAX      (300.0)             // 300.0 模型(绕行)图像偏差最大
 #define PID_DIFFER_MAX              (480.0)             // 480.0 PID图像偏差最大
 #define RAMP_MAX_DIFFER             (20.0)              // 坡道偏差最大值
 #define ISLAND_MIN_DIFFER           (8.0)               // 环岛偏差最小值

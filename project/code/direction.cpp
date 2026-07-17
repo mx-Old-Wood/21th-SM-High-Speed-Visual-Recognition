@@ -23,14 +23,14 @@ float gyro_Kd = 1.6f;
 // 角度环 set_speed = 80
 float angle_Kp = 7.2f;
 float angle_Ki = 0.0f;
-float angle_Kd = 0.0f;
+float angle_Kd = 1.6f;
 // 偏差环
-// ==================  80    100   120  140  150   160   170   180   190   200 ================== //
-// ================== 500    500   500  500  500   600   170   180   190   200 ================== //
-float differ_Kp[] = { 1.0,  1.15, 1.25, 1.4, 1.5, 1.45, 1.48,  1.5, 1.53,  1.8};
-float differ_Kd[]  = { 0.0,  0.0,  0.0, 0.0, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
-float island_Kp[] = { 1.0,  1.25, 1.35, 1.5, 1.6, 1.45, 1.48,  1.5, 1.53,  1.9};
-float island_Kd[]  = { 0.0,  0.0,  0.0, 0.0, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
+// ==================  80   100   120   140   150   160   170   180   190   200 ================== //
+// ================== 500   500   500   600   600   600   630   660   690   720 ================== //
+float differ_Kp[] = { 1.0, 1.15, 1.25, 1.36, 1.44, 1.58, 1.62, 1.64, 1.69, 1.74};
+float differ_Kd[] = { 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
+float island_Kp[] = { 1.0, 1.25, 1.35, 1.48, 1.54, 1.66,  1.7, 1.72, 1.77, 1.82};
+float island_Kd[] = { 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0};
 // 滤波
 low_pass_filter_t gyro_yaw_filter;
 
@@ -233,25 +233,27 @@ void gyroscope_t::get_angle(void)
 void gyro_deal_element_t::deal(const sync_snapshot& snap)
 {
     bool island_active = snap.island_copy.left.active() || snap.island_copy.right.active();
-    static bool was_island_active = false;
-    static float last_yaw_island = 0.0f;
-    if (!island_active)
-    {
-        was_island_active = false;
-        return;
-    }
-
+    if (!island_active) return;
     gyro.get_angle();
-    float delta = 0.0f;
-    if (was_island_active)
+    // 环岛偏航角累计
     {
-        delta = gyro.angle.yaw - last_yaw_island;
-        delta += (delta > 180.0f) ? -360.0f :
-                 (delta < -180.0f) ? 360.0f : 0.0f;
+        static float last_yaw_island;
+        static bool run_island_active = true;
+        if (!island_active)
+            run_island_active = true;
+        else
+        {
+            float delta = 0.0f;
+            if (!run_island_active)
+            {
+                delta = gyro.angle.yaw - last_yaw_island;
+                delta += (delta >  180.0f) ? -360.0f : (delta < -180.0f) ?  360.0f : 0.0f;
+            }
+            else run_island_active = false;
+            last_yaw_island = gyro.angle.yaw;
+            gyro_element.island += delta;
+        }
     }
-    last_yaw_island = gyro.angle.yaw;
-    was_island_active = true;
-    gyro_element.island += delta;
 }
 
 /**
@@ -311,95 +313,16 @@ void dir_inner_init(void)
  */
 void dir_inner_pid(void)
 {
+    const float integral_ratio = detour.active() ? DETOUR_INNER_INTEGRAL : LIMIT_INNER_INTEGRAL;
+    const float output_ratio = detour.active() ? DETOUR_INNER_OUT : LIMIT_INNER_OUT;
+    gyro_dir_inner.limit_integral = set_speed * integral_ratio;
+    gyro_dir_inner.limit_actual_out = set_speed * output_ratio;
     // 角速度环
     float actual_filter = gyro_yaw_filter.apply(gyro.angular_velocity.yaw * GYRO_SCALE_FACTOR, INNER_FILTER_ALPHA);
+    gyro_dir_inner.set    = differ_dir_outer.actual_out;
     gyro_dir_inner.actual = actual_filter / GYRO_SCALE_FACTOR;
-
-    static bool last_detour_active = false;
-    static DetourSteerMode last_detour_mode = DETOUR_STEER_NONE;
-    static DetourPhase last_detour_phase = DETOUR_PHASE_CUT_OUT;
-    static float detour_command = 0.0f;
-    static uint8_t safety_slew_frames = 0;
-    bool detour_active = detour_is_active();
-    bool slow_active = detour.state == DETOUR_SLOW_DOWN;
-    bool reset_inner_history = false;
-    if (detour_active)
-    {
-        float desired = detour_yaw_rate_set(differ_dir_outer.actual_out);
-        detour.debug_yaw_rate_desired = desired;
-        bool phase_changed = last_detour_active && detour.phase != last_detour_phase;
-        bool mode_changed = last_detour_active && detour.steer_mode != last_detour_mode;
-        if (!last_detour_active)
-        {
-            // 从当前同向角速度接入，避免目标先回零时方向环为“降到零”反向出力。
-            if (desired > 0.0f)
-                detour_command = limit_value(gyro_dir_inner.actual, desired, 0.0f);
-            else if (desired < 0.0f)
-                detour_command = limit_value(gyro_dir_inner.actual, 0.0f, desired);
-            else
-                detour_command = 0.0f;
-            safety_slew_frames = 4;
-            reset_inner_history = true;
-        }
-        if (phase_changed && detour.phase == DETOUR_PHASE_RETURN)
-        {
-            // 回程不继承PASS的外向大指令，先回到0再快速建立内向控制。
-            detour_command = 0.0f;
-            safety_slew_frames = 4;
-        }
-        if (mode_changed &&
-            detour.phase == DETOUR_PHASE_RETURN &&
-            detour.steer_mode == DETOUR_STEER_HEADING)
-        {
-            // RETURN的EDGE被撤销时同样不保留它的外向指令。
-            detour_command = 0.0f;
-            safety_slew_frames = 4;
-        }
-        if (!last_detour_active || phase_changed || mode_changed)
-            reset_inner_history = true;
-
-        float slew_step = (safety_slew_frames > 0)
-                          ? DETOUR_YAW_RATE_SAFETY_SLEW_STEP
-                          : DETOUR_YAW_RATE_SLEW_STEP;
-        detour_command = limit_value(
-            desired,
-            detour_command + slew_step,
-            detour_command - slew_step);
-        if (safety_slew_frames > 0)
-            safety_slew_frames--;
-        gyro_dir_inner.set = detour_command;
-        last_detour_mode = detour.steer_mode;
-        last_detour_phase = detour.phase;
-    }
-    else if (slow_active)
-    {
-        // SLOW_DOWN只限速；方向未分类前仍由正常循迹闭环控制。
-        gyro_dir_inner.set = differ_dir_outer.actual_out;
-        detour_command = gyro_dir_inner.set;
-        safety_slew_frames = 0;
-        last_detour_mode = DETOUR_STEER_NONE;
-        last_detour_phase = DETOUR_PHASE_CUT_OUT;
-    }
-    else
-    {
-        gyro_dir_inner.set = differ_dir_outer.actual_out;
-        detour_command = gyro_dir_inner.set;
-        safety_slew_frames = 0;
-        if (last_detour_active)
-            reset_inner_history = true;
-        last_detour_mode = DETOUR_STEER_NONE;
-        last_detour_phase = DETOUR_PHASE_CUT_OUT;
-    }
-    last_detour_active = detour_active;
-
     gyro_dir_inner.err    = gyro_dir_inner.set - gyro_dir_inner.actual;
     gyro_dir_inner.proportion = gyro_dir_inner.Kp * gyro_dir_inner.err;
-    if (reset_inner_history)
-    {
-        gyro_dir_inner.integral = 0.0f;
-        gyro_dir_inner.differential = 0.0f;
-        gyro_dir_inner.last_err = gyro_dir_inner.err;
-    }
     float delta_err = gyro_dir_inner.err - gyro_dir_inner.last_err;
     // 积分：大偏差时累积，稳态时衰减
     if (fabs(delta_err) > INNER_DELTA_THRESHOLD)
@@ -410,9 +333,7 @@ void dir_inner_pid(void)
     gyro_dir_inner.differential = gyro_dir_inner.Kd * delta_err;
     gyro_dir_inner.last_err = gyro_dir_inner.err;
     gyro_dir_inner.out = gyro_dir_inner.proportion + gyro_dir_inner.integral + gyro_dir_inner.differential;
-    // 模型转向/回赛道阶段允许更大的输出限幅
-    float out_limit = gyro_dir_inner.limit_actual_out * (detour_is_active() ? LIMIT_TURN_MAX : 1.0f);
-    gyro_dir_inner.actual_out = limit_value(gyro_dir_inner.out, out_limit, -out_limit);
+    gyro_dir_inner.actual_out = limit_value(gyro_dir_inner.out, gyro_dir_inner.limit_actual_out, -gyro_dir_inner.limit_actual_out);
 }
 
 /**
@@ -435,37 +356,23 @@ void differ_outer_init(void)
  * @brief 偏差环PID
  * @param void
  * @return void
- * @note 偏差环PID，根据图像偏差计算角度
+ * @note TURN阶段根据图像偏差生成目标yaw角速度，RETURN阶段根据累计yaw角度闭环返回
  * @author YuYu
  */
 void differ_outer_pid(const sync_snapshot& snap)
 {
-    // 环岛增益已在图像偏差层由island_Kp/Kd处理，此处保持统一角速度外环。
     differ_dir_outer.Kp = angle_Kp;
     differ_dir_outer.err = snap.angle_line_copy.differ_far;
     differ_dir_outer.proportion = differ_dir_outer.Kp * differ_dir_outer.err;
-    // 绕行期间不累积积分，防止BIAS偏移导致饱和
-    static bool last_detour_flag;
-    bool detour_flag = detour_is_active();
-    if (!detour_flag)
-    {
-        // 偏差过零时清零积分，防止出弯后残留偏置
-        if ((differ_dir_outer.err > 0) != (differ_dir_outer.last_err > 0))
-            differ_dir_outer.integral = 0.0f;
-        else
-        {
-            differ_dir_outer.integral += differ_dir_outer.Ki * differ_dir_outer.err;
-            // 积分衰减，阻止出弯残留
-            differ_dir_outer.integral *= 0.95f;
-        }
-    }
-    if (detour_flag != last_detour_flag)
-    {
+    // 偏差过零时清零积分，防止出弯后残留偏置
+    if ((differ_dir_outer.err > 0) != (differ_dir_outer.last_err > 0))
         differ_dir_outer.integral = 0.0f;
-        differ_dir_outer.last_err = 0.0f;
-        differ_dir_outer.err = 0.0f;
+    else
+    {
+        differ_dir_outer.integral += differ_dir_outer.Ki * differ_dir_outer.err;
+        // 积分衰减，阻止出弯残留
+        differ_dir_outer.integral *= 0.95f;
     }
-    last_detour_flag = detour_flag;
     differ_dir_outer.differential = differ_dir_outer.Kd * snap.angle_line_copy.raw_delta;
     differ_dir_outer.last_err = differ_dir_outer.err;
     differ_dir_outer.out = differ_dir_outer.proportion + differ_dir_outer.integral + differ_dir_outer.differential;

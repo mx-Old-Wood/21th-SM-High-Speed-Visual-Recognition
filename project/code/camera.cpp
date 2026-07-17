@@ -1,7 +1,6 @@
 #include "camera.h"
 #include <algorithm>
 #include <cerrno>
-#include <cmath>
 #include <cstdio>
 #include <ctime>
 #include <chrono>
@@ -21,8 +20,7 @@ static std::string build_default_jpg_path()
 {
     auto now = std::chrono::system_clock::now();
     std::time_t time = std::chrono::system_clock::to_time_t(now);
-    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                  now.time_since_epoch()) % 1000;
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()) % 1000;
 
     std::tm time_info = {};
 #if defined(_WIN32)
@@ -31,17 +29,12 @@ static std::string build_default_jpg_path()
     localtime_r(&time, &time_info);
 #endif
 
+    const int ms_val = static_cast<int>(ms.count());
     char path_buffer[160] = {0};
     std::snprintf(path_buffer,
-                  sizeof(path_buffer),
-                  CAMERA_JPG_SAVE_DIR "/camera_%04d%02d%02d_%02d%02d%02d_%03lld.jpg",
-                  time_info.tm_year + 1900,
-                  time_info.tm_mon + 1,
-                  time_info.tm_mday,
-                  time_info.tm_hour,
-                  time_info.tm_min,
-                  time_info.tm_sec,
-                  static_cast<long long>(ms.count()));
+                  sizeof(path_buffer), CAMERA_JPG_SAVE_DIR "/camera_%04d%02d%02d_%02d%02d%02d_%03d.jpg",
+                  time_info.tm_year + 1900, time_info.tm_mon + 1, time_info.tm_mday,
+                  time_info.tm_hour, time_info.tm_min, time_info.tm_sec, ms_val);
     return std::string(path_buffer);
 }
 
@@ -54,7 +47,6 @@ Camera::Camera()
     , buf_exist_(false)
     , gray_image(nullptr)
     , rgb_image(nullptr)
-    , exposure_type(UVC_AUTO_EXPOSURE_ENABLE)
 {
 }
 
@@ -221,42 +213,6 @@ void Camera::destroy_buffers()
     buf_exist_ = false;
 }
 
-//-------------------------------------------------------------------------------------------------------------------
-// 封装 V4L2 VIDIOC_S_CTRL 设置控制项
-// 返回: 0=成功  -1=失败（不支持或硬件错误）
-//-------------------------------------------------------------------------------------------------------------------
-int Camera::set_v4l2_ctrl(uint32_t cid, int32_t value)
-{
-    if (fd_ < 0) return -1;
-
-    struct v4l2_control ctrl = {};
-    ctrl.id    = cid;
-    ctrl.value = value;
-
-    if (ioctl(fd_, VIDIOC_S_CTRL, &ctrl) == -1)
-    {
-        return -1;
-    }
-    return 0;
-}
-
-//-------------------------------------------------------------------------------------------------------------------
-// 封装 V4L2 VIDIOC_G_CTRL 读取控制项
-// 返回: 当前值  -1=失败
-//-------------------------------------------------------------------------------------------------------------------
-int Camera::get_v4l2_ctrl(uint32_t cid)
-{
-    if (fd_ < 0) return -1;
-
-    struct v4l2_control ctrl = {};
-    ctrl.id = cid;
-
-    if (ioctl(fd_, VIDIOC_G_CTRL, &ctrl) == -1)
-    {
-        return -1;
-    }
-    return static_cast<int>(ctrl.value);
-}
 
 //====================================================================================================================
 // 公有接口 — 初始化与采集
@@ -347,8 +303,6 @@ int Camera::fetch_frame_locked()
     catch (const cv::Exception& e)
     {
         std::cerr << "\033[31m[Camera] 图像解码异常: " << e.what() << "\033[0m" << std::endl;
-        gray_image = nullptr;
-        rgb_image  = nullptr;
         ioctl(fd_, VIDIOC_QBUF, &buf);
         return -1;
     }
@@ -361,8 +315,6 @@ int Camera::fetch_frame_locked()
     if (frame_bgr.empty())
     {
         std::cerr << "\033[31m[Camera] 图像解码后为空\033[0m" << std::endl;
-        gray_image = nullptr;
-        rgb_image  = nullptr;
         return -1;
     }
 
@@ -424,7 +376,7 @@ int8 Camera::capture_and_convert(uint8_t **gray_out, uint16_t **rgb_out)
         bgr_copy = frame_bgr.clone();
     }
 
-    // ---- 以下在锁外执行，不阻塞 get_frame_bgr / save_current_frame_jpg / get_frame_bgr_copy ----
+    // ---- 以下在锁外执行，不阻塞 get_frame_bgr / save_current_frame_jpg ----
 
     int8 result = 0;
 
@@ -460,173 +412,6 @@ int8 Camera::capture_and_convert(uint8_t **gray_out, uint16_t **rgb_out)
     }
 
     return result;
-}
-
-//====================================================================================================================
-// 获取摄像头当前的打开状态
-// 线程安全，非阻塞快速查询
-//====================================================================================================================
-bool Camera::is_opened() const
-{
-    // 确保在查询摄像头状态时线程安全
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-    return fd_ >= 0;
-}
-
-//====================================================================================================================
-// 设置自动曝光模式（V4L2_CID_EXPOSURE_AUTO）
-// 线程安全，设置成功后同步更新内部 exposure_type 状态标志
-// 返回: 0-设置成功  -1-设置失败/摄像头未打开
-//====================================================================================================================
-int8 Camera::set_auto_exposure(int32_t auto_exposure_mode)
-{
-    // 确保在设置自动曝光模式时线程安全
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-
-    if (fd_ < 0)
-    {
-        std::cerr << "\033[31m[Camera] 摄像头未打开，无法设置自动曝光模式！\033[0m\n" << std::endl;
-        return -1;
-    }
-
-    struct v4l2_control ctrl = {};
-    ctrl.id    = V4L2_CID_EXPOSURE_AUTO;
-    ctrl.value = auto_exposure_mode;  // 原始值(3=自动,1=手动), 匹配原 OpenCV cap.set 行为
-
-    if (ioctl(fd_, VIDIOC_S_CTRL, &ctrl) == -1)
-    {
-        // 尝试 V4L2 标准值 (0=自动, 1=手动) — 部分摄像头使用此定义
-        ctrl.value = (auto_exposure_mode == static_cast<int32_t>(UVC_AUTO_EXPOSURE_ENABLE))
-                     ? V4L2_EXPOSURE_AUTO   // 0
-                     : V4L2_EXPOSURE_MANUAL; // 1
-
-        if (ioctl(fd_, VIDIOC_S_CTRL, &ctrl) == -1)
-        {
-            std::cerr << "\033[31m[Camera] V4L2 设置自动曝光模式失败（摄像头可能不支持此控制）！\033[0m\n" << std::endl;
-            return -1;
-        }
-    }
-
-    // 同步更新内部状态标志
-    exposure_type = static_cast<uvc_exposure_type_enum>(auto_exposure_mode);
-    return 0;
-}
-
-//====================================================================================================================
-// 设置手动曝光值（V4L2_CID_EXPOSURE_ABSOLUTE）
-// 线程安全，仅在手动曝光模式下生效
-// 返回: 0-设置成功  -1-设置失败/摄像头未打开/处于自动曝光模式
-//====================================================================================================================
-int8 Camera::set_exposure_value(int32_t exposure_value)
-{
-    // 确保在设置曝光值时线程安全
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-
-    if (fd_ < 0)
-    {
-        std::cerr << "\033[31m[Camera] 摄像头未打开，无法设置曝光值！\033[0m\n" << std::endl;
-        return -1;
-    }
-
-    // 检查是否为自动曝光模式
-    struct v4l2_control get_ctrl = {};
-    get_ctrl.id = V4L2_CID_EXPOSURE_AUTO;
-    if (ioctl(fd_, VIDIOC_G_CTRL, &get_ctrl) == 0)
-    {
-        if (get_ctrl.value == V4L2_EXPOSURE_AUTO)
-        {
-            std::cerr << "\033[31m[Camera] 当前为自动曝光模式，无法设置固定曝光值！\033[0m\n"
-                      << "\033[31m[Camera] 请先调用 set_auto_exposure(UVC_AUTO_EXPOSURE_DISABLE) 切换为手动模式。\033[0m\n" << std::endl;
-            return -1;
-        }
-    }
-
-    // 设置曝光值
-    struct v4l2_control ctrl = {};
-    ctrl.id    = V4L2_CID_EXPOSURE_ABSOLUTE;
-    ctrl.value = exposure_value;
-
-    if (ioctl(fd_, VIDIOC_S_CTRL, &ctrl) == -1)
-    {
-        std::cerr << "\033[31m[Camera] V4L2 设置曝光值失败！\033[0m\n" << std::endl;
-        return -1;
-    }
-
-    return 0;
-}
-
-//====================================================================================================================
-// 获取当前自动曝光模式（V4L2_CID_EXPOSURE_AUTO）
-// 线程安全
-// 返回: double 当前自动曝光模式值（-1.0=获取失败/摄像头未打开）
-//====================================================================================================================
-double Camera::get_auto_exposure_mode()
-{
-    // 确保在获取自动曝光模式时线程安全
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-
-    if (fd_ < 0)
-    {
-        std::cerr << "\033[31m[Camera] 摄像头未打开，无法获取自动曝光模式！\033[0m\n" << std::endl;
-        return -1.0;
-    }
-
-    struct v4l2_control ctrl = {};
-    ctrl.id = V4L2_CID_EXPOSURE_AUTO;
-
-    if (ioctl(fd_, VIDIOC_G_CTRL, &ctrl) == -1)
-    {
-        std::cerr << "\033[31m[Camera] V4L2 读取自动曝光模式失败\033[0m\n" << std::endl;
-        return -1.0;
-    }
-
-    return static_cast<double>(ctrl.value);
-}
-
-//====================================================================================================================
-// 获取当前曝光值（V4L2_CID_EXPOSURE_ABSOLUTE）
-// 线程安全，手动模式下返回设置的曝光值，自动模式下返回摄像头自动调节的值
-// 返回: double 当前曝光值（-1.0=获取失败/摄像头未打开）
-//====================================================================================================================
-double Camera::get_current_exposure()
-{
-    // 确保在获取当前曝光值时线程安全
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-
-    if (fd_ < 0)
-    {
-        std::cerr << "\033[31m[Camera] 摄像头未打开，无法获取当前曝光值！\033[0m\n" << std::endl;
-        return -1.0;
-    }
-
-    struct v4l2_control ctrl = {};
-    ctrl.id = V4L2_CID_EXPOSURE_ABSOLUTE;
-
-    if (ioctl(fd_, VIDIOC_G_CTRL, &ctrl) == -1)
-    {
-        std::cerr << "\033[31m[Camera] V4L2 读取曝光值失败\033[0m\n" << std::endl;
-        return -1.0;
-    }
-
-    return static_cast<double>(ctrl.value);
-}
-
-//====================================================================================================================
-// 获取BGR格式原始图像帧
-// 返回 clone() 深拷贝，外部修改不会影响类内原始缓存
-// 返回: cv::Mat 当前BGR原始图像帧的深拷贝副本（空Mat=无有效帧）
-//====================================================================================================================
-cv::Mat Camera::get_frame_bgr_copy() const
-{
-    // 确保在获取BGR格式原始图像帧时线程安全
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-    // 检查是否有有效帧
-    if (frame_bgr.empty())
-    {
-        return cv::Mat();  // 返回空 Mat
-    }
-    // 使用 clone() 返回真正的深拷贝，避免外部修改污染内部数据
-    return frame_bgr.clone();
 }
 
 //====================================================================================================================
@@ -676,7 +461,7 @@ int8 Camera::save_current_frame_jpg(const char *path, int quality)
 //====================================================================================================================
 // UVC摄像头初始化配置（V4L2 直接驱动）
 // 步骤: open → VIDIOC_S_FMT(YUY2/MJPG) → VIDIOC_S_PARM(FPS)
-//       → request_buffers(4) + mmap → VIDIOC_STREAMON → 自动曝光
+//       → request_buffers(4) + mmap → VIDIOC_STREAMON → 预热
 // 返回: 0-初始化成功  -1-初始化失败
 //====================================================================================================================
 int8 Camera::init(const char *path)
@@ -804,140 +589,8 @@ int8 Camera::init(const char *path)
         }
     }
     std::cout << "\033[32m[Camera] 预热完成\033[0m" << std::endl;
-
-    // 8. 初始化时默认开启自动曝光
-    // 使用 std::recursive_mutex 支持同一线程重入加锁，可以安全调用 set_auto_exposure()
-    int8 ret = set_auto_exposure(CAMERA_DEFAULT_AUTO_EXPOSURE);
-    if (ret != 0)
-    {
-        std::cerr << "\033[31m[Camera] 警告: 设置默认自动曝光模式失败\033[0m\n" << std::endl;
-    }
-
-    // 9. 画质默认参数：不强制检查返回值，部分摄像头可能不支持某些控制项
-    // set_sharpness(CAMERA_DEFAULT_SHARPNESS);
-    // set_gamma(CAMERA_DEFAULT_GAMMA);
-    // set_contrast(CAMERA_DEFAULT_CONTRAST);
-    // set_brightness(CAMERA_DEFAULT_BRIGHTNESS);
-
-    // 10. 读取当前自动曝光模式
-    double auto_exp_mode = get_auto_exposure_mode();
-    std::cout << "\033[32m[Camera] 当前自动曝光模式: " << auto_exp_mode << std::endl;
     return 0;
 }
-
-//====================================================================================================================
-// 获取当前曝光模式枚举值
-// 线程安全，返回内部同步的状态标志
-//====================================================================================================================
-uvc_exposure_type_enum Camera::get_exposure_type() const
-{
-    // 确保在获取当前曝光模式时线程安全
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-    return exposure_type;
-}
-
-//====================================================================================================================
-// 画质控制（V4L2 直接控制）
-//====================================================================================================================
-
-//-------------------------------------------------------------------------------------------------------------------
-// 设置摄像头锐度（V4L2_CID_SHARPNESS）
-// 参数: value - 锐度值，通常范围 0~5，值越大边缘越锐利
-// 返回: 0=设置成功  -1=摄像头未打开/不支持此控制项
-//-------------------------------------------------------------------------------------------------------------------
-int8 Camera::set_sharpness(int32_t value)
-{
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-    if (fd_ < 0)
-    {
-        std::cerr << "\033[31m[Camera] 摄像头未打开，无法设置锐度！\033[0m" << std::endl;
-        return -1;
-    }
-    if (set_v4l2_ctrl(V4L2_CID_SHARPNESS, value) < 0)
-    {
-        std::cerr << "\033[31m[Camera] 当前摄像头不支持锐度控制 (V4L2_CID_SHARPNESS)\033[0m" << std::endl;
-        return -1;
-    }
-    std::cout << "\033[32m[Camera] 锐度已设置: " << value << "\033[0m" << std::endl;
-    return 0;
-}
-
-//-------------------------------------------------------------------------------------------------------------------
-// 设置摄像头伽马值（V4L2_CID_GAMMA）
-// 参数: value - 伽马值，通常 100=标准，<100 暗部更深（适合深色物体识别），>100 暗部变亮
-// 返回: 0=设置成功  -1=摄像头未打开/不支持此控制项
-//-------------------------------------------------------------------------------------------------------------------
-int8 Camera::set_gamma(int32_t value)
-{
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-    if (fd_ < 0)
-    {
-        std::cerr << "\033[31m[Camera] 摄像头未打开，无法设置伽马！\033[0m" << std::endl;
-        return -1;
-    }
-    if (set_v4l2_ctrl(V4L2_CID_GAMMA, value) < 0)
-    {
-        std::cerr << "\033[31m[Camera] 当前摄像头不支持伽马控制 (V4L2_CID_GAMMA)\033[0m" << std::endl;
-        return -1;
-    }
-    std::cout << "\033[32m[Camera] 伽马已设置: " << value << "\033[0m" << std::endl;
-    return 0;
-}
-
-//-------------------------------------------------------------------------------------------------------------------
-// 设置摄像头对比度（V4L2_CID_CONTRAST）
-// 参数: value - 对比度值，通常范围 0~64，提高让黑色更黑白色更白
-// 返回: 0=设置成功  -1=摄像头未打开/不支持此控制项
-//-------------------------------------------------------------------------------------------------------------------
-int8 Camera::set_contrast(int32_t value)
-{
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-    if (fd_ < 0)
-    {
-        std::cerr << "\033[31m[Camera] 摄像头未打开，无法设置对比度！\033[0m" << std::endl;
-        return -1;
-    }
-    if (set_v4l2_ctrl(V4L2_CID_CONTRAST, value) < 0)
-    {
-        std::cerr << "\033[31m[Camera] 当前摄像头不支持对比度控制 (V4L2_CID_CONTRAST)\033[0m" << std::endl;
-        return -1;
-    }
-    std::cout << "\033[32m[Camera] 对比度已设置: " << value << "\033[0m" << std::endl;
-    return 0;
-}
-
-//-------------------------------------------------------------------------------------------------------------------
-// 设置摄像头亮度（V4L2_CID_BRIGHTNESS）
-// 参数: value - 亮度值，通常范围 -64~64，负值降低亮度（让画面更暗）
-// 返回: 0=设置成功  -1=摄像头未打开/不支持此控制项
-//-------------------------------------------------------------------------------------------------------------------
-int8 Camera::set_brightness(int32_t value)
-{
-    std::lock_guard<std::recursive_mutex> lock(mtx);
-    if (fd_ < 0)
-    {
-        std::cerr << "\033[31m[Camera] 摄像头未打开，无法设置亮度！\033[0m" << std::endl;
-        return -1;
-    }
-    if (set_v4l2_ctrl(V4L2_CID_BRIGHTNESS, value) < 0)
-    {
-        std::cerr << "\033[31m[Camera] 当前摄像头不支持亮度控制 (V4L2_CID_BRIGHTNESS)\033[0m" << std::endl;
-        return -1;
-    }
-    std::cout << "\033[32m[Camera] 亮度已设置: " << value << "\033[0m" << std::endl;
-    return 0;
-}
-
-//-------------------------------------------------------------------------------------------------------------------
-// 获取 BGR 格式图像（绕过 BGR565 精度损失）
-// 返回 frame_bgr 的深拷贝，数据类型 CV_8UC3，每个通道 8bit，可直接用于模型推理
-// 返回: 0=成功  -1=无有效帧
-// 使用示例:
-//   cv::Mat bgr;
-//   if (camera.get_frame_bgr(bgr) == 0) {
-//       model.process(bgr);  // 直接使用，无需 BGR565→BGR 转换
-//   }
-//-------------------------------------------------------------------------------------------------------------------
 int8 Camera::get_frame_bgr(cv::Mat& bgr)
 {
     std::lock_guard<std::recursive_mutex> lock(mtx);
