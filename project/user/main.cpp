@@ -296,6 +296,7 @@ void thread_image_control()
                     }
                     search_image_edge();
                     middle_line.obtain_middle_line(boundary);
+                    debug_information::detour_debug(5);
                     const bool red_detection_allowed = integral_limit_flag &&
                         !roadblock.active() &&
                         (detour.active() || (island_allows_detour_start() && !detour.cool()));

@@ -240,6 +240,9 @@ void speed_calculate_dir(const sync_snapshot& snap)
     }
     last_left_wheel_set = left_speed.set;
     last_right_wheel_set = right_speed.set;
+    debug_information::update_detour_control(gyro_dir_inner.actual_out,
+                                             left_speed.set, right_speed.set,
+                                             encoder.left, encoder.right);
 }
 
 /**

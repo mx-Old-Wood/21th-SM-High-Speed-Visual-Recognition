@@ -31,6 +31,7 @@ void detour_t::detour_turn_state(detour_type_t detail_type)
     red_visible.store(true, std::memory_order_release);
     phase.store(DETOUR_PHASE_TURN, std::memory_order_release);
     type.store(detail_type, std::memory_order_release);
+    printf("[DETOUR] NONE -> TURN dir=%u\n", (unsigned int)detail_type);
     if (detail_type == DETOUR_STRAIGHT)
         reset_state();
 }
@@ -68,7 +69,11 @@ void detour_t::tick_return(void)
     if (phase.load(std::memory_order_acquire) != DETOUR_PHASE_RETURN)
         return;
     if (return_distance_done.exchange(false, std::memory_order_acq_rel))
+    {
+        printf("[DETOUR] RETURN -> NONE reason=DISTANCE dist=%d\n",
+               distance_count.load(std::memory_order_acquire));
         reset_state();
+    }
 }
 
 void detour_t::tick_phase(void)
@@ -83,6 +88,9 @@ void detour_t::tick_phase(void)
             {
                 phase.store(DETOUR_PHASE_KEEP, std::memory_order_release);
                 keep_count = DETOUR_KEEP_FRAME;
+                printf("[DETOUR] TURN -> KEEP dir=%u lost=%u\n",
+                       (unsigned int)type.load(std::memory_order_acquire),
+                       (unsigned int)red_lost_count);
             }
         }
         else
@@ -99,6 +107,8 @@ void detour_t::tick_phase(void)
             distance_count.store(0, std::memory_order_release);
             return_distance_done.store(false, std::memory_order_release);
             phase.store(DETOUR_PHASE_RETURN, std::memory_order_release);
+            printf("[DETOUR] KEEP -> RETURN dir=%u\n",
+                   (unsigned int)type.load(std::memory_order_acquire));
         }
     }
 }
