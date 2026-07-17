@@ -65,6 +65,7 @@ void speed_control(const sync_snapshot& snap)
     encoder_dir_2.clear_count();
     int16_t right = -encoder_dir_1.get_count();
     encoder_dir_1.clear_count();
+    detour.accumulate_return_distance(left, right);
     encoder.left = filter_left.calculate(left);
     encoder.right = filter_right.calculate(right);
     left_speed.actual = (float)encoder.left;

@@ -1458,7 +1458,7 @@ void judge_element(void)
     // 发车防误判：里程不足时不判断元素
     if (start_misjudge_element())
         return;
-    // 绕行RETURN阶段里程计数，达标后自动退出绕行
+    // 速度线程累计RETURN里程；图像线程在此消费达标标志并退出绕行
     detour.tick_return();
     // 绕行TURN阶段不判断任何元素，KEEP/RETURN阶段恢复正常元素判断（如十字补线）
     if (detour.phase == DETOUR_PHASE_TURN)

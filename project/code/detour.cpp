@@ -4,8 +4,9 @@ detour_t detour;
 
 void detour_t::clear_data(void)
 {
-    distance_count = 0;
-    red_visible = false;
+    distance_count.store(0, std::memory_order_release);
+    return_distance_done.store(false, std::memory_order_release);
+    red_visible.store(false, std::memory_order_release);
     keep_count = 0;
     red_lost_count = 0;
 }
@@ -15,8 +16,8 @@ void detour_t::reset_state(void)
     const bool last_active = active();
     if (last_active)
         exit_stop_guard_count = DETOUR_EXIT_MISJUDGE;
-    type = DETOUR_NONE;
-    phase = DETOUR_PHASE_NONE;
+    phase.store(DETOUR_PHASE_NONE, std::memory_order_release);
+    type.store(DETOUR_NONE, std::memory_order_release);
     exit_cool_count = DETOUR_EXIT_COOLDOWN;
     clear_data();
     stop.detect_RGB_red = false;
@@ -24,12 +25,12 @@ void detour_t::reset_state(void)
 
 void detour_t::detour_turn_state(detour_type_t detail_type)
 {
-    type = detail_type;
-    phase = DETOUR_PHASE_TURN;
     exit_cool_count = 0;
     exit_stop_guard_count = 0;
     clear_data();
-    red_visible = true;
+    red_visible.store(true, std::memory_order_release);
+    phase.store(DETOUR_PHASE_TURN, std::memory_order_release);
+    type.store(detail_type, std::memory_order_release);
     if (detail_type == DETOUR_STRAIGHT)
         reset_state();
 }
@@ -48,27 +49,39 @@ void detour_t::tick_stop_guard(void)
         exit_stop_guard_count--;
 }
 
+void detour_t::accumulate_return_distance(int16_t left, int16_t right)
+{
+    if (phase.load(std::memory_order_acquire) != DETOUR_PHASE_RETURN)
+        return;
+    const int32_t left_step = (left > 0) ? left : 0;
+    const int32_t right_step = (right > 0) ? right : 0;
+    const int32_t step = left_step + right_step;
+    if (step <= 0)
+        return;
+    const int32_t total = distance_count.fetch_add(step, std::memory_order_acq_rel) + step;
+    if (total >= DETOUR_RETURN_DISTANCE)
+        return_distance_done.store(true, std::memory_order_release);
+}
+
 void detour_t::tick_return(void)
 {
-    if (phase != DETOUR_PHASE_RETURN) return;
-    distance_count += (int32_t)(encoder.left + encoder.right);
-    if (distance_count >= DETOUR_RETURN_DISTANCE)
-    {
+    if (phase.load(std::memory_order_acquire) != DETOUR_PHASE_RETURN)
+        return;
+    if (return_distance_done.exchange(false, std::memory_order_acq_rel))
         reset_state();
-    }
 }
 
 void detour_t::tick_phase(void)
 {
     // TURN→KEEP: 色块连续丢失≥DETOUR_RED_LOST_FRAME帧才切，防止单帧误触
-    if (phase == DETOUR_PHASE_TURN)
+    if (phase.load(std::memory_order_acquire) == DETOUR_PHASE_TURN)
     {
-        if (!red_visible)
+        if (!red_visible.load(std::memory_order_acquire))
         {
             red_lost_count++;
             if (red_lost_count >= DETOUR_RED_LOST_FRAME)
             {
-                phase = DETOUR_PHASE_KEEP;
+                phase.store(DETOUR_PHASE_KEEP, std::memory_order_release);
                 keep_count = DETOUR_KEEP_FRAME;
             }
         }
@@ -78,13 +91,14 @@ void detour_t::tick_phase(void)
         }
     }
     // KEEP→RETURN: 维持偏移20帧后进入回正
-    if (phase == DETOUR_PHASE_KEEP)
+    if (phase.load(std::memory_order_acquire) == DETOUR_PHASE_KEEP)
     {
         keep_count--;
         if (keep_count == 0)
         {
-            phase = DETOUR_PHASE_RETURN;
-            distance_count = 0;
+            distance_count.store(0, std::memory_order_release);
+            return_distance_done.store(false, std::memory_order_release);
+            phase.store(DETOUR_PHASE_RETURN, std::memory_order_release);
         }
     }
 }

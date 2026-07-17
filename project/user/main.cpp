@@ -26,6 +26,13 @@ std::atomic<bool> system_running{true}; // 退出控制
 // 图像线程更新红框时，模型线程不得读取半更新的 ROI 几何。
 static std::mutex red_model_mutex;
 
+static bool island_allows_detour_start(void)
+{
+    const bool left_allows = !island.left.active() || island.left.type3();
+    const bool right_allows = !island.right.active() || island.right.type3();
+    return left_allows && right_allows;
+}
+
 static int first_available_cpu(const cpu_set_t& cpuset)
 {
     long configured_cpus = sysconf(_SC_NPROCESSORS_CONF);
@@ -289,12 +296,9 @@ void thread_image_control()
                     }
                     search_image_edge();
                     middle_line.obtain_middle_line(boundary);
-                    const bool island_block_red =
-                        (island.left.active() && island.left.type != ISLAND_TYPE3) ||
-                        (island.right.active() && island.right.type != ISLAND_TYPE3);
                     const bool red_detection_allowed = integral_limit_flag &&
                         !roadblock.active() &&
-                        (detour.active() || (!island_block_red && !detour.cool()));
+                        (detour.active() || (island_allows_detour_start() && !detour.cool()));
                     if (red_detection_allowed)
                     {
                         update_red_detection_image_chain();
@@ -443,14 +447,19 @@ void thread_model()
                 std::this_thread::sleep_until(next);
                 continue;
             }
-            // 退出绕行后冷却期，防止立即重新检测到同一色块
+            bool detour_active_now = false;
+            bool detour_cooling_now = false;
+            bool island_start_allowed = false;
+            // 同一快照内推进冷却并读取门控状态，避免图像线程更新环岛阶段时条件撕裂。
             {
                 std::lock_guard<std::mutex> lock(red_model_mutex);
                 detour.tick_cool();
+                detour_active_now = detour.active();
+                detour_cooling_now = detour.cool();
+                island_start_allowed = island_allows_detour_start();
             }
-            // 环岛1/2/4/5阶段不寻找红色色块，只有3阶段寻找
-            bool island_block_red = (island.left.active() && island.left.type != ISLAND_TYPE3) || (island.right.active() && island.right.type != ISLAND_TYPE3);
-            if (island_block_red)
+            // 环岛只允许在3阶段启动绕行；已启动的绕行不受后续阶段切换干扰。
+            if (!detour_active_now && !island_start_allowed)
             {
                 {
                     std::lock_guard<std::mutex> lock(red_model_mutex);
@@ -464,7 +473,7 @@ void thread_model()
                 continue;
             }
             // 冷却期间跳过红色色块检测
-            if (detour.cool())
+            if (!detour_active_now && detour_cooling_now)
             {
                 {
                     std::lock_guard<std::mutex> lock(red_model_mutex);
