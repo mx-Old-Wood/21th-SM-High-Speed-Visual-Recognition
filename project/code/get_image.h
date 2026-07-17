@@ -23,10 +23,8 @@ void display_image(void); // 屏幕显示图像
 #define DETECT_MAX_ROW              (180)               // 色块检测最大行
 #define DETECT_MIN_COLUMN           (70)                // 色块检测最小列
 #define DETECT_MAX_COLUMN           (250)               // 色块检测最大列
-// 绕行阶段扩大检测区域，以准确判断红色块是否真正消失
+// 绕行阶段向下扩大检测行；列域由当前赛道边线逐行构造
 #define DETOUR_DETECT_MAX_ROW       (195)
-#define DETOUR_DETECT_MIN_COL       (10)
-#define DETOUR_DETECT_MAX_COL       (CAMERA_WIDTH - 10)
 //=================================================== 识别色块区域 =================================================
 
 //=================================================== 图像处理 =================================================

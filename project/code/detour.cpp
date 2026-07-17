@@ -200,6 +200,7 @@ inline void update_confirmation(ConfirmationState &state, bool candidate,
 DetourCtrl detour;
 
 static float detour_outward_heading(void);
+static const char* detour_phase_name(void);
 static int16_t detour_current_red_bottom(void);
 static void detour_red_observation_reset(void);
 static void detour_red_observation_update(void);
@@ -207,6 +208,8 @@ static void detour_shadow_clearance_reset(void);
 static void detour_shadow_pose_update(int32_t encoder_step);
 static std::atomic<uint32_t> detour_edge_observation(0);
 static uint16_t detour_edge_publish_seq;
+static std::atomic<uint32_t> detour_white_observation(0);
+static uint16_t detour_white_publish_seq;
 static bool detour_scan_edge_valid;
 static bool detour_scan_corridor_candidate;
 static bool detour_scan_bend_corridor_candidate;
@@ -1231,11 +1234,22 @@ static void detour_set_phase(DetourPhase phase)
         detour.return_single_loss_count = 0;
         detour.return_single_confirmed = false;
         detour.return_single_edge_col = 0;
+        detour.return_white_col = 0;
+        detour.return_white_row = 0;
+        detour.return_white_candidate = false;
+        detour.return_white_confirm_count = 0;
+        detour.return_white_loss_count = 0;
+        detour.return_white_confirmed = false;
+        detour.return_white_control_active = false;
         detour.pass_track_handoff_ttl = 0;
         uint32_t edge_snapshot =
             detour_edge_observation.load(std::memory_order_acquire);
         detour.edge_observation_seq =
             (uint16_t)((edge_snapshot >> 9) & 0xffffU);
+        uint32_t white_snapshot = detour_white_observation.load(
+            std::memory_order_acquire);
+        detour.white_observation_seq =
+            (uint16_t)(white_snapshot >> 16);
     }
     else if (phase == DETOUR_PHASE_RETURN)
     {
@@ -1243,6 +1257,7 @@ static void detour_set_phase(DetourPhase phase)
         detour.return_lateral_guard_reached =
             detour.shadow_lateral_cm <= DETOUR_RETURN_INWARD_GUARD_CM;
         detour.return_timeout_logged = false;
+        detour.return_white_control_active = false;
         detour.return_single_candidate = false;
         detour.pass_track_handoff_ttl = 0;
         detour.return_corridor_candidate = false;
@@ -1332,7 +1347,6 @@ static bool detour_consume_edge_observation(void)
         (packed & DETOUR_OBSERVATION_STRAIGHT_CROSS_BIT) != 0U;
     bool open_region_candidate =
         (packed & DETOUR_OBSERVATION_OPEN_REGION_BIT) != 0U;
-
     detour.straight_cross_candidate = straight_cross_candidate;
     detour.open_region_candidate = open_region_candidate;
     bool post_obstacle_window = detour.front_clear &&
@@ -1450,6 +1464,97 @@ static bool detour_consume_edge_observation(void)
     return true;
 }
 
+static bool detour_white_path_side_allowed(uint8_t column)
+{
+    if (detour.return_white_confirmed && detour.return_white_col > 0)
+    {
+        return abs((int)column - (int)detour.return_white_col) <=
+               DETOUR_WHITE_PATH_MAX_COLUMN_STEP;
+    }
+    if (detour.dir == 1)
+        return column >= START_MIDDLE_COLUMN - DETOUR_EDGE_SIDE_DEADBAND;
+    if (detour.dir == 2)
+        return column <= START_MIDDLE_COLUMN + DETOUR_EDGE_SIDE_DEADBAND;
+    return false;
+}
+
+static bool detour_consume_white_observation(void)
+{
+    uint32_t packed = detour_white_observation.load(
+        std::memory_order_acquire);
+    uint16_t seq = (uint16_t)(packed >> 16);
+    if (seq == detour.white_observation_seq)
+        return false;
+
+    detour.white_observation_seq = seq;
+    uint8_t column = (uint8_t)(packed & 0xffU);
+    uint8_t row = (uint8_t)((packed >> 8) & 0x7fU);
+    bool valid = (packed & (1U << 15)) != 0U;
+    bool tracking_phase = detour.phase == DETOUR_PHASE_PASS ||
+                          detour.phase == DETOUR_PHASE_RETURN;
+    bool candidate = tracking_phase && valid &&
+                     detour_white_path_side_allowed(column);
+    detour.return_white_candidate = candidate;
+
+    if (candidate)
+    {
+        bool same_path = detour.return_white_col == 0 ||
+            abs((int)column - (int)detour.return_white_col) <=
+                DETOUR_WHITE_PATH_MAX_COLUMN_STEP;
+        if (!same_path)
+        {
+            detour.return_white_confirm_count = 0;
+            detour.return_white_loss_count = 0;
+            detour.return_white_confirmed = false;
+        }
+        detour.return_white_col = column;
+        detour.return_white_row = row;
+        detour.return_white_loss_count = 0;
+        if (detour.return_white_confirm_count <
+            DETOUR_WHITE_PATH_CONFIRM_FRAMES)
+        {
+            detour.return_white_confirm_count++;
+        }
+        bool was_confirmed = detour.return_white_confirmed;
+        detour.return_white_confirmed =
+            detour.return_white_confirm_count >=
+                DETOUR_WHITE_PATH_CONFIRM_FRAMES;
+#if DETOUR_DEBUG == 1
+        if (!was_confirmed && detour.return_white_confirmed)
+        {
+            printf("[DETOUR WHITE] confirmed col=%u row=%u width=%.1f "
+                   "band=%u-%u score=%.1f phase=%s\n",
+                   (unsigned)detour.return_white_col,
+                   (unsigned)detour.return_white_row,
+                   detour.debug_white_path_width,
+                   (unsigned)detour.debug_white_band_left,
+                   (unsigned)detour.debug_white_band_right,
+                   detour.debug_white_best_score, detour_phase_name());
+        }
+#endif
+        return true;
+    }
+
+    if (detour.return_white_confirmed &&
+        detour.return_white_loss_count <
+            DETOUR_WHITE_PATH_REVOKE_LOSSES)
+    {
+        detour.return_white_loss_count++;
+        if (detour.return_white_loss_count <
+            DETOUR_WHITE_PATH_REVOKE_LOSSES)
+        {
+            return true;
+        }
+    }
+
+    detour.return_white_col = 0;
+    detour.return_white_row = 0;
+    detour.return_white_confirm_count = 0;
+    detour.return_white_loss_count = 0;
+    detour.return_white_confirmed = false;
+    return true;
+}
+
 static void detour_update_return_lateral_guard(void)
 {
     if (detour.phase != DETOUR_PHASE_RETURN ||
@@ -1479,6 +1584,8 @@ static bool detour_lateral_approach_protection_active(void)
 
 static void detour_update_command(void)
 {
+    // 每周期重新声明唯一控制来源，避免上一周期的白列状态污染EDGE限幅。
+    detour.return_white_control_active = false;
     float outward = detour_outward_heading();
     switch (detour.phase)
     {
@@ -1559,7 +1666,8 @@ static void detour_update_command(void)
 #if DETOUR_DEBUG == 1
             printf("[DETOUR] return_wait: dist=%d heading=%.1f lateral=%.1f "
                    "guard=%d single_conf=%d/%u/%u/%d corridor=%u/%d "
-                   "bend=%d "
+                   "bend=%d white=%d/%u/%u/%d/%u/%u/%.1f/%d "
+                   "band=%u-%u score=%.1f/%.1f wrej=0x%02x "
                    "single_ref=%.1f/%.1f/%.1f "
                    "cross=%d/%d/%u/%d/%u/%u open=%.2f corrfail=0x%03x\n",
                    detour.encoder_dist - detour.return_start_dist,
@@ -1572,6 +1680,19 @@ static void detour_update_command(void)
                    (unsigned)detour.return_corridor_confirm_count,
                    evidence.corridor_confirmed ? 1 : 0,
                    detour.return_bend_corridor_candidate ? 1 : 0,
+                   detour.return_white_candidate ? 1 : 0,
+                   (unsigned)detour.return_white_confirm_count,
+                   (unsigned)detour.return_white_loss_count,
+                   detour.return_white_confirmed ? 1 : 0,
+                   (unsigned)detour.return_white_col,
+                   (unsigned)detour.return_white_row,
+                   detour.debug_white_path_width,
+                   detour.return_white_control_active ? 1 : 0,
+                   (unsigned)detour.debug_white_band_left,
+                   (unsigned)detour.debug_white_band_right,
+                   detour.debug_white_best_score,
+                   detour.debug_white_second_score,
+                   (unsigned)detour.debug_white_reject_mask,
                    detour_return_side_target_reference(),
                    detour_cross_search_edge_band(),
                    detour_cross_search_edge_deviation(
@@ -1596,7 +1717,23 @@ static void detour_update_command(void)
             break;
         }
 
-        if (detour.straight_cross_confirmed)
+        if (detour.return_white_confirmed && detour.body_clear)
+        {
+            // 唯一主导白色深度带优先于十字位姿兜底，但不授权NORMAL交接。
+            float raw_target = limit_value(
+                (float)detour.return_white_col,
+                (float)(RIGHT_BOUNDARY_COLUMN - 1),
+                (float)(LEFT_BOUNDARY_COLUMN + 1));
+            float filtered = DETOUR_EDGE_TARGET_ALPHA * raw_target +
+                (1.0f - DETOUR_EDGE_TARGET_ALPHA) * detour.target_col;
+            detour.debug_edge_target_raw = raw_target;
+            detour.target_col = detour_logic::slew(
+                detour.target_col, filtered, DETOUR_EDGE_TARGET_MAX_STEP);
+            detour.debug_edge_target_filtered = detour.target_col;
+            detour.return_white_control_active = true;
+            detour.steer_mode = DETOUR_STEER_EDGE;
+        }
+        else if (detour.straight_cross_confirmed)
         {
             // 十字开放区内只有走廊重新出现才证明已回到原赛道。
             // 走廊缺失时保持有界内向搜索，影子到零不再使目标提前回正。
@@ -1686,6 +1823,20 @@ static void detour_finish(bool straight_cross_handoff)
     detour.return_start_dist = 0;
     detour.return_lateral_guard_reached = false;
     detour.return_timeout_logged = false;
+    detour.white_observation_seq = 0;
+    detour.return_white_col = 0;
+    detour.return_white_row = 0;
+    detour.return_white_candidate = false;
+    detour.return_white_confirm_count = 0;
+    detour.return_white_loss_count = 0;
+    detour.return_white_confirmed = false;
+    detour.return_white_control_active = false;
+    detour.debug_white_path_width = 0.0f;
+    detour.debug_white_band_left = 0;
+    detour.debug_white_band_right = 0;
+    detour.debug_white_best_score = 0.0f;
+    detour.debug_white_second_score = 0.0f;
+    detour.debug_white_reject_mask = 0;
     detour.return_single_candidate = false;
     detour.return_single_confirm_count = 0;
     detour.return_single_loss_count = 0;
@@ -1864,8 +2015,43 @@ float detour_yaw_rate_set(float edge_yaw_rate_set)
     }
     else if (detour.phase == DETOUR_PHASE_RETURN)
     {
-        // RETURN只允许已确认边线取得EDGE控制，
-        // 完整走廊交接前不允许EDGE重新向外拉车身。
+        if (detour.return_white_control_active)
+        {
+            float heading = detour_outward_heading();
+            outward_rate = detour_logic::clamp(
+                outward_rate,
+                -DETOUR_WHITE_PATH_YAW_RATE_MAX,
+                DETOUR_WHITE_PATH_YAW_RATE_MAX);
+
+            // 靠近-22deg时平滑收紧内拉，越过下限后只允许向0deg恢复。
+            float inward_guard = detour_logic::heading_yaw_rate(
+                heading, DETOUR_WHITE_PATH_HEADING_FLOOR,
+                DETOUR_HEADING_KP, DETOUR_WHITE_PATH_YAW_RATE_MAX);
+            if (outward_rate < inward_guard)
+                outward_rate = inward_guard;
+
+            // 白列可纠正过度内拉，但不能把车头重新带到外向航向。
+            if (outward_rate > 0.0f)
+            {
+                if (heading >= DETOUR_WHITE_PATH_OUTWARD_HEADING_LIMIT)
+                {
+                    outward_rate = 0.0f;
+                }
+                else
+                {
+                    float outward_guard = detour_logic::heading_yaw_rate(
+                        heading, DETOUR_WHITE_PATH_OUTWARD_HEADING_LIMIT,
+                        DETOUR_HEADING_KP,
+                        DETOUR_WHITE_PATH_YAW_RATE_MAX);
+                    if (outward_rate > outward_guard)
+                        outward_rate = outward_guard;
+                }
+            }
+            return detour_logic::physical_yaw_rate(
+                outward_rate, detour.dir);
+        }
+
+        // RETURN只允许已确认边线取得EDGE控制，完整走廊交接前不允许主动外拉。
         if (outward_rate > 0.0f)
             outward_rate = 0.0f;
         outward_rate = detour_logic::limit_inward_yaw_rate(
@@ -2681,7 +2867,216 @@ static void detour_publish_edge_observation(uint8_t edge_col, bool valid,
     detour_edge_observation.store(packed, std::memory_order_release);
 }
 
-// 图像线程只发布EDGE观测；阶段和steer_mode由5ms速度线程独占。
+struct DetourWhiteDepthBand
+{
+    bool valid;
+    uint8_t left;
+    uint8_t right;
+    uint8_t center;
+    uint8_t deepest_row;
+    float run_width;
+    float score;
+};
+
+static uint8_t detour_white_column_end_row(uint8_t column)
+{
+    int gap = 0;
+    int last_white = WANT_START_ROW;
+    bool seen_white = false;
+    for (int row = WANT_START_ROW; row >= WANT_END_ROW; row--)
+    {
+        if (image_buffer[row][column] == WHITE)
+        {
+            seen_white = true;
+            last_white = row;
+            gap = 0;
+        }
+        else if (!seen_white || ++gap > DETOUR_RUN_BRIDGE)
+        {
+            break;
+        }
+    }
+    return seen_white ? (uint8_t)last_white : (uint8_t)WANT_START_ROW;
+}
+
+static bool detour_measure_white_path(uint8_t *column, uint8_t *row,
+                                      float *path_width)
+{
+    *column = 0;
+    *row = WANT_START_ROW;
+    *path_width = 0.0f;
+    detour.debug_white_band_left = 0;
+    detour.debug_white_band_right = 0;
+    detour.debug_white_best_score = 0.0f;
+    detour.debug_white_second_score = 0.0f;
+    detour.debug_white_reject_mask = 0;
+
+    if (!detour.entry_lane_width_valid)
+    {
+        detour.debug_white_reject_mask |= 0x001U;
+        return false;
+    }
+
+    DetourWhiteRun runs[12] = {};
+    uint8_t run_count = detour_scan_row_runs(
+        WANT_START_ROW, runs, (uint8_t)(sizeof(runs) / sizeof(runs[0])));
+    if (run_count == 0)
+    {
+        detour.debug_white_reject_mask |= 0x002U;
+        return false;
+    }
+
+    DetourWhiteDepthBand best = {};
+    DetourWhiteDepthBand second = {};
+    for (uint8_t run_index = 0; run_index < run_count; run_index++)
+    {
+        const DetourWhiteRun &run = runs[run_index];
+        float run_width = (float)run.right_col - (float)run.left_col + 1.0f;
+        if (!detour_logic::lane_width_matches(
+                run_width, detour.entry_lane_width,
+                DETOUR_WHITE_PATH_WIDTH_MIN_RATIO,
+                DETOUR_WHITE_PATH_WIDTH_MAX_RATIO))
+        {
+            detour.debug_white_reject_mask |= 0x001U;
+            continue;
+        }
+
+        uint8_t sample_cols[COL / DETOUR_WHITE_PATH_COLUMN_STEP + 1] = {};
+        uint8_t sample_rows[COL / DETOUR_WHITE_PATH_COLUMN_STEP + 1] = {};
+        uint8_t sample_count = 0;
+        uint8_t deepest_row = WANT_START_ROW;
+        int col_start = (int)run.left_col + 1;
+        int col_end = (int)run.right_col - 1;
+        for (int col = col_start;
+             col <= col_end &&
+             sample_count < sizeof(sample_cols) / sizeof(sample_cols[0]);
+             col += DETOUR_WHITE_PATH_COLUMN_STEP)
+        {
+            uint8_t end_row = detour_white_column_end_row((uint8_t)col);
+            sample_cols[sample_count] = (uint8_t)col;
+            sample_rows[sample_count] = end_row;
+            sample_count++;
+            if (end_row < deepest_row)
+                deepest_row = end_row;
+        }
+        if (sample_count == 0 || deepest_row > DETOUR_WHITE_PATH_MAX_ROW)
+        {
+            detour.debug_white_reject_mask |= 0x004U;
+            continue;
+        }
+
+        int band_start = -1;
+        float weighted_col = 0.0f;
+        float weight_sum = 0.0f;
+        float depth_sum = 0.0f;
+        uint8_t band_deepest = WANT_START_ROW;
+        for (uint8_t i = 0; i <= sample_count; i++)
+        {
+            bool in_depth_band = i < sample_count &&
+                sample_rows[i] <= DETOUR_WHITE_PATH_MAX_ROW &&
+                sample_rows[i] <= deepest_row +
+                    DETOUR_WHITE_PATH_DEPTH_TOLERANCE;
+            if (in_depth_band)
+            {
+                if (band_start < 0)
+                {
+                    band_start = (int)i;
+                    weighted_col = 0.0f;
+                    weight_sum = 0.0f;
+                    depth_sum = 0.0f;
+                    band_deepest = WANT_START_ROW;
+                }
+                float depth = (float)(WANT_START_ROW - sample_rows[i]);
+                float weight = depth + 1.0f;
+                weighted_col += (float)sample_cols[i] * weight;
+                weight_sum += weight;
+                depth_sum += depth;
+                if (sample_rows[i] < band_deepest)
+                    band_deepest = sample_rows[i];
+                continue;
+            }
+
+            if (band_start < 0)
+                continue;
+            uint8_t first = (uint8_t)band_start;
+            uint8_t last = (uint8_t)(i - 1U);
+            int band_width = (int)sample_cols[last] -
+                             (int)sample_cols[first] + 1;
+            uint8_t band_samples = (uint8_t)(last - first + 1U);
+            if (band_width < DETOUR_WHITE_PATH_MIN_BAND_WIDTH)
+            {
+                detour.debug_white_reject_mask |= 0x008U;
+                band_start = -1;
+                continue;
+            }
+
+            DetourWhiteDepthBand candidate = {};
+            candidate.valid = true;
+            candidate.left = sample_cols[first];
+            candidate.right = sample_cols[last];
+            candidate.center = (uint8_t)detour_logic::clamp(
+                (weight_sum > 0.0f ? weighted_col / weight_sum
+                                   : 0.5f * ((float)candidate.left +
+                                             (float)candidate.right)) + 0.5f,
+                (float)LEFT_BOUNDARY_COLUMN,
+                (float)RIGHT_BOUNDARY_COLUMN);
+            candidate.deepest_row = band_deepest;
+            candidate.run_width = run_width;
+            candidate.score = depth_sum / (float)band_samples +
+                              0.25f * (float)band_width;
+            if (!detour_white_path_side_allowed(candidate.center))
+            {
+                detour.debug_white_reject_mask |= 0x020U;
+                band_start = -1;
+                continue;
+            }
+
+            if (!best.valid || candidate.score > best.score)
+            {
+                second = best;
+                best = candidate;
+            }
+            else if (!second.valid || candidate.score > second.score)
+            {
+                second = candidate;
+            }
+            band_start = -1;
+        }
+    }
+
+    if (!best.valid)
+        return false;
+
+    detour.debug_white_band_left = best.left;
+    detour.debug_white_band_right = best.right;
+    detour.debug_white_best_score = best.score;
+    detour.debug_white_second_score = second.valid ? second.score : 0.0f;
+    *column = best.center;
+    *row = best.deepest_row;
+    *path_width = best.run_width;
+    detour.debug_white_reject_mask = 0;
+    if (second.valid &&
+        best.score - second.score < DETOUR_WHITE_PATH_SCORE_MARGIN)
+    {
+        detour.debug_white_reject_mask |= 0x010U;
+        return false;
+    }
+
+    return true;
+}
+
+static void detour_publish_white_observation(uint8_t column, uint8_t row,
+                                             bool valid)
+{
+    detour_white_publish_seq++;
+    uint32_t packed = (uint32_t)column |
+                      ((uint32_t)(row & 0x7fU) << 8) |
+                      (valid ? (1U << 15) : 0U) |
+                      ((uint32_t)detour_white_publish_seq << 16);
+    detour_white_observation.store(packed, std::memory_order_release);
+}
+
+// 图像线程只发布EDGE/白色深度带观测；阶段和steer_mode由5ms速度线程独占。
 float detour_differ(void)
 {
     uint8_t edge_col = detour_edge_scan(detour.dir);
@@ -2703,8 +3098,30 @@ float detour_differ(void)
         detour_scan_bend_corridor_candidate,
         straight_cross_candidate, detour_scan_open_region_candidate);
 
+    uint8_t white_col = 0;
+    uint8_t white_row = WANT_START_ROW;
+    float white_width = 0.0f;
+    bool white_gate = detour.front_clear && !stop.detect_RGB_red &&
+                      !detour_scan_open_region_candidate;
+    bool white_valid = false;
+    if (white_gate)
+    {
+        white_valid = detour_measure_white_path(
+            &white_col, &white_row, &white_width);
+    }
+    else
+    {
+        detour.debug_white_band_left = 0;
+        detour.debug_white_band_right = 0;
+        detour.debug_white_best_score = 0.0f;
+        detour.debug_white_second_score = 0.0f;
+        detour.debug_white_reject_mask = 0x040U;
+    }
+    detour.debug_white_path_width = white_width;
+    detour_publish_white_observation(white_col, white_row, white_valid);
+
     // HEADING控制期间也预热图像外环；最终转向仍只由当前steer_mode决定。
-    if (!detour_scan_edge_valid)
+    if (!detour_scan_edge_valid && !detour.return_white_control_active)
         return 0.0f;
     return (float)START_MIDDLE_COLUMN - detour.target_col;
 }
@@ -2731,6 +3148,19 @@ static void detour_begin(uint8_t candidate_dir, bool near_red)
     detour.return_start_dist = 0;
     detour.return_lateral_guard_reached = false;
     detour.return_timeout_logged = false;
+    detour.return_white_col = 0;
+    detour.return_white_row = 0;
+    detour.return_white_candidate = false;
+    detour.return_white_confirm_count = 0;
+    detour.return_white_loss_count = 0;
+    detour.return_white_confirmed = false;
+    detour.return_white_control_active = false;
+    detour.debug_white_path_width = 0.0f;
+    detour.debug_white_band_left = 0;
+    detour.debug_white_band_right = 0;
+    detour.debug_white_best_score = 0.0f;
+    detour.debug_white_second_score = 0.0f;
+    detour.debug_white_reject_mask = 0;
     detour.return_single_candidate = false;
     detour.return_single_confirm_count = 0;
     detour.return_single_loss_count = 0;
@@ -2777,6 +3207,9 @@ static void detour_begin(uint8_t candidate_dir, bool near_red)
         detour_edge_observation.load(std::memory_order_acquire);
     detour.edge_observation_seq =
         (uint16_t)((edge_snapshot >> 9) & 0xffffU);
+    uint32_t white_snapshot = detour_white_observation.load(
+        std::memory_order_acquire);
+    detour.white_observation_seq = (uint16_t)(white_snapshot >> 16);
     // SLOW_DOWN模型判断期间不允许短丢帧用0覆盖已有距离快照。
     int16_t current_red_bottom = detour_current_red_bottom();
     if (current_red_bottom > detour.entry_red_bottom)
@@ -2794,7 +3227,8 @@ static void detour_begin(uint8_t candidate_dir, bool near_red)
         detour.dir, detour_phase_name(), detour.encoder_dist);
 #if DETOUR_DEBUG == 1
     printf("[DETOUR] start: dir=%d phase=%s mode=%s entry=%.1f/%s width=%.1f/%d "
-           "target=%.1f ht=%.1f roll=%d near=%d rbm=%d z=%d/%.1fcm raw=%d/%d\n",
+           "target=%.1f ht=%.1f roll=%d near=%d "
+           "rbm=%d z=%d/%.1fcm raw=%d/%d\n",
            detour.dir, detour_phase_name(), detour_steer_mode_name(),
            detour.entry_mid_col, detour_entry_mid_source_name(),
            detour.entry_lane_width, detour.entry_lane_width_valid ? 1 : 0,
@@ -2923,6 +3357,7 @@ void detour_state_update(void)
     case DETOUR_DETOURING:
     {
         detour_consume_edge_observation();
+        detour_consume_white_observation();
         detour_red_observation_update();
         detour_clearance_update();
         if (detour.phase == DETOUR_PHASE_CUT_OUT && detour.front_clear)
@@ -3057,6 +3492,15 @@ float detour_speed_factor(float base_factor)
     {
         factor = DETOUR_CUT_OUT_EARLY_SPEED_FACTOR;
     }
+    bool no_confirmed_return_visual =
+        detour.phase == DETOUR_PHASE_RETURN &&
+        !detour_confirmed_return_edge_current() &&
+        !detour.return_corridor_confirmed;
+    if (no_confirmed_return_visual &&
+        factor > DETOUR_NO_VISUAL_RETURN_SPEED_FACTOR)
+    {
+        factor = DETOUR_NO_VISUAL_RETURN_SPEED_FACTOR;
+    }
     DetourCrossSearchStatus cross_search = detour_cross_search_status();
     if (cross_search.secondary &&
         factor > DETOUR_CROSS_SECONDARY_SPEED_FACTOR)
@@ -3160,6 +3604,8 @@ void detour_debug_print(void)
             printf("[DETOUR] run: phase=%s mode=%s pref=%s dir=%d dist=%d "
                    "tgt=%.1f raw=%.1f edge=%u/%d/%u lost=%u "
                    "single_conf=%d/%u/%u/%d corr=%d/%u/%u/%d bend=%d guard=%d "
+                   "white=%d/%u/%u/%d/%u/%u/%.1f/%d "
+                   "band=%u-%u score=%.1f/%.1f wrej=0x%02x "
                    "single_ref=%.1f/%.1f/%.1f "
                    "cross=%d/%d/%u/%d/%u/%u open=%.2f/%d "
                    "xsearch=%d/%d/%d xsd=%d poseok=%d "
@@ -3195,6 +3641,19 @@ void detour_debug_print(void)
                    evidence.corridor_confirmed ? 1 : 0,
                    detour.return_bend_corridor_candidate ? 1 : 0,
                    evidence.lateral_guard_reached ? 1 : 0,
+                   detour.return_white_candidate ? 1 : 0,
+                   (unsigned)detour.return_white_confirm_count,
+                   (unsigned)detour.return_white_loss_count,
+                   detour.return_white_confirmed ? 1 : 0,
+                   (unsigned)detour.return_white_col,
+                   (unsigned)detour.return_white_row,
+                   detour.debug_white_path_width,
+                   detour.return_white_control_active ? 1 : 0,
+                   (unsigned)detour.debug_white_band_left,
+                   (unsigned)detour.debug_white_band_right,
+                   detour.debug_white_best_score,
+                   detour.debug_white_second_score,
+                   (unsigned)detour.debug_white_reject_mask,
                    detour_return_side_target_reference(),
                    detour_cross_search_edge_band(),
                    detour_cross_search_edge_deviation(

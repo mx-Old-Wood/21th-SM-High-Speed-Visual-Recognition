@@ -444,7 +444,7 @@ void ModelChainProfiler::finish(int period_ms, bool red, bool strict, bool infer
     if (window_count_ >= MODEL_CHAIN_PROFILER_PERIOD)
     {
         printf("[MODEL CHAIN] n=%u loop=%.2f/%.2f/%.2fms "
-               "det=%.2f/%.2f/%.2f cap=%.2f/%.2f/%.2f roi=%.2f/%.2f/%.2f "
+               "snap=%.2f/%.2f/%.2f cap=%.2f/%.2f/%.2f roi=%.2f/%.2f/%.2f "
                "run=%.2f/%.2f/%.2f infer=%.2f/%.2f/%.2f dec=%.2f/%.2f/%.2f "
                "timeout=%u/%u total=%u period=%dms red=%d strict=%d cap_ok=%d infer=%u/%u model=%u\n",
                total_count_,
@@ -488,10 +488,9 @@ void ModelChainProfiler::finish(int period_ms, bool red, bool strict, bool infer
             if (roi_failures.empty())
                 roi_failures = "-";
 
-            printf("[MODEL PATH] gate fast=%u no_red=%u hold=%u rearm=%u formal=%u "
+            printf("[MODEL PATH] gate no_red=%u hold=%u rearm=%u formal=%u "
                    "area=%u/%u ready=%u cap=%u/%u cap_ok=%.2f/%.2fms "
                    "cap_fail=%.2f/%.2fms infer_fail=%u roi_fail={%s}\n",
-                   window_gate_counts_[static_cast<uint8_t>(ModelGateState::FastReject)],
                    window_gate_counts_[static_cast<uint8_t>(ModelGateState::NoRed)],
                    window_gate_counts_[static_cast<uint8_t>(ModelGateState::Maintenance)],
                    gate_rearm, gate_formal, gate_area_low, gate_area_high, gate_ready,

@@ -36,6 +36,7 @@ constexpr int kRedTimingLogInterval = 10;        // 红色色块耗时日志打�
 constexpr int kLocalSearchMinMarginX = 56;       // 局部搜索时 X 方向最小内边距（像素）
 constexpr int kLocalSearchMinMarginY = 40;       // 局部搜索时 Y 方向最小内边距（像素）
 constexpr int kRedTrackMaskMargin = 5;           // 红色检测赛道边界内缩,减少边线外干扰
+constexpr uint8_t kFastRedLogRearmFrames = 10;   // 完全无红约150ms后,为下一目标重新允许打印
 constexpr float kModelRoiMinSourceHeight = 11.0f; // 透视源区高度下限,为10像素校验留浮点余量
 constexpr int kModelRoiTrackingResetGapMs = 120;  // 较长调用间隔视为新目标,防止几何平滑跨障碍污染
 
@@ -44,23 +45,14 @@ unsigned int g_red_quad_pick_counts[RedQuadSourceCount] = {0};
 unsigned int g_red_quad_pick_total = 0;          // 总选中次数
 bool g_red_loose_precheck_latched = false;       // 宽松预检触发日志锁存,避免连续刷屏
 bool g_red_detection_chain_reset_request = false; // 轻量检测后,下次严格检测前重置严格链路平滑状态
+bool g_red_fast_log_latched = false;             // 同一红块检测过程只输出一次粗检命中
+uint8_t g_red_fast_log_idle_frames = 0;
 
 struct LooseRedResult
 {
     bool found = false;
     cv::Rect rect;
     float area = 0.0f;
-    double cx = 0.0;
-    double cy = 0.0;
-};
-
-struct FastRedResult
-{
-    bool found = false;
-    int total_red = 0;
-    int hit_rows = 0;
-    int best_run = 0;
-    int bottom_row = 0;
     double cx = 0.0;
     double cy = 0.0;
 };
@@ -81,11 +73,19 @@ bool get_reliable_track_bounds(int16_t uvc_row, int16_t col_min, int16_t col_max
                                int16_t& left_bound, int16_t& right_bound)
 {
     int16_t gray_r = std::clamp<int16_t>(uvc_row / 2, 0, ROW - 1);
-    if (boundary.left[gray_r].flag != 1 || boundary.right[gray_r].flag != 1)
+    bool left_valid = boundary.left[gray_r].flag == 1;
+    bool right_valid = boundary.right[gray_r].flag == 1;
+    if (!left_valid && !right_valid)
         return false;
 
-    left_bound = static_cast<int16_t>(boundary.left[gray_r].column * 2 + kRedTrackMaskMargin);
-    right_bound = static_cast<int16_t>(boundary.right[gray_r].column * 2 - kRedTrackMaskMargin);
+    // 单边丢线时只放开丢失侧到图像边界；仍可见的一侧继续作为硬边界。
+    // 双边都丢失时上面直接拒绝，禁止退化为全图红色搜索。
+    left_bound = left_valid
+        ? static_cast<int16_t>(boundary.left[gray_r].column * 2 + kRedTrackMaskMargin)
+        : 0;
+    right_bound = right_valid
+        ? static_cast<int16_t>(boundary.right[gray_r].column * 2 - kRedTrackMaskMargin)
+        : UVC_WIDTH;
     left_bound = std::max(left_bound, col_min);
     right_bound = std::min(right_bound, col_max);
     return left_bound < right_bound;
@@ -108,15 +108,14 @@ static inline bool is_red_bgr565_fast(uint16_t pixel)
     int low5 = pixel & 0x1F;
     int mid6 = (pixel >> 5) & 0x3F;
     int high5 = (pixel >> 11) & 0x1F;
-    return red_like(low5, mid6, high5) || red_like(high5, mid6, low5);
+    // camera.cpp 固定使用 COLOR_BGR2BGR565：高5位为R，低5位为B。
+    // 不再双向兼容，避免将强蓝色像素当成红色。
+    return red_like(high5, mid6, low5);
 }
 
 bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
-                                         int16_t min_col, int16_t max_col,
-                                         FastRedResult* result = nullptr)
+                                         int16_t min_col, int16_t max_col)
 {
-    if (result != nullptr)
-        *result = FastRedResult();
     auto detect_start = std::chrono::high_resolution_clock::now();
     auto update_detect_time = [&]()
     {
@@ -146,9 +145,6 @@ bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
     int hit_rows = 0;
     int best_run = 0;
     int bottom_row = 0;
-    int red_samples = 0;
-    long long sum_col = 0;
-    long long sum_row = 0;
 
     for (int16_t r = row_min; r < row_max; r += RED_FAST_ROW_STEP)
     {
@@ -168,9 +164,6 @@ bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
                 row_red++;
                 row_run++;
                 row_best_run = std::max(row_best_run, row_run);
-                red_samples++;
-                sum_col += c;
-                sum_row += r;
             }
             else
             {
@@ -191,19 +184,6 @@ bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
                  (hit_rows >= RED_FAST_MIN_HIT_ROWS) &&
                  (best_run >= RED_FAST_MIN_RUN) &&
                  (bottom_row >= RED_FAST_MIN_BOTTOM_ROW);
-    if (result != nullptr)
-    {
-        result->found = found;
-        result->total_red = total_red;
-        result->hit_rows = hit_rows;
-        result->best_run = best_run;
-        result->bottom_row = bottom_row;
-        if (red_samples > 0)
-        {
-            result->cx = static_cast<double>(sum_col) / static_cast<double>(red_samples);
-            result->cy = static_cast<double>(sum_row) / static_cast<double>(red_samples);
-        }
-    }
     update_detect_time();
     return found;
 #else
@@ -1112,14 +1092,21 @@ static bool validate_red_strip(const cv::Mat& mask_img,
 bool detect_red_block_precheck_fast(int16_t min_row, int16_t max_row,
                                     int16_t min_col, int16_t max_col)
 {
-    return detect_red_block_precheck_fast_impl(min_row, max_row, min_col, max_col);
+    bool found = detect_red_block_precheck_fast_impl(
+        min_row, max_row, min_col, max_col);
+    if (found && !g_red_fast_log_latched)
+    {
+        printf("[SUCCESS] Fast Red Block Found! [IMAGE FAST PRECHECK]\n");
+        g_red_fast_log_latched = true;
+    }
+    return found;
 }
 
 /**
  * @brief 搜索红色色块
  * @param void
  * @return bool 是否找到红色色块
- * @note 在 DETECT_* 矩形框内搜索红色色块，通过左右边界 mask 裁剪到赛道内，边界消失时使用最后有效点的列坐标替代。
+ * @note 按元素补线后的边界逐行裁剪赛道域；单边丢失时仅在丢失侧回退到图像边界，双边丢失时拒绝该行。
  * @author YuYu
  */
 bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col)
@@ -2317,6 +2304,68 @@ bool detect_red_block_light(int16_t min_row, int16_t max_row, int16_t min_col, i
     model_coord_flag = 0;
     update_detect_time();
     return false;
+}
+
+void update_red_detection_image_chain(void)
+{
+    int16_t red_min_row = DETECT_MIN_ROW;
+    int16_t red_max_row = DETECT_MAX_ROW;
+    const int16_t red_min_col = 0;
+    const int16_t red_max_col = UVC_WIDTH;
+    bool detour_active_now = detour_is_active();
+
+    if (detour_active_now)
+        red_max_row = DETOUR_DETECT_MAX_ROW;
+
+#if ENABLE_RED_LIGHT_AFTER_MODEL == 1
+    bool use_light_red_detect = detour_active_now && model_type != 0;
+#else
+    bool use_light_red_detect = false;
+#endif
+    bool run_strict_red_detect = true;
+    bool fast_red_detected = false;
+    if (!use_light_red_detect && !detour_active_now && model_type == 0 &&
+        !stop.detect_RGB_red && !Red.found)
+    {
+        fast_red_detected = detect_red_block_precheck_fast(
+            red_min_row, red_max_row, red_min_col, red_max_col);
+        run_strict_red_detect = fast_red_detected;
+        if (!run_strict_red_detect)
+        {
+            stop.detect_RGB_red = false;
+            model_coord_flag = 0;
+            clear_formal_red_result();
+            zero_quad(Red.quad);
+            zero_quad(Red.panel_quad);
+        }
+    }
+
+    if (use_light_red_detect)
+        detect_red_block_light(red_min_row, red_max_row, red_min_col, red_max_col);
+    else if (run_strict_red_detect)
+        detect_red_block(red_min_row, red_max_row, red_min_col, red_max_col);
+
+    // 粗检本周期命中即触发提前减速；严格红框仍是模型推理的必要条件。
+    if (fast_red_detected)
+        stop.detect_RGB_red = true;
+
+    bool red_chain_idle = detour.state == DETOUR_NORMAL &&
+                          detour.rearm_frames == 0 &&
+                          !stop.detect_RGB_red && !Red.found &&
+                          model_type == 0;
+    if (red_chain_idle)
+    {
+        if (g_red_fast_log_idle_frames < kFastRedLogRearmFrames)
+            g_red_fast_log_idle_frames++;
+        if (g_red_fast_log_idle_frames >= kFastRedLogRearmFrames)
+            g_red_fast_log_latched = false;
+    }
+    else
+    {
+        g_red_fast_log_idle_frames = 0;
+    }
+
+    debug_information::detour_turn_debug(1);
 }
 
 /**

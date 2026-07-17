@@ -41,7 +41,7 @@ extern zf_driver_gpio  drv8701e_dir_1; // 电机1方向引脚
 extern zf_driver_gpio  drv8701e_dir_2; // 电机2方向引脚
 extern zf_driver_pwm   drv8701e_pwm_1; // 电机1PWM引脚
 extern zf_driver_pwm   drv8701e_pwm_2; // 电机2PWM引脚
-struct motor_stop_t // 电机停止结构体（跨核共享：模型线程写入/速度线程读取）
+struct motor_stop_t // 电机停止结构体（跨核共享：图像线程写入/速度线程读取）
 {
     volatile uint8_t stop_flag;
     volatile uint8_t finish_stop_flag;
@@ -125,7 +125,7 @@ void pid_inc_init(void); // PID初始化
 //=================================================== 有刷电机控制 =================================================
 
 //=================================================== BLDC 电机控制=================================================
-#define  USE_BLDC                   (1)     // 是否使用BLDC控制
+#define  USE_BLDC                   (0)     // 是否使用BLDC控制
 #define  BLDC_MIN_PWM               (500)   // BLDC最小PWM
 #define  BLDC_MAX_PWM               (900)   // BLDC最大PWM
 #define  BLDC_START_WAIT_TIME       (1000)  // BLDC起动等待时间(ms)

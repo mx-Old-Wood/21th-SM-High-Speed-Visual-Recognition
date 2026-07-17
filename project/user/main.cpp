@@ -22,6 +22,8 @@ std::atomic<int16_t> remote_cmd_right{0}; // 遥控右轮速度命令（图像�
 #define THREAD_MENU_PERIOD_MS       (50)
 
 std::atomic<bool> system_running{true}; // 退出控制
+// 图像线程更新红框时，模型线程不得读取半更新的ROI几何。
+static std::mutex red_model_mutex;
 
 static int first_available_cpu(const cpu_set_t& cpuset)
 {
@@ -254,8 +256,8 @@ void thread_gyro()
 // 图像控制
 void thread_image_control()
 {
-    // 设置CPU1，优先级60
-    thread_cpu_and_priority(1, 60);
+    // 设置CPU0，优先级60
+    thread_cpu_and_priority(0, 60);
     auto next = std::chrono::steady_clock::now();
     // 预分配 OTSU 临时缓冲和 image_buffer 包装，避免每帧构造和 memcpy
     cv::Mat otsu_temp;
@@ -287,6 +289,7 @@ void thread_image_control()
                 #endif
             }
             // 图像控制逻辑，一次加锁完成采集+灰度+彩色转换
+            std::unique_lock<std::mutex> red_frame_lock(red_model_mutex);
             if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) == 3)
             {
                 if (rgb_image_ptr != nullptr || gray_image_ptr != nullptr)
@@ -300,6 +303,10 @@ void thread_image_control()
                         motor_control_stop();
                     search_image_edge();
                     middle_line.obtain_middle_line(boundary);
+                    if (integral_limit_flag)
+                        update_red_detection_image_chain();
+                    // 当前帧的相机图像、边线和红框已对齐，模型线程可开始读取。
+                    red_frame_lock.unlock();
                     // 发布双缓冲快照供速度/陀螺仪线程读取
                     {
                         int16_t feedback = 1 - global_publish_index.load(std::memory_order_relaxed);
@@ -391,6 +398,8 @@ void thread_image_control()
                     std::cerr << "\033[33m[Image Thread] 无有效图像数据，跳过处理\033[0m" << std::endl;
                 }
             }
+            if (red_frame_lock.owns_lock())
+                red_frame_lock.unlock();
             system_delay_ms(2); // 采集间隔，避免过快循环，释放CPU资源
         }
         else
@@ -411,8 +420,8 @@ void thread_image_control()
 // 模型识别
 void thread_model()
 {
-    // 设置CPU1，优先级70
-    thread_cpu_and_priority(1, 70);
+    // 设置CPU0，优先级70
+    thread_cpu_and_priority(0, 70);
     auto next = std::chrono::steady_clock::now();
     ModelChainProfiler model_profiler;
     while (system_running.load())
@@ -421,79 +430,21 @@ void thread_model()
                                  BLDC_control.start_lock && integral_limit_flag;
         bool model_loop_capture = false;
         bool model_loop_inference = false;
+        bool model_loop_red = false;
+        bool model_loop_strict = false;
+        uint8_t model_loop_type = 0;
         model_profiler.begin(model_loop_active);
         if (model_loop_active)
         {
-            // 绕行阶段与正常循迹使用不同的红色块检测区域
-            int16_t red_min_row = DETECT_MIN_ROW;
-            int16_t red_max_row = DETECT_MAX_ROW;
-            int16_t red_min_col = DETECT_MIN_COLUMN;
-            int16_t red_max_col = DETECT_MAX_COLUMN;
             bool detour_active_now = detour_is_active();
-
-            if (detour_active_now)
-            {
-                // 绕行阶段：扩大检测区域到图像边界，以准确判断红色块是否真正消失
-                red_max_row = DETOUR_DETECT_MAX_ROW;
-                red_min_col = DETOUR_DETECT_MIN_COL;
-                red_max_col = DETOUR_DETECT_MAX_COL;
-            }
-            else
-            {
-                // 正常循迹：用赛道边界动态计算列边界（半分辨率→原始坐标×2）
-                uint8_t far_row = differ.far;
-                if (boundary.left[far_row].flag == 1 && boundary.right[far_row].flag == 1)
-                {
-                    int16_t left_col  = (int16_t)boundary.left[far_row].column * 2 + 10;   // 向内收缩10原始像素
-                    int16_t right_col = (int16_t)boundary.right[far_row].column * 2 - 10;
-                    if (left_col < right_col - 40)  // 最小有效宽度40
-                    {
-                        red_min_col = left_col;
-                        red_max_col = right_col;
-                    }
-                }
-            }
-            // 红色色块检测：常态未见红时先快速粗检；粗检命中或已见红/绕行阶段再跑严格/轻量检测
-#if ENABLE_RED_LIGHT_AFTER_MODEL == 1
-            bool use_light_red_detect = detour_active_now && model_type != 0;
-#else
-            bool use_light_red_detect = false;
-#endif
-            bool run_strict_red_detect = true;
-            if (!use_light_red_detect && !detour_active_now && model_type == 0 &&
-                stop.detect_RGB_red == false && Red.found == false)
-            {
-                run_strict_red_detect =
-                    detect_red_block_precheck_fast(red_min_row, red_max_row,
-                                                   red_min_col, red_max_col);
-                if (!run_strict_red_detect)
-                {
-                    stop.detect_RGB_red = false;
-                    model_coord_flag = 0;
-                    Red.found = false;
-                    Red.area = 0.0f;
-                    Red.angle = 0.0f;
-                    Red.bounding_box = cv::Rect();
-                    Red.rotated_box = cv::RotatedRect();
-                    Red.quad_valid = false;
-                    Red.panel_valid = false;
-                    Red.panel_score = 0.0f;
-                }
-            }
-
-            if (use_light_red_detect)
-                detect_red_block_light(red_min_row, red_max_row, red_min_col, red_max_col);
-            else if (run_strict_red_detect)
-                detect_red_block(red_min_row, red_max_row, red_min_col, red_max_col);
+            std::lock_guard<std::mutex> lock(red_model_mutex);
+            // 红块检测已由图像线程完成；模型线程从发布的红框状态开始计时。
             model_profiler.mark_detect();
-            debug_information::detour_turn_debug(1);
 
             if (!stop.detect_RGB_red)
             {
                 if (detour_active_now)
                     model_profiler.mark_gate(ModelGateState::Maintenance);
-                else if (!run_strict_red_detect)
-                    model_profiler.mark_gate(ModelGateState::FastReject);
                 else
                     model_profiler.mark_gate(ModelGateState::NoRed);
             }
@@ -537,6 +488,9 @@ void thread_model()
                     }
                 }
             }
+            model_loop_red = stop.detect_RGB_red;
+            model_loop_strict = Red.found;
+            model_loop_type = model_type;
         }
         else
         {
@@ -548,12 +502,12 @@ void thread_model()
             long long infer_us = model_loop_inference ? Active_classifier.getLastInferenceTime() : 0;
             long long roi_us = model_loop_capture ? red_roi_time_us : 0;
             model_profiler.finish(THREAD_MODEL_PERIOD_MS,
-                                  stop.detect_RGB_red,
-                                  Red.found,
+                                  model_loop_red,
+                                  model_loop_strict,
                                   model_loop_inference,
                                   roi_us,
                                   infer_us,
-                                  model_type);
+                                  model_loop_type);
         }
         next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
         auto now = std::chrono::steady_clock::now();

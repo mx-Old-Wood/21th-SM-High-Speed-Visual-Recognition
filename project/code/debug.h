@@ -9,8 +9,7 @@
 
 enum class ModelGateState : uint8_t
 {
-    FastReject = 0,
-    NoRed,
+    NoRed = 0,
     Maintenance,
     Rearm,
     NoFormalRed,

@@ -59,6 +59,20 @@ enum DetourSteerMode
 #define DETOUR_ENTRY_WIDTH_STABLE_DELTA   (8.0f)
 #define DETOUR_ENTRY_LANE_WIDTH_MIN       (20.0f)
 #define DETOUR_ENTRY_LANE_WIDTH_MAX       (90.0f)
+// —— RETURN最长白色路径重获 ——
+#define DETOUR_WHITE_PATH_MAX_ROW          (66)   // 主导深度带至少延伸到图像远端约2/3处
+#define DETOUR_WHITE_PATH_COLUMN_STEP      (2)
+#define DETOUR_WHITE_PATH_DEPTH_TOLERANCE  (10)   // 与本白域最深列相差不超过10行视作同一深度带
+#define DETOUR_WHITE_PATH_MIN_BAND_WIDTH   (6)
+#define DETOUR_WHITE_PATH_SCORE_MARGIN     (6.0f) // 最优与次优深度带分差不足时按十字分支歧义拒绝
+#define DETOUR_WHITE_PATH_MAX_COLUMN_STEP  (12)
+#define DETOUR_WHITE_PATH_CONFIRM_FRAMES   (3)
+#define DETOUR_WHITE_PATH_REVOKE_LOSSES    (2)
+#define DETOUR_WHITE_PATH_WIDTH_MIN_RATIO  (0.35f) // 大斜视时近端白域允许明显收窄
+#define DETOUR_WHITE_PATH_WIDTH_MAX_RATIO  (1.45f)
+#define DETOUR_WHITE_PATH_HEADING_FLOOR    (-22.0f)
+#define DETOUR_WHITE_PATH_OUTWARD_HEADING_LIMIT (0.0f)
+#define DETOUR_WHITE_PATH_YAW_RATE_MAX     (40.0f)
 
 // —— RETURN车身连通走廊证据 ——
 #define DETOUR_CORRIDOR_MIN_ROWS              (5)
@@ -144,6 +158,7 @@ enum DetourSteerMode
 #define DETOUR_CUT_OUT_SPEED_FACTOR (0.45f)
 #define DETOUR_PASS_SPEED_FACTOR    (0.35f)
 #define DETOUR_RETURN_SPEED_FACTOR  (0.40f) // body_clear后回程小幅提速；外向航向仍由0.24保护
+#define DETOUR_NO_VISUAL_RETURN_SPEED_FACTOR (0.24f)
 
 // —— 物理清障估计：只决定 front_clear/body_clear，不生成目标或转向指令 ——
 #define DETOUR_ENCODER_SUM_PULSES_PER_CM (233.7f)
@@ -231,6 +246,20 @@ struct DetourCtrl
     int32_t  return_start_dist;
     bool     return_lateral_guard_reached;
     bool     return_timeout_logged;
+    uint16_t white_observation_seq;
+    uint8_t  return_white_col;
+    uint8_t  return_white_row;
+    bool     return_white_candidate;
+    uint8_t  return_white_confirm_count;
+    uint8_t  return_white_loss_count;
+    bool     return_white_confirmed;
+    bool     return_white_control_active;
+    float    debug_white_path_width;
+    uint8_t  debug_white_band_left;
+    uint8_t  debug_white_band_right;
+    float    debug_white_best_score;
+    float    debug_white_second_score;
+    uint16_t debug_white_reject_mask; // bit0宽度 bit1无白域 bit2深度 bit3带宽 bit4歧义 bit5返回侧 bit6阶段门控
     bool     return_single_candidate;
     uint8_t  return_single_confirm_count;
     uint8_t  return_single_loss_count;
@@ -303,6 +332,13 @@ struct DetourCtrl
           heading_target(0), pass_hold_heading(0), pass_safe_heading(0),
           debug_pass_front_margin(0), return_start_dist(0),
           return_lateral_guard_reached(false), return_timeout_logged(false),
+          white_observation_seq(0), return_white_col(0), return_white_row(0),
+          return_white_candidate(false), return_white_confirm_count(0),
+          return_white_loss_count(0), return_white_confirmed(false),
+          return_white_control_active(false), debug_white_path_width(0),
+          debug_white_band_left(0), debug_white_band_right(0),
+          debug_white_best_score(0), debug_white_second_score(0),
+          debug_white_reject_mask(0),
           return_single_candidate(false), return_single_confirm_count(0),
           return_single_loss_count(0), return_single_confirmed(false),
           return_single_edge_col(0), pass_track_handoff_ttl(0),

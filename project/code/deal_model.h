@@ -11,14 +11,16 @@
 #define  DEAL_MODEL_AREA            (60.0)     // 模型识别最小面积阈值 彩钻风100 35cm,灵眼100 30cm
 #define  MAX_MODEL_AREA             (1000.0)     // 模型识别最大面积阈值 20cm 600.0
 #define  CENTER_TOLERANCE           (0.1)       // 中心色块位置容差 10% 0.1
-#define  ENABLE_RED_FAST_PRECHECK   (1)         // 常态未见红时,先用RGB565快速粗检门控严格红检测
-#define  RED_FAST_ROW_STEP          (2)         // 快速粗检行步进,降低常态CPU占用
+#define  RED_DETECT_MIN_ROW         (80)        // 红块检测向上扩展,提前发现远处障碍
+#define  RED_DETECT_MAX_ROW         (180)       // 红块检测最大行,保持现有近处范围
+#define  ENABLE_RED_FAST_PRECHECK   (1)         // 图像链路赛道域RGB565粗检,命中即减速并运行严格检测
+#define  RED_FAST_ROW_STEP          (1)         // 快速粗检行步进,降低常态CPU占用
 #define  RED_FAST_COL_STEP          (2)         // 快速粗检列步进,降低常态CPU占用
 #define  RED_FAST_MIN_TOTAL_PIXELS  (10)        // 快速粗检最小红色采样点数
-#define  RED_FAST_MIN_HIT_ROWS      (1)         // 快速粗检最小命中行数
+#define  RED_FAST_MIN_HIT_ROWS      (2)         // 至少跨两个采样行,拒绝单行噪点
 #define  RED_FAST_MIN_ROW_PIXELS    (5)         // 快速粗检单行最小红色采样点数
 #define  RED_FAST_MIN_RUN           (3)         // 快速粗检单行最小连续红色采样点数
-#define  RED_FAST_MIN_BOTTOM_ROW    (80)        // 快速粗检最小底边行号,仅作严格检测门控所以偏宽
+#define  RED_FAST_MIN_BOTTOM_ROW    (80)        // 最远允许触发行,与红块检测区第80行对齐
 #define  ENABLE_RED_LOOSE_PRECHECK  (1)         // HSV轻量检测,用于绕行后维护红块状态
 #define  ENABLE_RED_LOOSE_EARLY_SLOWDOWN (0)    // 严格检测失败后不再用宽松检测直接触发提前减速
 #define  ENABLE_RED_LIGHT_AFTER_MODEL (1)       // 绕行模型已输出后,使用轻量红检测维护红块状态
@@ -89,8 +91,9 @@ extern RedRuntimeState g_red_runtime;
 #define g_red_roi_locked_valid      (g_red_runtime.locked_valid)
 
 bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col);      // 搜索红色色块
-bool detect_red_block_precheck_fast(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // RGB565快速粗检,仅作为严格检测门控
+bool detect_red_block_precheck_fast(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // RGB565赛道域粗检,命中即提前减速
 bool detect_red_block_light(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 轻量红色检测,仅维护减速/绕行红块状态
+void update_red_detection_image_chain(void); // 图像线程在边线/元素处理后更新红块状态
 float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col);   // 搜索绿色色块
 //=================================================== 色块识别 =================================================
 
