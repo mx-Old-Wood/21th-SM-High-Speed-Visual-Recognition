@@ -3,11 +3,36 @@
 
 namespace
 {
+std::atomic<uint32_t> detour_debug_sequence{0};
+std::atomic<int32_t> detour_debug_image_x10{0};
+std::atomic<int32_t> detour_debug_raw_delta_x10{0};
+std::atomic<int32_t> detour_debug_outer_p_x10{0};
+std::atomic<int32_t> detour_debug_outer_i_x10{0};
+std::atomic<int32_t> detour_debug_outer_d_x10{0};
+std::atomic<int32_t> detour_debug_outer_out_x10{0};
+std::atomic<int32_t> detour_debug_inner_set_x10{0};
+std::atomic<int32_t> detour_debug_inner_actual_x10{0};
+std::atomic<int32_t> detour_debug_inner_err_x10{0};
+std::atomic<int32_t> detour_debug_inner_p_x10{0};
+std::atomic<int32_t> detour_debug_inner_i_x10{0};
+std::atomic<int32_t> detour_debug_inner_d_x10{0};
 std::atomic<int32_t> detour_debug_gyro_x10{0};
 std::atomic<int32_t> detour_debug_left_set_x10{0};
 std::atomic<int32_t> detour_debug_right_set_x10{0};
 std::atomic<int16_t> detour_debug_left_encoder{0};
 std::atomic<int16_t> detour_debug_right_encoder{0};
+
+struct detour_control_log_entry_t
+{
+    uint8_t dir;
+    int32_t distance;
+    int32_t image_x10, raw_delta_x10;
+    int32_t outer_p_x10, outer_i_x10, outer_d_x10, outer_out_x10;
+    int32_t inner_set_x10, inner_actual_x10, inner_err_x10;
+    int32_t inner_p_x10, inner_i_x10, inner_d_x10, gyro_x10;
+    int32_t left_set_x10, right_set_x10;
+    int16_t left_encoder, right_encoder;
+};
 }
 
 void ModelChainProfiler::set_roi_result(ModelRoiResult result)
@@ -127,14 +152,27 @@ void debug_information::speed_debug(int16_t set_speed, uint16_t time, uint16_t p
 // 返回参数  void
 // 备注信息  每time帧输出绕行状态、图像偏差、双环PID和左右轮速度，供转向调参
 //-------------------------------------------------------------------------------------------------------------------
-void debug_information::update_detour_control(float gyro_out, float left_set, float right_set,
-                                              int16_t left_encoder, int16_t right_encoder)
+void debug_information::update_detour_control(float image_differ, float raw_delta)
 {
-    detour_debug_gyro_x10.store((int32_t)(gyro_out * 10.0f), std::memory_order_relaxed);
-    detour_debug_left_set_x10.store((int32_t)(left_set * 10.0f), std::memory_order_relaxed);
-    detour_debug_right_set_x10.store((int32_t)(right_set * 10.0f), std::memory_order_relaxed);
-    detour_debug_left_encoder.store(left_encoder, std::memory_order_relaxed);
-    detour_debug_right_encoder.store(right_encoder, std::memory_order_relaxed);
+    detour_debug_sequence.fetch_add(1, std::memory_order_acq_rel);
+    detour_debug_image_x10.store((int32_t)(image_differ * 10.0f), std::memory_order_relaxed);
+    detour_debug_raw_delta_x10.store((int32_t)(raw_delta * 10.0f), std::memory_order_relaxed);
+    detour_debug_outer_p_x10.store((int32_t)(differ_dir_outer.proportion * 10.0f), std::memory_order_relaxed);
+    detour_debug_outer_i_x10.store((int32_t)(differ_dir_outer.integral * 10.0f), std::memory_order_relaxed);
+    detour_debug_outer_d_x10.store((int32_t)(differ_dir_outer.differential * 10.0f), std::memory_order_relaxed);
+    detour_debug_outer_out_x10.store((int32_t)(differ_dir_outer.actual_out * 10.0f), std::memory_order_relaxed);
+    detour_debug_inner_set_x10.store((int32_t)(gyro_dir_inner.set * 10.0f), std::memory_order_relaxed);
+    detour_debug_inner_actual_x10.store((int32_t)(gyro_dir_inner.actual * 10.0f), std::memory_order_relaxed);
+    detour_debug_inner_err_x10.store((int32_t)(gyro_dir_inner.err * 10.0f), std::memory_order_relaxed);
+    detour_debug_inner_p_x10.store((int32_t)(gyro_dir_inner.proportion * 10.0f), std::memory_order_relaxed);
+    detour_debug_inner_i_x10.store((int32_t)(gyro_dir_inner.integral * 10.0f), std::memory_order_relaxed);
+    detour_debug_inner_d_x10.store((int32_t)(gyro_dir_inner.differential * 10.0f), std::memory_order_relaxed);
+    detour_debug_gyro_x10.store((int32_t)(gyro_dir_inner.actual_out * 10.0f), std::memory_order_relaxed);
+    detour_debug_left_set_x10.store((int32_t)(left_speed.set * 10.0f), std::memory_order_relaxed);
+    detour_debug_right_set_x10.store((int32_t)(right_speed.set * 10.0f), std::memory_order_relaxed);
+    detour_debug_left_encoder.store(encoder.left, std::memory_order_relaxed);
+    detour_debug_right_encoder.store(encoder.right, std::memory_order_relaxed);
+    detour_debug_sequence.fetch_add(1, std::memory_order_release);
 }
 
 void debug_information::detour_debug(uint16_t time)
@@ -143,13 +181,93 @@ void debug_information::detour_debug(uint16_t time)
     static bool last_middle_valid = false;
     static int16_t last_middle_column = START_MIDDLE_COLUMN;
     static int16_t max_middle_step = 0;
+    static uint8_t return_control_frame = 0;
+    static detour_control_log_entry_t return_control_log[11];
 
     if (detour.phase.load(std::memory_order_acquire) != DETOUR_PHASE_RETURN)
     {
+        for (uint8_t frame = 0; frame < return_control_frame; frame++)
+        {
+            const detour_control_log_entry_t& entry = return_control_log[frame];
+            printf("[DETOUR CTRL] f=%u dir=%u dist=%d "
+                   "img=%.1f raw=%.1f outer=P%.1f/I%.1f/D%.1f/O%.1f "
+                   "inner=S%.1f/A%.1f/E%.1f/P%.1f/I%.1f/D%.1f/O%.1f "
+                   "wheel=%.1f/%.1f enc=%d/%d\n",
+                   (unsigned int)frame, (unsigned int)entry.dir, entry.distance,
+                   entry.image_x10 / 10.0f, entry.raw_delta_x10 / 10.0f,
+                   entry.outer_p_x10 / 10.0f, entry.outer_i_x10 / 10.0f,
+                   entry.outer_d_x10 / 10.0f, entry.outer_out_x10 / 10.0f,
+                   entry.inner_set_x10 / 10.0f, entry.inner_actual_x10 / 10.0f,
+                   entry.inner_err_x10 / 10.0f, entry.inner_p_x10 / 10.0f,
+                   entry.inner_i_x10 / 10.0f, entry.inner_d_x10 / 10.0f,
+                   entry.gyro_x10 / 10.0f, entry.left_set_x10 / 10.0f,
+                   entry.right_set_x10 / 10.0f, entry.left_encoder, entry.right_encoder);
+        }
         count = 0;
         last_middle_valid = false;
         max_middle_step = 0;
+        return_control_frame = 0;
         return;
+    }
+
+    // RETURN初期缓存控制快照，退出后再输出，避免日志I/O影响回切。
+    if (return_control_frame < 11)
+    {
+        uint32_t sequence_before = 0;
+        uint32_t sequence_after = 0;
+        int32_t image_x10, raw_delta_x10;
+        int32_t outer_p_x10, outer_i_x10, outer_d_x10, outer_out_x10;
+        int32_t inner_set_x10, inner_actual_x10, inner_err_x10;
+        int32_t inner_p_x10, inner_i_x10, inner_d_x10, gyro_x10;
+        int32_t left_set_x10, right_set_x10;
+        int16_t left_encoder, right_encoder;
+        do
+        {
+            sequence_before = detour_debug_sequence.load(std::memory_order_acquire);
+            if (sequence_before & 1U)
+                continue;
+            image_x10 = detour_debug_image_x10.load(std::memory_order_relaxed);
+            raw_delta_x10 = detour_debug_raw_delta_x10.load(std::memory_order_relaxed);
+            outer_p_x10 = detour_debug_outer_p_x10.load(std::memory_order_relaxed);
+            outer_i_x10 = detour_debug_outer_i_x10.load(std::memory_order_relaxed);
+            outer_d_x10 = detour_debug_outer_d_x10.load(std::memory_order_relaxed);
+            outer_out_x10 = detour_debug_outer_out_x10.load(std::memory_order_relaxed);
+            inner_set_x10 = detour_debug_inner_set_x10.load(std::memory_order_relaxed);
+            inner_actual_x10 = detour_debug_inner_actual_x10.load(std::memory_order_relaxed);
+            inner_err_x10 = detour_debug_inner_err_x10.load(std::memory_order_relaxed);
+            inner_p_x10 = detour_debug_inner_p_x10.load(std::memory_order_relaxed);
+            inner_i_x10 = detour_debug_inner_i_x10.load(std::memory_order_relaxed);
+            inner_d_x10 = detour_debug_inner_d_x10.load(std::memory_order_relaxed);
+            gyro_x10 = detour_debug_gyro_x10.load(std::memory_order_relaxed);
+            left_set_x10 = detour_debug_left_set_x10.load(std::memory_order_relaxed);
+            right_set_x10 = detour_debug_right_set_x10.load(std::memory_order_relaxed);
+            left_encoder = detour_debug_left_encoder.load(std::memory_order_relaxed);
+            right_encoder = detour_debug_right_encoder.load(std::memory_order_relaxed);
+            sequence_after = detour_debug_sequence.load(std::memory_order_acquire);
+        }
+        while (sequence_before != sequence_after || (sequence_after & 1U));
+
+        detour_control_log_entry_t& entry = return_control_log[return_control_frame];
+        entry.dir = (uint8_t)detour.type.load(std::memory_order_acquire);
+        entry.distance = detour.distance_count.load(std::memory_order_acquire);
+        entry.image_x10 = image_x10;
+        entry.raw_delta_x10 = raw_delta_x10;
+        entry.outer_p_x10 = outer_p_x10;
+        entry.outer_i_x10 = outer_i_x10;
+        entry.outer_d_x10 = outer_d_x10;
+        entry.outer_out_x10 = outer_out_x10;
+        entry.inner_set_x10 = inner_set_x10;
+        entry.inner_actual_x10 = inner_actual_x10;
+        entry.inner_err_x10 = inner_err_x10;
+        entry.inner_p_x10 = inner_p_x10;
+        entry.inner_i_x10 = inner_i_x10;
+        entry.inner_d_x10 = inner_d_x10;
+        entry.gyro_x10 = gyro_x10;
+        entry.left_set_x10 = left_set_x10;
+        entry.right_set_x10 = right_set_x10;
+        entry.left_encoder = left_encoder;
+        entry.right_encoder = right_encoder;
+        return_control_frame++;
     }
 
     const uint8_t check_row = DETOUR_ANGLE_LINE;

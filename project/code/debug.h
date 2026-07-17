@@ -43,8 +43,7 @@ public:
     static void far_differ_debug(float error, uint16_t time);
     static void BLDC_differ_debug(float error, uint16_t time);
     static void speed_debug(int16_t set_speed, uint16_t time, uint16_t period);
-    static void update_detour_control(float gyro_out, float left_set, float right_set,
-                                      int16_t left_encoder, int16_t right_encoder);
+    static void update_detour_control(float image_differ, float raw_delta);
     static void detour_debug(uint16_t time);   // 绕行调试: 状态/图像偏差/双环PID/轮速
 };
 
