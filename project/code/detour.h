@@ -40,11 +40,12 @@ struct detour_t
     uint8_t keep_count;                      // KEEP阶段帧计数器（TURN偏移维持DETOUR_KEEP_FRAME帧后进入RETURN）
     uint8_t red_lost_count;                  // 色块丢失消抖计数（连续丢失≥DETOUR_RED_LOST_FRAME才切KEEP）
     float entry_differ_far;                  // 进入绕行瞬间的偏差值（消突变用）
+    float detour_differ;                     // 首次识别到红色色块瞬间的图像偏差值（图像线程写入，绕行参考）
     uint8_t trans_count;                     // 绕行偏差渐变过渡帧计数（5帧平滑切入）
 
     detour_t() : type(DETOUR_NONE), phase(DETOUR_PHASE_NONE), exit_cool_count(0), exit_stop_guard_count(0),
                  distance_count(0), red_visible(false), keep_count(0), red_lost_count(0),
-                 entry_differ_far(0.0f), trans_count(0) {}
+                 entry_differ_far(0.0f), detour_differ(0.0f), trans_count(0) {}
     bool cool(void) const { return exit_cool_count > 0; }
     bool stop_guard(void) const { return exit_stop_guard_count > 0; }
     bool active(void) const { return type != DETOUR_NONE; }

@@ -670,11 +670,26 @@ void differ_t::calculate_far(void)
         // 绕行: 固定60行，左绕减左边界，右绕减右边界，无效时保持上次
         uint8_t far_line = DETOUR_ANGLE_LINE;
         float now_differ = differ_far;
+        float detour_compensation = (detour.phase == DETOUR_PHASE_TURN) ? DETOUR_TURN_COMPENSATION : DETOUR_RETURN_COMPENSATION;
         if (detour.type == DETOUR_TURN_LEFT && boundary.left[far_line].flag == 1)
+        {
             now_differ = START_MIDDLE_COLUMN - boundary.left[far_line].column;
+            float detour_delta = limit_value(detour.detour_differ * detour_compensation, DETOUR_DIFFER_MAX, -DETOUR_DIFFER_MAX);
+            if (detour_delta > 0) // 在左侧
+                now_differ -= detour_delta;
+            else if (detour_delta < 0) // 在右侧
+                now_differ += detour_delta;
+        }
         else if (detour.type == DETOUR_TURN_RIGHT && boundary.right[far_line].flag == 1)
+        {
             now_differ = START_MIDDLE_COLUMN - boundary.right[far_line].column;
-
+            float detour_delta = limit_value(detour.detour_differ * detour_compensation, DETOUR_DIFFER_MAX, -DETOUR_DIFFER_MAX);
+            if (detour_delta > 0) // 在左侧
+                now_differ += detour_delta;
+            else if (detour_delta < 0) // 在右侧
+                now_differ -= detour_delta;
+        }
+        now_differ = limit_value(now_differ, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
         // 渐变过渡: 从正常循迹偏差平滑切入绕行边界偏差，消方向盘突变
         if (detour.trans_count > 0)
         {

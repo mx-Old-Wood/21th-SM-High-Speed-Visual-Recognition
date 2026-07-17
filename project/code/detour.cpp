@@ -11,6 +11,7 @@ void detour_t::clear_data(void)
     keep_count = 0;
     red_lost_count = 0;
     trans_count = 0;
+    detour_differ = 0.0f;
 }
 
 void detour_t::reset_state(void)

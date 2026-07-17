@@ -2186,7 +2186,8 @@ bool detect_red_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t
             model_control.block_y = (uint8_t)(best_absolute_y/2); // x 轴坐标
             model_control.middle_end_row = middle_line.middle_end_row + 5;
             model_control.middle_end_column = middle_line.middle[middle_line.middle_end_row + 5].column - START_MIDDLE_COLUMN;
-            printf("[SUCCESS] Red Block Found!\r\n");
+            detour.detour_differ = limit_value(differ.differ_far, DETOUR_DIFFER_MAX, -DETOUR_DIFFER_MAX); // 记录首次识别到红色色块瞬间的图像偏差
+            printf("[SUCCESS] Red Block Found! detour_differ=%.2f\r\n", detour.detour_differ);
             printf("\033[1;33m[DEBUG]\033[0m red block: (row = %d, column = %d)   end point = (row = %d, column = %d) \n", model_control.block_y, model_control.block_x, model_control.middle_end_row, model_control.middle_end_column);
         }
         if(find_block)
