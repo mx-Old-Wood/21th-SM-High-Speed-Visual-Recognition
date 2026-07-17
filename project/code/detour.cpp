@@ -8,6 +8,7 @@ void detour_t::clear_data(void)
     red_visible = false;
     keep_count = 0;
     red_lost_count = 0;
+    return_trans_count = 0;
 }
 
 void detour_t::reset_state(void)
@@ -91,6 +92,7 @@ void detour_t::tick_phase(void)
         {
             phase = DETOUR_PHASE_RETURN;
             distance_count = 0;
+            return_trans_count = 3; // 3帧渐变过渡(3×5ms=15ms)，KEEP偏差→中线偏差
         }
     }
 }

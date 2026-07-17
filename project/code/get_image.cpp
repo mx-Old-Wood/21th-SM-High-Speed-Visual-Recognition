@@ -712,6 +712,24 @@ void differ_t::calculate_far(void)
         }
         float detour_delta = limit_value(detour.detour_differ * DETOUR_RETURN_COMPENSATION, DETOUR_DIFFER_MAX, -DETOUR_DIFFER_MAX);
         now_differ += detour_delta; // 修正转向
+        // KEEP→RETURN 渐变过渡: 从KEEP边界偏差平滑切入RETURN中线偏差
+        if (detour.return_trans_count > 0)
+        {
+            detour.return_trans_count--;
+            float t = 1.0f - detour.return_trans_count / 3.0f;
+            float target = now_differ;
+            if (detour.return_trans_count == 2) // 首帧锁定KEEP阶段的滤波状态
+            {
+                last_raw_differ = last_differ_far;
+                last_differ_far = differ_far;
+            }
+            now_differ = differ_far * (1.0f - t) + target * t;
+            if (detour.return_trans_count == 0)
+            {
+                last_raw_differ = now_differ;
+                last_differ_far = now_differ;
+            }
+        }
         raw_delta = now_differ - last_raw_differ;
         last_raw_differ = now_differ;
         differ_far = FAR_DIFFER_FILTER * now_differ + (1 - FAR_DIFFER_FILTER) * last_differ_far;
