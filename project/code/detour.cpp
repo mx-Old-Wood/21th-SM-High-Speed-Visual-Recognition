@@ -9,6 +9,7 @@ void detour_t::clear_data(void)
     red_visible.store(false, std::memory_order_release);
     keep_count = 0;
     red_lost_count = 0;
+    return_line_stable_count = 0;
 }
 
 void detour_t::reset_state(void)
@@ -76,6 +77,31 @@ void detour_t::tick_return(void)
     }
 }
 
+void detour_t::tick_return_line(bool line_sample_valid)
+{
+    if (phase.load(std::memory_order_acquire) != DETOUR_PHASE_RETURN)
+    {
+        return_line_stable_count = 0;
+        return;
+    }
+
+    const int32_t distance = distance_count.load(std::memory_order_acquire);
+    if (distance < DETOUR_RETURN_LINE_MIN_DISTANCE || !line_sample_valid)
+    {
+        return_line_stable_count = 0;
+        return;
+    }
+
+    if (return_line_stable_count < DETOUR_RETURN_LINE_STABLE_FRAME)
+        return_line_stable_count++;
+    if (return_line_stable_count < DETOUR_RETURN_LINE_STABLE_FRAME)
+        return;
+
+    printf("[DETOUR] RETURN -> NONE reason=LINE dist=%d stable=%u\n",
+           distance, (unsigned int)return_line_stable_count);
+    reset_state();
+}
+
 void detour_t::tick_phase(void)
 {
     // TURN→KEEP: 色块连续丢失≥DETOUR_RED_LOST_FRAME帧才切，防止单帧误触
@@ -106,6 +132,7 @@ void detour_t::tick_phase(void)
         {
             distance_count.store(0, std::memory_order_release);
             return_distance_done.store(false, std::memory_order_release);
+            return_line_stable_count = 0;
             phase.store(DETOUR_PHASE_RETURN, std::memory_order_release);
             printf("[DETOUR] KEEP -> RETURN dir=%u\n",
                    (unsigned int)type.load(std::memory_order_acquire));

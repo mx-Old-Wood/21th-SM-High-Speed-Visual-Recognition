@@ -10,6 +10,10 @@
 #define DETOUR_EXIT_COOLDOWN        (25)            // 退出冷却(25×20ms=500ms)，兼顾连续障碍
 #define DETOUR_EXIT_MISJUDGE        (100)           // 停车保护屏蔽(100×15ms=1.5s)
 #define DETOUR_RETURN_DISTANCE      (6000)          // RETURN完整5ms采样的左右轮脉冲和
+#define DETOUR_RETURN_LINE_MIN_DISTANCE  (2000)     // 回切至少行驶该里程后才允许边线交接
+#define DETOUR_RETURN_LINE_STABLE_FRAME  (3)        // 可信边线连续稳定帧数(3×15ms=45ms)
+#define DETOUR_RETURN_LINE_MIN_VALID_ROWS (4)       // 56~60行中有效双边/宽度的最少行数
+#define DETOUR_RETURN_LINE_WIDTH_TOLERANCE (10)     // 实际道路宽度与标定宽度最大偏差
 #define DETOUR_KEEP_FRAME           (20)            // KEEP持续图像帧数(20×15ms=300ms)
 #define DETOUR_RED_LOST_FRAME       (5)             // 丢红消抖图像帧数(5×15ms=75ms)
 
@@ -40,9 +44,11 @@ struct detour_t
     std::atomic<bool> red_visible;            // 当前帧红色色块是否可见
     uint8_t keep_count;                      // KEEP阶段帧计数器（TURN偏移维持DETOUR_KEEP_FRAME帧后进入RETURN）
     uint8_t red_lost_count;                  // 色块丢失消抖计数（连续丢失≥DETOUR_RED_LOST_FRAME才切KEEP）
+    uint8_t return_line_stable_count;         // RETURN可信边线连续帧数(状态转换清零，图像线程计数)
 
     detour_t() : type(DETOUR_NONE), phase(DETOUR_PHASE_NONE), exit_cool_count(0), exit_stop_guard_count(0),
-                 distance_count(0), return_distance_done(false), red_visible(false), keep_count(0), red_lost_count(0) {}
+                 distance_count(0), return_distance_done(false), red_visible(false), keep_count(0), red_lost_count(0),
+                 return_line_stable_count(0) {}
     bool cool(void) const { return exit_cool_count > 0; }
     bool stop_guard(void) const { return exit_stop_guard_count > 0; }
     bool active(void) const { return type.load(std::memory_order_acquire) != DETOUR_NONE; }
@@ -52,6 +58,7 @@ struct detour_t
     void tick_cool(void);                       // 退出冷却帧数递减, 模型线程每帧调用
     void tick_stop_guard(void);                 // 退出停车保护屏蔽递减, 图像线程每帧调用
     void accumulate_return_distance(int16_t left, int16_t right); // 速度线程每5ms累计RETURN里程
+    void tick_return_line(bool line_sample_valid); // 图像线程累计可信边线并提前交接
     void tick_return(void);                     // 图像线程消费RETURN里程完成标志
     void tick_phase(void);                      // 相位机推进: TURN→KEEP消抖, KEEP→RETURN倒计时
 private:

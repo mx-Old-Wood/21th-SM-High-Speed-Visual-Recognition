@@ -581,6 +581,26 @@ void middle_line_t::obtain_middle_line(boundary_t &boundary)
     }
     smooth_middle_line();
     differ.deal_differ();
+
+    if (detour.phase.load(std::memory_order_acquire) == DETOUR_PHASE_RETURN)
+    {
+        uint8_t both_valid = 0;
+        uint8_t width_valid = 0;
+        for (uint8_t check_row = (DETOUR_ANGLE_LINE - 4); check_row <= DETOUR_ANGLE_LINE; check_row++)
+        {
+            if (boundary.left[check_row].flag != 1 || boundary.right[check_row].flag != 1)
+                continue;
+            both_valid++;
+            const int16_t width = (int16_t)boundary.right[check_row].column
+                                - (int16_t)boundary.left[check_row].column;
+            if (abs(width - (int16_t)road_differ[check_row]) <= DETOUR_RETURN_LINE_WIDTH_TOLERANCE)
+                width_valid++;
+        }
+        const bool line_sample_valid = both_valid >= DETOUR_RETURN_LINE_MIN_VALID_ROWS
+                                    && width_valid >= DETOUR_RETURN_LINE_MIN_VALID_ROWS
+                                    && middle[DETOUR_ANGLE_LINE].flag == 1;
+        detour.tick_return_line(line_sample_valid);
+    }
 }
 
 /**

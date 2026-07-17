@@ -296,7 +296,7 @@ void debug_information::detour_debug(uint16_t time)
             continue;
         both_valid++;
         int16_t width = (int16_t)boundary.right[row].column - (int16_t)boundary.left[row].column;
-        if (abs(width - (int16_t)road_differ[row]) <= 10)
+        if (abs(width - (int16_t)road_differ[row]) <= DETOUR_RETURN_LINE_WIDTH_TOLERANCE)
             width_valid++;
     }
 
