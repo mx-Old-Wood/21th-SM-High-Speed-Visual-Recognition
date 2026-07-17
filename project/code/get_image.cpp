@@ -675,18 +675,18 @@ void differ_t::calculate_far(void)
         {
             now_differ = START_MIDDLE_COLUMN - boundary.left[far_line].column;
             float detour_delta = limit_value(detour.detour_differ * detour_compensation, DETOUR_DIFFER_MAX, -DETOUR_DIFFER_MAX);
-            if (detour_delta > 0) // 在左侧
+            if (detour_delta > DETOUR_MIN_DIFFER) // 在左侧
                 now_differ -= detour_delta;
-            else if (detour_delta < 0) // 在右侧
+            else if (detour_delta < -DETOUR_MIN_DIFFER) // 在右侧
                 now_differ += detour_delta;
         }
         else if (detour.type == DETOUR_TURN_RIGHT && boundary.right[far_line].flag == 1)
         {
             now_differ = START_MIDDLE_COLUMN - boundary.right[far_line].column;
             float detour_delta = limit_value(detour.detour_differ * detour_compensation, DETOUR_DIFFER_MAX, -DETOUR_DIFFER_MAX);
-            if (detour_delta > 0) // 在左侧
+            if (detour_delta > DETOUR_MIN_DIFFER) // 在左侧
                 now_differ += detour_delta;
-            else if (detour_delta < 0) // 在右侧
+            else if (detour_delta < -DETOUR_MIN_DIFFER) // 在右侧
                 now_differ -= detour_delta;
         }
         now_differ = limit_value(now_differ, FAR_DIFFER_MAX, -FAR_DIFFER_MAX);
