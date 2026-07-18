@@ -16,6 +16,7 @@ struct sync_snapshot; // 前向声明，定义在 sync_data.h
 #define ACCEL_RATIO                         (0.2f)      // 外轮加速系数（内轮减速系数为1.0）
 #define PID_MAX_PIN                         (800)       // PID前馈最大值
 #define DETECT_DECREASE_SPEED               (0.2f)      // 红色色块减速速度系数
+#define FAST_OBSTACLE_WAIT_SPEED_RATIO      (0.4f)      // 尺寸避障等待图像避障接管时的循迹速度
 
 extern int16_t set_speed;
 extern int16_t constant_speed;

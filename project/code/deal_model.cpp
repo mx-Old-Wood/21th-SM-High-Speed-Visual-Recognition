@@ -5,6 +5,7 @@ uint8_t model_coord_flag = 0; // 0:未获取坐标 1:已获取坐标
 FindBlockResult Red;
 RedTimingStats g_red_timing;
 RedRuntimeState g_red_runtime;
+std::atomic<bool> g_fast_size_obstacle_control{false};
 // 模型识别
 volatile uint8_t model_type = 0; // Weapon(left):1;Supplies(right):2;Vehicle:3  volatile: 跨核共享
 volatile uint8_t last_model_type = 0;
@@ -252,6 +253,88 @@ static inline bool is_red_bgr565_fast(uint16_t pixel)
     // camera.cpp 固定使用 COLOR_BGR2BGR565：高5位为R，低5位为B。
     // 不再双向兼容，避免将强蓝色像素当成红色。
     return red_like(high5, mid6, low5);
+}
+
+bool fast_red_size_waiting(void)
+{
+    return g_red_runtime.fast_size_track_valid &&
+           !g_red_runtime.fast_size_obstacle &&
+           !g_red_runtime.fast_size_detour_ready;
+}
+
+void update_fast_red_size_state(bool fast_found, const FastRedResult& fast)
+{
+    RedRuntimeState& state = g_red_runtime;
+    if (!fast_found)
+    {
+        if (state.fast_size_track_valid &&
+            ++state.fast_size_missing_frames >= RED_FAST_SIZE_MISSING_FRAMES)
+            reset_fast_red_size_state();
+        return;
+    }
+
+    state.fast_size_missing_frames = 0;
+    if (state.fast_size_obstacle || state.fast_size_detour_ready)
+    {
+        state.fast_size_center = fast.center_x;
+        state.fast_size_bottom = fast.bottom;
+        state.fast_size_width = fast.width;
+        state.fast_size_height = fast.height;
+        return;
+    }
+
+    bool same_candidate = false;
+    if (state.fast_size_track_valid)
+    {
+        float center_limit = std::max(
+            24.0f, 0.75f * std::max(
+                static_cast<float>(fast.width),
+                static_cast<float>(state.fast_size_width)));
+        int bottom_limit = std::max(
+            18, 2 * std::max(fast.height, state.fast_size_height));
+        same_candidate =
+            std::fabs(fast.center_x - state.fast_size_center) <= center_limit &&
+            std::abs(fast.bottom - state.fast_size_bottom) <= bottom_limit;
+    }
+
+    if (!same_candidate)
+    {
+        state.fast_size_track_valid = true;
+        state.fast_size_samples = 0;
+        state.fast_size_large_frames = 0;
+    }
+    state.fast_size_center = fast.center_x;
+    state.fast_size_bottom = fast.bottom;
+    state.fast_size_width = fast.width;
+    state.fast_size_height = fast.height;
+
+    if (fast.bottom < RED_FAST_SIZE_JUDGE_BOTTOM)
+        return;
+
+    if (state.fast_size_samples < RED_FAST_SIZE_CONFIRM_FRAMES)
+        state.fast_size_samples++;
+    bool large = fast.height >= RED_FAST_SIZE_MIN_HEIGHT &&
+                 fast.estimated_area >= RED_FAST_SIZE_MIN_AREA;
+    if (large)
+        state.fast_size_large_frames++;
+    else
+        state.fast_size_large_frames = 0;
+
+    if (state.fast_size_large_frames >= RED_FAST_SIZE_CONFIRM_FRAMES)
+    {
+        state.fast_size_obstacle = true;
+        g_fast_size_obstacle_control.store(true, std::memory_order_relaxed);
+        printf("[FAST SIZE] OBSTACLE bottom=%d box=%dx%d area=%d aspect=%.2f\n",
+               fast.bottom, fast.width, fast.height,
+               fast.estimated_area, fast.aspect);
+    }
+    else if (state.fast_size_samples >= RED_FAST_SIZE_CONFIRM_FRAMES)
+    {
+        state.fast_size_detour_ready = true;
+        printf("[FAST SIZE] DETOUR bottom=%d box=%dx%d area=%d aspect=%.2f\n",
+               fast.bottom, fast.width, fast.height,
+               fast.estimated_area, fast.aspect);
+    }
 }
 
 bool detect_red_block_precheck_fast_impl(int16_t min_row, int16_t max_row,
@@ -1265,6 +1348,26 @@ static bool validate_red_strip(const cv::Mat& mask_img,
 }
 
 } // namespace
+
+void reset_fast_red_size_state(void)
+{
+    g_red_runtime.fast_size_track_valid = false;
+    g_red_runtime.fast_size_center = 0.0f;
+    g_red_runtime.fast_size_bottom = 0;
+    g_red_runtime.fast_size_width = 0;
+    g_red_runtime.fast_size_height = 0;
+    g_red_runtime.fast_size_samples = 0;
+    g_red_runtime.fast_size_large_frames = 0;
+    g_red_runtime.fast_size_missing_frames = 0;
+    g_red_runtime.fast_size_obstacle = false;
+    g_red_runtime.fast_size_detour_ready = false;
+    g_fast_size_obstacle_control.store(false, std::memory_order_relaxed);
+}
+
+bool fast_red_size_obstacle_active(void)
+{
+    return g_fast_size_obstacle_control.load(std::memory_order_relaxed);
+}
 
 bool detect_red_block_precheck_fast(int16_t min_row, int16_t max_row,
                                     int16_t min_col, int16_t max_col,
@@ -2502,17 +2605,43 @@ void update_red_detection_image_chain(void)
     bool run_strict_red_detect = true;
     bool fast_red_detected = false;
     bool fast_red_observed = false;
+    bool fast_size_obstacle = false;
+    bool fast_size_waiting = false;
+    FastRedResult fast_result;
     bool fast_pre_detour = !use_light_red_detect && !detour_active_now && model_type == 0;
     bool fast_behavior_gate = fast_pre_detour && !stop.detect_RGB_red && !Red.found;
     if (fast_pre_detour)
     {
-        FastRedResult fast_result;
         fast_red_observed = detect_red_block_precheck_fast(
             red_min_row, red_max_row, red_min_col, red_max_col, &fast_result);
+        update_fast_red_size_state(fast_red_observed, fast_result);
+        fast_size_obstacle = fast_red_size_obstacle_active();
+        fast_size_waiting = fast_red_size_waiting();
 
+        if (fast_size_obstacle)
+        {
+            // 避障已确认：禁止严格红框/模型，但不使用会变成左右等速的通用红色减速状态。
+            run_strict_red_detect = false;
+            fast_red_detected = false;
+            stop.detect_RGB_red = false;
+            model_coord_flag = 0;
+            clear_formal_red_result();
+            zero_quad(Red.quad);
+            zero_quad(Red.panel_quad);
+        }
+        else if (fast_size_waiting)
+        {
+            // 固定距离尺寸判定完成前，保留原快速红检减速。
+            run_strict_red_detect = false;
+            fast_red_detected = fast_red_observed;
+            model_coord_flag = 0;
+            clear_formal_red_result();
+            zero_quad(Red.quad);
+            zero_quad(Red.panel_quad);
+        }
         // 只有原有门控允许时，粗检结果才能触发严格检测和提前减速。
         // 其余帧的快速扫描仅供三帧趋势统计，不改变任何控制状态。
-        if (fast_behavior_gate)
+        else if (fast_behavior_gate)
         {
             fast_red_detected = fast_red_observed;
             run_strict_red_detect = fast_red_detected;
@@ -2524,6 +2653,12 @@ void update_red_detection_image_chain(void)
                 zero_quad(Red.quad);
                 zero_quad(Red.panel_quad);
             }
+        }
+        else if (!fast_red_observed && !Red.found)
+        {
+            run_strict_red_detect = false;
+            stop.detect_RGB_red = false;
+            model_coord_flag = 0;
         }
     }
     else

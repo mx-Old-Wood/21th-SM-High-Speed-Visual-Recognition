@@ -21,6 +21,11 @@
 #define  RED_FAST_MIN_ROW_PIXELS    (5)         // 快速粗检单行最小红色采样点数
 #define  RED_FAST_MIN_RUN           (3)         // 快速粗检单行最小连续红色采样点数
 #define  RED_FAST_MIN_BOTTOM_ROW    (80)        // 最远允许触发行,与红块检测区第80行对齐
+#define  RED_FAST_SIZE_JUDGE_BOTTOM (100)       // 固定距离尺寸判定底边
+#define  RED_FAST_SIZE_MIN_HEIGHT   (10)        // 避障快速红框最小高度
+#define  RED_FAST_SIZE_MIN_AREA     (160)       // 避障快速红色估算面积下限
+#define  RED_FAST_SIZE_CONFIRM_FRAMES (2)       // 固定距离连续尺寸确认帧数
+#define  RED_FAST_SIZE_MISSING_FRAMES (5)       // 已跟踪目标允许丢失帧数
 #define  ENABLE_RED_LOOSE_PRECHECK  (1)         // HSV轻量检测,用于绕行后维护红块状态
 #define  ENABLE_RED_LOOSE_EARLY_SLOWDOWN (0)    // 严格检测失败后不再用宽松检测直接触发提前减速
 #define  ENABLE_RED_LIGHT_AFTER_MODEL (1)       // 绕行模型已输出后,使用轻量红检测维护红块状态
@@ -88,6 +93,16 @@ struct RedRuntimeState
     float locked_confidence = 0.0f;
     uint8_t locked_source_kind = 0;
     bool locked_valid = false;
+    bool fast_size_track_valid = false;
+    float fast_size_center = 0.0f;
+    int fast_size_bottom = 0;
+    int fast_size_width = 0;
+    int fast_size_height = 0;
+    uint8_t fast_size_samples = 0;
+    uint8_t fast_size_large_frames = 0;
+    uint8_t fast_size_missing_frames = 0;
+    bool fast_size_obstacle = false;
+    bool fast_size_detour_ready = false;
 };
 
 extern uint8_t model_coord_flag; // 色块坐标标志位
@@ -111,6 +126,8 @@ bool detect_red_block_precheck_fast(int16_t min_row, int16_t max_row, int16_t mi
                                     FastRedResult* result = nullptr); // RGB565赛道域粗检,命中即提前减速
 bool detect_red_block_light(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col); // 轻量红色检测,仅维护减速/绕行红块状态
 void update_red_detection_image_chain(void); // 图像线程在边线/元素处理后更新红块状态
+void reset_fast_red_size_state(void);
+bool fast_red_size_obstacle_active(void);
 float detect_green_block(int16_t min_row, int16_t max_row, int16_t min_col, int16_t max_col);   // 搜索绿色色块
 //=================================================== 色块识别 =================================================
 

@@ -1,7 +1,7 @@
 #include "control.h"
 #include "sync_data.h"
 
-int16_t set_speed = 140; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
+int16_t set_speed = 120; // 80(0) 100(1) 120(2) 140(3) 150(4) 160(5) 170(6) 180(7) 190(8) 200(9)
 int16_t constant_speed = 0;
 uint8_t integral_limit_flag = 0; // 发车限制标志位
 zf_driver_encoder encoder_dir_1(ENCODER_DIR_1_PATH);
@@ -198,6 +198,18 @@ void speed_calculate_dir(const sync_snapshot& snap)
                 detour_steer = -detour_set_speed;
             left_speed.set  = (detour_steer > 0) ? detour_set_speed - detour_steer : detour_set_speed - ACCEL_RATIO * detour_steer;
             right_speed.set = (detour_steer < 0) ? detour_set_speed + detour_steer : detour_set_speed + ACCEL_RATIO * detour_steer;
+        }
+        else if (fast_red_size_obstacle_active())
+        {
+            float obstacle_speed = set_speed * FAST_OBSTACLE_WAIT_SPEED_RATIO;
+            float obstacle_steer = std::clamp(
+                gyro_dir_inner.actual_out, -obstacle_speed, obstacle_speed);
+            left_speed.set = (obstacle_steer > 0)
+                ? obstacle_speed - obstacle_steer
+                : obstacle_speed - ACCEL_RATIO * obstacle_steer;
+            right_speed.set = (obstacle_steer < 0)
+                ? obstacle_speed + obstacle_steer
+                : obstacle_speed + ACCEL_RATIO * obstacle_steer;
         }
         else if (stop.detect_RGB_red)
         {
@@ -486,7 +498,7 @@ void bldc_control_t::control(float err)
     bldc_mode_t mode = NORMAL;
     if (stop.stop_flag == 2)
         mode = STOP;
-    else if (stop.detect_RGB_red)
+    else if (stop.detect_RGB_red || fast_red_size_obstacle_active())
         mode = RED;
     else if (ramp.active())
         mode = RAMP;

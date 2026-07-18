@@ -295,21 +295,24 @@ void thread_image_control()
                             motor_control_stop();
                     }
                     search_image_edge();
-                    middle_line.obtain_middle_line(boundary);
-                    // 避障安全层：绕行TURN阶段也保持检测，KEEP/RETURN（出去阶段）不检测（边界异常易误判）
+                    // 避障安全层必须先补边线，再计算中线与偏差；否则只会进入状态而不会产生避障转向。
+                    // 绕行TURN阶段也保持检测，KEEP/RETURN（出去阶段）不检测（边界异常易误判）。
                     {
                         bool no_zebra  = !zebra_line.detecte_type();
                         bool no_cross  = !crossroad.active();
                         bool no_ramp   = !ramp.active();
                         bool no_island = island.left.none_type() && island.right.none_type();
                         bool detour_exit = (detour.phase == DETOUR_PHASE_KEEP || detour.phase == DETOUR_PHASE_RETURN);
-                        if (!detour_exit && no_zebra && no_cross && no_ramp && no_island)
+                        bool size_obstacle_hint = fast_red_size_obstacle_active();
+                        if (!detour_exit && no_zebra && (no_cross || size_obstacle_hint) &&
+                            no_ramp && no_island)
                         {
                             search_roadblock();
                             if (roadblock.active())
                                 detour.reset_state();
                         }
                     }
+                    middle_line.obtain_middle_line(boundary);
                     debug_information::detour_debug(5);
                     const bool red_detection_allowed = integral_limit_flag &&
                         !roadblock.active() &&
@@ -321,7 +324,10 @@ void thread_image_control()
                             detour.red_visible = stop.detect_RGB_red;
                     }
                     else if (!detour.active())
+                    {
                         stop.detect_RGB_red = false;
+                        reset_fast_red_size_state();
+                    }
                     // 当前帧的图像、边线和红框已对齐，模型线程可开始读取。
                     red_frame_lock.unlock();
                     // 发布双缓冲快照供速度/陀螺仪线程读取
@@ -451,6 +457,7 @@ void thread_model()
                     stop.detect_RGB_red = false;
                     model_type = 0;
                     last_model_type = 0;
+                    reset_fast_red_size_state();
                     detour.reset_state();
                 }
                 next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
@@ -507,7 +514,7 @@ void thread_model()
                 if (detour.active())
                     detour.red_visible = stop.detect_RGB_red;
                 // 严格红框和面积门控通过后，最多用三帧完成大类决策。
-                else if (model_type == 0 && Red.found &&
+                else if (model_type == 0 && !fast_red_size_obstacle_active() && Red.found &&
                          Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA &&
                          Active_classifier.captureFrame())
                 {
@@ -520,6 +527,7 @@ void thread_model()
                         {
                             detour.reset_state();
                             stop.detect_RGB_red = false;
+                            reset_fast_red_size_state();
                             model_type = 0;
                         }
                     }
