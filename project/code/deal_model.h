@@ -20,7 +20,7 @@
 #define  RED_FAST_MIN_HIT_ROWS      (2)         // 至少跨两个采样行,拒绝单行噪点
 #define  RED_FAST_MIN_ROW_PIXELS    (5)         // 快速粗检单行最小红色采样点数
 #define  RED_FAST_MIN_RUN           (3)         // 快速粗检单行最小连续红色采样点数
-#define  RED_FAST_MIN_BOTTOM_ROW    (80)        // 最远允许触发行,与红块检测区第80行对齐
+#define  RED_FAST_MIN_BOTTOM_ROW    (95)        // 最远允许触发行,与红块检测区第80行对齐
 #define  RED_FAST_SIZE_JUDGE_BOTTOM (100)       // 固定距离尺寸判定底边
 #define  RED_FAST_SIZE_MIN_HEIGHT   (10)        // 避障快速红框最小高度
 #define  RED_FAST_SIZE_MIN_AREA     (160)       // 避障快速红色估算面积下限
