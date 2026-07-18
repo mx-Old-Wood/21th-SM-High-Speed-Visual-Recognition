@@ -708,9 +708,9 @@ void differ_t::calculate_far(void)
         }
         float now_differ = far_sum_differ / far_count;
         if (detour.type == DETOUR_TURN_LEFT)
-            now_differ += DETOUR_RETURN_OFFSET;
+            now_differ -= DETOUR_RETURN_OFFSET; // 左绕→右转回正
         else if (detour.type == DETOUR_TURN_RIGHT)
-            now_differ -= DETOUR_RETURN_OFFSET;
+            now_differ += DETOUR_RETURN_OFFSET; // 右绕→左转回正
         float detour_delta = limit_value(detour.detour_differ * DETOUR_RETURN_COMPENSATION, DETOUR_DIFFER_MAX, -DETOUR_DIFFER_MAX);
         float base_differ = now_differ;
         now_differ += detour_delta;

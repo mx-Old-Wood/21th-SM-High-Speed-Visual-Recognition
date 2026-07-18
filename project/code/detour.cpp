@@ -60,7 +60,7 @@ void detour_t::tick_return(void)
 
 void detour_t::tick_phase(void)
 {
-    // TURN→KEEP: 色块连续丢失≥DETOUR_RED_LOST_FRAME帧才切，防止单帧误触
+    // TURN→KEEP: 色块连续丢失达到目标时间后切换
     if (phase == DETOUR_PHASE_TURN)
     {
         if (!red_visible)
@@ -78,7 +78,7 @@ void detour_t::tick_phase(void)
         }
     }
     // KEEP→RETURN: 维持偏移后进入回正
-    if (phase == DETOUR_PHASE_KEEP)
+    else if (phase == DETOUR_PHASE_KEEP)
     {
         keep_count--;
         if (keep_count == 0)

@@ -19,7 +19,7 @@ std::atomic<int16_t> remote_cmd_right{0}; // 遥控右轮速度命令（图像�
 // 线程周期定义
 #define THREAD_SPEED_PERIOD_MS      (5)
 #define THREAD_GYRO_PERIOD_MS       (10)
-#define THREAD_IMAGE_PERIOD_MS      (15) // 60帧
+#define THREAD_IMAGE_PERIOD_MS      DETOUR_PHASE_PERIOD_MS // 绕行相位机与图像线程共用同一周期
 #define THREAD_MODEL_PERIOD_MS      (25) // 40帧
 #define THREAD_MENU_PERIOD_MS       (50)
 
@@ -436,22 +436,27 @@ void thread_model()
             }
             // 退出绕行后冷却帧递减
             detour.tick_cool();
-            // 红色色块已在图像线程检测完毕，此处只读 Red 做推理
-            if (model_type == 0 && Red.found &&
-                     Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA &&
-                     Active_classifier.captureFrame())
+            // 与图像线程共用互斥锁，确保 Red 几何和截取的模型输入属于同一帧。
+            bool model_frame_ready = false;
             {
-                if (Active_classifier.runInference())
+                std::lock_guard<std::mutex> red_frame_lock(red_model_mutex);
+                if (model_type == 0 && Red.found &&
+                    Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
                 {
-                    detect_model();
-                    if (model_type == DETOUR_TURN_LEFT || model_type == DETOUR_TURN_RIGHT)
-                        detour.detour_turn_state(static_cast<detour_type_t>(model_type));
-                    else if (model_type == DETOUR_STRAIGHT)
-                    {
-                        detour.reset_state();
-                        stop.detect_RGB_red = false;
-                        model_type = 0;
-                    }
+                    model_frame_ready = Active_classifier.captureFrame();
+                }
+            }
+            // captureFrame 已深拷贝模型输入，推理时无需继续阻塞图像线程。
+            if (model_frame_ready && Active_classifier.runInference())
+            {
+                detect_model();
+                if (model_type == DETOUR_TURN_LEFT || model_type == DETOUR_TURN_RIGHT)
+                    detour.detour_turn_state(static_cast<detour_type_t>(model_type));
+                else if (model_type == DETOUR_STRAIGHT)
+                {
+                    detour.reset_state();
+                    stop.detect_RGB_red = false;
+                    model_type = 0;
                 }
             }
         }
