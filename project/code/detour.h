@@ -9,7 +9,7 @@
 #define DETOUR_TURN_SPEED           (0.8f)          // 绕行阶段速度系数
 #define DETOUR_EXIT_COOLDOWN        (5)            // 退出冷却(5×20ms=100ms)，兼顾连续障碍
 #define DETOUR_EXIT_MISJUDGE        (100)           // 停车保护屏蔽(100×15ms=1.5s)
-#define DETOUR_RETURN_DISTANCE      (6000)          // RETURN完整5ms采样的左右轮脉冲和
+#define DETOUR_RETURN_DISTANCE      (5500)          // RETURN完整5ms采样的左右轮脉冲和
 #define DETOUR_RETURN_LINE_MIN_DISTANCE  (2000)     // 回切至少行驶该里程后才允许边线交接
 #define DETOUR_RETURN_LINE_STABLE_FRAME  (3)        // 可信边线连续稳定帧数(3×15ms=45ms)
 #define DETOUR_RETURN_LINE_MIN_VALID_ROWS (4)       // 56~60行中有效双边/宽度的最少行数
