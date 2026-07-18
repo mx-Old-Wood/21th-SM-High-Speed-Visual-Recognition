@@ -20,7 +20,7 @@
 #define  RED_FAST_MIN_HIT_ROWS      (2)         // 至少跨两个采样行,拒绝单行噪点
 #define  RED_FAST_MIN_ROW_PIXELS    (5)         // 快速粗检单行最小红色采样点数
 #define  RED_FAST_MIN_RUN           (3)         // 快速粗检单行最小连续红色采样点数
-#define  RED_FAST_MIN_BOTTOM_ROW    (90)        // 最远允许触发行,与红块检测区第80行对齐
+#define  RED_FAST_MIN_BOTTOM_ROW    (95)        // 最远允许触发行,与红块检测区第80行对齐
 #define  ENABLE_RED_LOOSE_PRECHECK  (1)         // HSV轻量检测,用于绕行后维护红块状态
 #define  ENABLE_RED_LOOSE_EARLY_SLOWDOWN (0)    // 严格检测失败后不再用宽松检测直接触发提前减速
 #define  ENABLE_RED_LIGHT_AFTER_MODEL (1)       // 绕行模型已输出后,使用轻量红检测维护红块状态

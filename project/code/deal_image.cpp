@@ -1462,8 +1462,8 @@ void judge_element(void)
         return;
     // 绕行RETURN阶段里程计数，达标后自动退出绕行
     detour.tick_return();
-    // 绕行TURN阶段不判断任何元素，KEEP/RETURN阶段恢复正常元素判断（如十字补线）
-    if (detour.phase == DETOUR_PHASE_TURN)
+    // 绕行阶段不判断任何元素，避免十字补线影响边界/中线偏差
+    if (detour.active())
         return;
     if (integral_limit_flag == 1 || element_debug == 1)
     {

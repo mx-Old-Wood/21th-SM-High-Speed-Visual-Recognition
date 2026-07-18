@@ -8,7 +8,6 @@ void detour_t::clear_data(void)
     red_visible = false;
     keep_count = 0;
     red_lost_count = 0;
-    return_trans_count = 0;
 }
 
 void detour_t::reset_state(void)
@@ -32,12 +31,6 @@ void detour_t::detour_turn_state(detour_type_t detail_type)
     exit_stop_guard_count = 0;
     clear_data();
     red_visible = true;
-
-    // 重置双环PID积分，避免旧正常循迹误差污染绕行阶段
-    differ_dir_outer.integral = 0.0f;
-    differ_dir_outer.last_err = 0.0f;
-    gyro_dir_inner.integral = 0.0f;
-    gyro_dir_inner.last_err = 0.0f;
 
     if (detail_type == DETOUR_STRAIGHT)
         reset_state();
@@ -92,7 +85,6 @@ void detour_t::tick_phase(void)
         {
             phase = DETOUR_PHASE_RETURN;
             distance_count = 0;
-            return_trans_count = 3; // 3帧渐变过渡(3×5ms=15ms)，KEEP偏差→中线偏差
         }
     }
 }

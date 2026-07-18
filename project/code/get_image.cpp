@@ -678,9 +678,13 @@ void differ_t::calculate_far(void)
         {
             now_differ = ref_column - boundary.right[far_line].column;
         }
-        now_differ = limit_value(now_differ, DETOUR_MAX_DIFFER, -DETOUR_MAX_DIFFER);
+        float base_differ = now_differ;
         float detour_delta = limit_value(detour.detour_differ * DETOUR_TURN_COMPENSATION, DETOUR_DIFFER_MAX, -DETOUR_DIFFER_MAX);
         now_differ += detour_delta; // 修正转向
+        {
+            const char* dir = (detour.type == DETOUR_TURN_LEFT) ? "LEFT" : "RIGHT";
+            printf("[DETOUR TURN/KEEP] dir=%s base=%.1f delta=%.1f total=%.1f\r\n", dir, base_differ, detour_delta, now_differ);
+        }
         raw_delta = now_differ - last_raw_differ;
         last_raw_differ = now_differ;
         differ_far = FAR_DIFFER_FILTER * now_differ + (1 - FAR_DIFFER_FILTER) * last_differ_far;
@@ -689,11 +693,12 @@ void differ_t::calculate_far(void)
     }
     else if (detour.phase == DETOUR_PHASE_RETURN)
     {
-        // 回正阶段: 与正常循迹相同计算方式，方便加偏置
+        // 回正阶段: 5行中线均值 + 补偿
+        int16_t ret_line = DETOUR_ANGLE_LINE + 2;
         int16_t i = 0;
         uint8_t far_count = 0;
         float far_sum_differ = 0.0;
-        for (i = far_line; i >= (far_line - 4); i--)
+        for (i = ret_line; i >= (ret_line - 4); i--)
         {
             far_count++;
             if (i <= middle_line.middle_end_row)
@@ -702,33 +707,16 @@ void differ_t::calculate_far(void)
                 far_sum_differ += (ref_column - middle_line.middle[i].column);
         }
         float now_differ = far_sum_differ / far_count;
-        if(detour.type == DETOUR_TURN_LEFT && detour.detour_differ > DETOUR_COMPENSATION_VALUE)
-        {
-            now_differ = limit_value(now_differ, -DETOUR_MIN_DIFFER, -DETOUR_MAX_DIFFER);
-        }
-        else if(detour.type == DETOUR_TURN_RIGHT && detour.detour_differ < -DETOUR_COMPENSATION_VALUE)
-        {
-            now_differ = limit_value(now_differ, DETOUR_MAX_DIFFER, DETOUR_MIN_DIFFER);
-        }
+        if (detour.type == DETOUR_TURN_LEFT)
+            now_differ += DETOUR_RETURN_OFFSET;
+        else if (detour.type == DETOUR_TURN_RIGHT)
+            now_differ -= DETOUR_RETURN_OFFSET;
         float detour_delta = limit_value(detour.detour_differ * DETOUR_RETURN_COMPENSATION, DETOUR_DIFFER_MAX, -DETOUR_DIFFER_MAX);
-        now_differ += detour_delta; // 修正转向
-        // KEEP→RETURN 渐变过渡: 从KEEP边界偏差平滑切入RETURN中线偏差
-        if (detour.return_trans_count > 0)
+        float base_differ = now_differ;
+        now_differ += detour_delta;
         {
-            detour.return_trans_count--;
-            float t = 1.0f - detour.return_trans_count / 3.0f;
-            float target = now_differ;
-            if (detour.return_trans_count == 2) // 首帧锁定KEEP阶段的滤波状态
-            {
-                last_raw_differ = last_differ_far;
-                last_differ_far = differ_far;
-            }
-            now_differ = differ_far * (1.0f - t) + target * t;
-            if (detour.return_trans_count == 0)
-            {
-                last_raw_differ = now_differ;
-                last_differ_far = now_differ;
-            }
+            const char* dir = (detour.type == DETOUR_TURN_LEFT) ? "LEFT" : "RIGHT";
+            printf("[DETOUR RETURN] dir=%s base=%.1f delta=%.1f total=%.1f\r\n", dir, base_differ, detour_delta, now_differ);
         }
         raw_delta = now_differ - last_raw_differ;
         last_raw_differ = now_differ;
