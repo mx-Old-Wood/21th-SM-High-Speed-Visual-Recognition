@@ -47,9 +47,9 @@ namespace transpose_internal {
 // If we want to go through the whole tensor iteratively, we can use loops.
 //
 // ```
-// for(i = 0; i < I; ++i) {
-//   for(j = 0; j < J; ++j) {
-//     for(k = 0; k < K; ++k) {
+// for (i = 0; i < I; ++i) {
+//   for (j = 0; j < J; ++j) {
+//     for (k = 0; k < K; ++k) {
 //        T.data[i*J*K + j*K + k] = ...
 //     }
 //   }
@@ -62,13 +62,13 @@ namespace transpose_internal {
 // stride_i = K * J;
 // stride_j = K;
 // stride_k = 1;
-// for(i = 0; i < I; ++i) {
+// for (i = 0; i < I; ++i) {
 //   offset_i = i * stride_i;
 //   offset_j = 0;
-//   for(j = 0; j < J; ++j) {
+//   for (j = 0; j < J; ++j) {
 //     offset_j += stride_j;
 //     offset_k = 0;
-//     for(k = 0; k < K; ++k) {
+//     for (k = 0; k < K; ++k) {
 //        offset_k += stride_k;
 //        T.data[offset_i + offset_j + offset_k] = ...
 //     }
@@ -83,10 +83,10 @@ namespace transpose_internal {
 // shape = [I, J, K]
 // strides = [K*J, K, 1]
 // void recurse(T* data, shape, strides, depth = 0) {
-//   if(depth == shape.size) {
+//   if (depth == shape.size) {
 //     *data = ...
 //   } else {
-//     for(a = 0; a < shape[depth]; ++a) {
+//     for (a = 0; a < shape[depth]; ++a) {
 //       recurse(data, shape, strides, depth+1);
 //       data += strides[depth];
 //     }

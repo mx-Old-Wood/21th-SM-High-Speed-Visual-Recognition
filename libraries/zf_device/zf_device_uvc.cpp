@@ -56,7 +56,7 @@ zf_device_uvc::zf_device_uvc()
 //-------------------------------------------------------------------------------------------------------------------
 zf_device_uvc::~zf_device_uvc()
 {
-    if(cap.isOpened())
+    if (cap.isOpened())
     {
         cap.release();
         gray_image = nullptr;
@@ -73,7 +73,7 @@ zf_device_uvc::~zf_device_uvc()
 //-------------------------------------------------------------------------------------------------------------------
 int8 zf_device_uvc::wait_image_refresh()
 {
-    if(!cap.isOpened())
+    if (!cap.isOpened())
     {
         std::cerr << "camera not init, can not get frame!" << std::endl;
         return -1;
@@ -154,7 +154,7 @@ bool zf_device_uvc::is_camera_opened() const
 int8 zf_device_uvc::set_auto_exposure(int32_t auto_exposure_mode)
 {
     // 检查摄像头是否已打开
-    if(!cap.isOpened())
+    if (!cap.isOpened())
     {
         std::cerr << "camera not opened, can not set auto exposure!" << std::endl;
         return -1;
@@ -164,7 +164,7 @@ int8 zf_device_uvc::set_auto_exposure(int32_t auto_exposure_mode)
     {
         // 设置自动曝光模式
         bool set_result = cap.set(cv::CAP_PROP_AUTO_EXPOSURE, static_cast<double>(auto_exposure_mode));
-        if(!set_result)
+        if (!set_result)
         {
             std::cerr << "set auto exposure mode failed!" << std::endl;
             return -1;
@@ -189,7 +189,7 @@ int8 zf_device_uvc::set_auto_exposure(int32_t auto_exposure_mode)
 int8 zf_device_uvc::set_exposure_value(int32_t exposure_value)
 {
     // 检查摄像头是否已打开
-    if(!cap.isOpened())
+    if (!cap.isOpened())
     {
         std::cerr << "camera not opened, can not set exposure value!" << std::endl;
         return -1;
@@ -197,7 +197,7 @@ int8 zf_device_uvc::set_exposure_value(int32_t exposure_value)
 
     // 检查当前是否为手动曝光模式（可选：增加校验，提高鲁棒性）
     double current_auto_mode = get_auto_exposure_mode();
-    if(current_auto_mode == UVC_AUTO_EXPOSURE_ENABLE)
+    if (current_auto_mode == UVC_AUTO_EXPOSURE_ENABLE)
     {
         std::cerr << "current is auto exposure mode, can not set fixed exposure value!" << std::endl;
         return -1;
@@ -207,7 +207,7 @@ int8 zf_device_uvc::set_exposure_value(int32_t exposure_value)
     {
         // 设置手动曝光值
         bool set_result = cap.set(cv::CAP_PROP_EXPOSURE, static_cast<double>(exposure_value));
-        if(!set_result)
+        if (!set_result)
         {
             std::cerr << "set exposure value failed!" << std::endl;
             return -1;
@@ -232,7 +232,7 @@ int8 zf_device_uvc::set_exposure_value(int32_t exposure_value)
 double zf_device_uvc::get_auto_exposure_mode()
 {
     // 检查摄像头是否已打开
-    if(!cap.isOpened())
+    if (!cap.isOpened())
     {
         std::cerr << "camera not opened, can not get auto exposure mode!" << std::endl;
         return -1.0;
@@ -259,7 +259,7 @@ double zf_device_uvc::get_auto_exposure_mode()
 double zf_device_uvc::get_current_exposure()
 {
     // 检查摄像头是否已打开
-    if(!cap.isOpened())
+    if (!cap.isOpened())
     {
         std::cerr << "camera not opened, can not get current exposure value!" << std::endl;
         return -1.0;
@@ -300,7 +300,7 @@ int8 zf_device_uvc::init(const char *path)
 {
     cap.open(path);
 
-    if(!cap.isOpened())
+    if (!cap.isOpened())
     {
         std::cerr << "error: no find uvc camera ." << std::endl;
         return -1;
@@ -310,7 +310,7 @@ int8 zf_device_uvc::init(const char *path)
         std::cout << "find uvc camera Successfully." << std::endl;
     }
 
-    #if(UVC_USE_MJPG == 0)
+    #if (UVC_USE_MJPG == 0)
         cap.set(cv::CAP_PROP_FOURCC, cv::VideoWriter::fourcc('Y', 'U', 'Y', '2'));
     #else
         cap.set(cv::CAP_PROP_FOURCC, cv::VideoWriter::fourcc('M', 'J', 'P', 'G'));

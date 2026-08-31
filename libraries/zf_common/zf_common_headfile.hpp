@@ -82,6 +82,8 @@
 #include <thread>
 #include <chrono>
 #include <atomic>
+#include <cstdio>
+#include <ctime>
 //===================================================外部组件库===================================================
 
 
@@ -99,15 +101,19 @@
 //===================================================TFLITE组件库===================================================
 
 //===================================================用户自定义文件===================================================
+#include "loong_cnn_model_simple.h"
+#include "camera.h"
+#include "control.h"
 #include "deal_image.h"
 #include "deal_model.h"
-#include "device.h"
+#include "debug.h"
+#include "detour.h"
 #include "direction.h"
+#include "fuzzy_control.h"
 #include "get_image.h"
 #include "menu.h"
-#include "speed_control.h"
-#include "WeChat_APP.h"
-#include "loong_cnn_model_simple.h"
+#include "system_initialization.h"
+#include "upper_computer.h"
 //===================================================用户自定义文件===================================================
 
 #endif

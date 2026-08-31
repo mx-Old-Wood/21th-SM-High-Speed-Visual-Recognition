@@ -76,7 +76,7 @@ static uint8 seekfree_assistant_sum (uint8 *buffer, uint32 length)
 {
     uint8 temp_sum = 0;
 
-    while(length--)
+    while (length--)
     {
         temp_sum += *buffer++;
     }
@@ -110,7 +110,7 @@ void seekfree_assistant_camera_data_send (seekfree_assistant_image_type_enum cam
     seekfree_assistant_transfer_callback((const uint8 *)&seekfree_assistant_camera_data, sizeof(seekfree_assistant_camera_struct));
 
     // 根据摄像头类型计算图像大小
-    switch(camera_type)
+    switch (camera_type)
     {
         case SEEKFREE_ASSISTANT_OV7725_BIN:
         {
@@ -129,7 +129,7 @@ void seekfree_assistant_camera_data_send (seekfree_assistant_image_type_enum cam
     }
 
     // 发送图像数据
-    if(NULL != image_addr)
+    if (NULL != image_addr)
     {
         seekfree_assistant_transfer_callback((const uint8*)image_addr, image_size);
     }
@@ -153,7 +153,7 @@ void seekfree_assistant_camera_dot_send (seekfree_assistant_camera_buffer_struct
 
     dot_bytes = seekfree_assistant_camera_dot_data.dot_num;
 
-    if(seekfree_assistant_camera_dot_data.dot_type & (1 << 5))
+    if (seekfree_assistant_camera_dot_data.dot_type & (1 << 5))
     {
         dot_bytes *= 2;
     }
@@ -161,16 +161,16 @@ void seekfree_assistant_camera_dot_send (seekfree_assistant_camera_buffer_struct
     // 首先发送帧头、功能、边界编号、坐标长度、点个数
     seekfree_assistant_transfer_callback((const uint8 *)&seekfree_assistant_camera_dot_data, sizeof(seekfree_assistant_camera_dot_struct));
 
-    for(i=0; i < SEEKFREE_ASSISTANT_CAMERA_MAX_BOUNDARY; i++)
+    for (i=0; i < SEEKFREE_ASSISTANT_CAMERA_MAX_BOUNDARY; i++)
     {
         // 判断是否发送横坐标数据
-        if(NULL != buffer->boundary_x[i])
+        if (NULL != buffer->boundary_x[i])
         {
             seekfree_assistant_transfer_callback((const uint8 *)buffer->boundary_x[i], dot_bytes);
         }
 
         // 判断是否发送纵坐标数据
-        if(NULL != buffer->boundary_y[i])
+        if (NULL != buffer->boundary_y[i])
         {
             // 如果没有纵坐标数据，则表示每一行只有一个边界
             // 指定了横纵坐标数据，这种方式可以实现同一行多个边界的情况，例如搜线算法能够搜索出回弯。
@@ -263,36 +263,36 @@ void seekfree_assistant_camera_boundary_config (seekfree_assistant_boundary_type
 
     seekfree_assistant_camera_dot_data.dot_num    = dot_num;
     seekfree_assistant_camera_dot_data.valid_flag = 0;
-    for(i = 0; i < 3; i++)
+    for (i = 0; i < 3; i++)
     {
         seekfree_assistant_camera_buffer.boundary_x[i] = NULL;
         seekfree_assistant_camera_buffer.boundary_y[i] = NULL;
     }
 
-    switch(boundary_type)
+    switch (boundary_type)
     {
         case X_BOUNDARY:
         {
-            if(NULL != dot_x1)
+            if (NULL != dot_x1)
             {
                 boundary_num++;
                 seekfree_assistant_camera_dot_data.valid_flag |= 1 << 0;
                 seekfree_assistant_camera_buffer.boundary_x[i++] = dot_x1;
             }
-            if(NULL != dot_x2)
+            if (NULL != dot_x2)
             {
                 boundary_num++;
                 seekfree_assistant_camera_dot_data.valid_flag |= 1 << 1;
                 seekfree_assistant_camera_buffer.boundary_x[i++] = dot_x2;
             }
-            if(NULL != dot_x3)
+            if (NULL != dot_x3)
             {
                 boundary_num++;
                 seekfree_assistant_camera_dot_data.valid_flag |= 1 << 2;
                 seekfree_assistant_camera_buffer.boundary_x[i++] = dot_x3;
             }
 
-            if(255 < seekfree_assistant_camera_buffer.height)
+            if (255 < seekfree_assistant_camera_buffer.height)
             {
                 boundary_data_type = 1;
             }
@@ -300,26 +300,26 @@ void seekfree_assistant_camera_boundary_config (seekfree_assistant_boundary_type
 
         case Y_BOUNDARY:
         {
-            if(NULL != dot_y1)
+            if (NULL != dot_y1)
             {
                 boundary_num++;
                 seekfree_assistant_camera_dot_data.valid_flag |= 1 << 0;
                 seekfree_assistant_camera_buffer.boundary_y[i++] = dot_y1;
             }
-            if(NULL != dot_y2)
+            if (NULL != dot_y2)
             {
                 boundary_num++;
                 seekfree_assistant_camera_dot_data.valid_flag |= 1 << 1;
                 seekfree_assistant_camera_buffer.boundary_y[i++] = dot_y2;
             }
-            if(NULL != dot_y3)
+            if (NULL != dot_y3)
             {
                 boundary_num++;
                 seekfree_assistant_camera_dot_data.valid_flag |= 1 << 2;
                 seekfree_assistant_camera_buffer.boundary_y[i++] = dot_y3;
             }
 
-            if(255 < seekfree_assistant_camera_buffer.width)
+            if (255 < seekfree_assistant_camera_buffer.width)
             {
                 boundary_data_type = 1;
             }
@@ -327,21 +327,21 @@ void seekfree_assistant_camera_boundary_config (seekfree_assistant_boundary_type
 
         case XY_BOUNDARY:
         {
-            if((NULL != dot_x1) && (NULL != dot_y1))
+            if ((NULL != dot_x1) && (NULL != dot_y1))
             {
                 boundary_num++;
                 seekfree_assistant_camera_dot_data.valid_flag |= 1 << 0;
                 seekfree_assistant_camera_buffer.boundary_x[i]   = dot_x1;
                 seekfree_assistant_camera_buffer.boundary_y[i++] = dot_y1;
             }
-            if((NULL != dot_x2) && (NULL != dot_y2))
+            if ((NULL != dot_x2) && (NULL != dot_y2))
             {
                 boundary_num++;
                 seekfree_assistant_camera_dot_data.valid_flag |= 1 << 1;
                 seekfree_assistant_camera_buffer.boundary_x[i]   = dot_x2;
                 seekfree_assistant_camera_buffer.boundary_y[i++] = dot_y2;
             }
-            if((NULL != dot_x3) && (NULL != dot_y3))
+            if ((NULL != dot_x3) && (NULL != dot_y3))
             {
                 boundary_num++;
                 seekfree_assistant_camera_dot_data.valid_flag |= 1 << 2;
@@ -349,7 +349,7 @@ void seekfree_assistant_camera_boundary_config (seekfree_assistant_boundary_type
                 seekfree_assistant_camera_buffer.boundary_y[i++] = dot_y3;
             }
 
-            if((255 < seekfree_assistant_camera_buffer.width) || (255 < seekfree_assistant_camera_buffer.height))
+            if ((255 < seekfree_assistant_camera_buffer.width) || (255 < seekfree_assistant_camera_buffer.height))
             {
                 boundary_data_type = 1;
             }
@@ -375,7 +375,7 @@ void seekfree_assistant_camera_send (void)
 
     seekfree_assistant_camera_data_send(seekfree_assistant_camera_buffer.camera_type, seekfree_assistant_camera_buffer.image_addr, seekfree_assistant_camera_dot_data.dot_type & 0x0f, seekfree_assistant_camera_buffer.width, seekfree_assistant_camera_buffer.height);
 
-    if(seekfree_assistant_camera_dot_data.dot_type & 0x0f)
+    if (seekfree_assistant_camera_dot_data.dot_type & 0x0f)
     {
         seekfree_assistant_camera_dot_send(&seekfree_assistant_camera_buffer);
     }
@@ -400,18 +400,18 @@ void seekfree_assistant_data_analysis (void)
 
     // 尝试读取数据, 如果不是自定义的传输方式则从接收回调中读取数据
     read_length = seekfree_assistant_receive_callback((uint8 *)temp_buffer, SEEKFREE_ASSISTANT_BUFFER_SIZE);
-    if(read_length)
+    if (read_length)
     {
         // 将读取到的数据写入FIFO
         fifo_write_buffer(&seekfree_assistant_fifo, (uint8 *)temp_buffer, read_length);
     }
 
-    while(sizeof(seekfree_assistant_parameter_struct) <= fifo_used(&seekfree_assistant_fifo))
+    while (sizeof(seekfree_assistant_parameter_struct) <= fifo_used(&seekfree_assistant_fifo))
     {
         read_length = sizeof(seekfree_assistant_parameter_struct);
         fifo_read_buffer(&seekfree_assistant_fifo, (uint8 *)temp_buffer, &read_length, FIFO_READ_ONLY);
 
-        if(SEEKFREE_ASSISTANT_RECEIVE_HEAD != ((uint8 *)temp_buffer)[0])
+        if (SEEKFREE_ASSISTANT_RECEIVE_HEAD != ((uint8 *)temp_buffer)[0])
         {
             // 没有帧头则从FIFO中去掉第一个数据
             read_length = 1;
@@ -422,7 +422,7 @@ void seekfree_assistant_data_analysis (void)
             receive_packet = (seekfree_assistant_parameter_struct *)temp_buffer;
             temp_sum = receive_packet->check_sum;
             receive_packet->check_sum = 0;
-            if(temp_sum == seekfree_assistant_sum((uint8 *)temp_buffer, sizeof(seekfree_assistant_parameter_struct)))
+            if (temp_sum == seekfree_assistant_sum((uint8 *)temp_buffer, sizeof(seekfree_assistant_parameter_struct)))
             {
                 // 和校验成功保存数据
                 seekfree_assistant_parameter[receive_packet->channel - 1] = receive_packet->data;

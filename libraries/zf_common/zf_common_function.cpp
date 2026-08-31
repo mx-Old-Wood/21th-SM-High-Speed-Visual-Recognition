@@ -43,13 +43,13 @@
 //-------------------------------------------------------------------------------------------------------------------
 uint32 func_get_greatest_common_divisor (uint32 num1, uint32 num2)
 {
-    while(num1 != num2)
+    while (num1 != num2)
     {
-        if(num1 > num2)
+        if (num1 > num2)
         {
             num1 = num1 - num2;
         }
-        if(num1 < num2)
+        if (num1 < num2)
         {
             num2 = num2 - num1;
         }
@@ -66,7 +66,7 @@ uint32 func_get_greatest_common_divisor (uint32 num1, uint32 num2)
 //-------------------------------------------------------------------------------------------------------------------
 void func_soft_delay (volatile long t)
 {
-    while(t --);
+    while (t --);
 }
 
 //-------------------------------------------------------------------------------------------------------------------
@@ -83,32 +83,32 @@ int32 func_str_to_int (char *str)
     int32 temp = 0;                                                             // 临时计算变量
     do
     {
-        if(NULL == str)
+        if (NULL == str)
         {
             break;
         }
 
-        if('-' == *str)                                                         // 如果第一个字符是负号
+        if ('-' == *str)                                                         // 如果第一个字符是负号
         {
             sign = 1;                                                           // 标记负数
             str ++;
         }
-        else if('+' == *str)                                                    // 如果第一个字符是正号
+        else if ('+' == *str)                                                    // 如果第一个字符是正号
         {
             str ++;
         }
 
-        while(('0' <= *str) && ('9' >= *str))                                   // 确定这是个数字
+        while (('0' <= *str) && ('9' >= *str))                                   // 确定这是个数字
         {
             temp = temp * 10 + ((uint8)(*str) - 0x30);                          // 计算数值
             str ++;
         }
 
-        if(sign)
+        if (sign)
         {
             temp = -temp;
         }
-    }while(0);
+    }while (0);
     return temp;
 }
 
@@ -129,34 +129,34 @@ void func_int_to_str (char *str, int32 number)
 
     do
     {
-        if(NULL == str)
+        if (NULL == str)
         {
             break;
         }
 
-        if(0 > number)                                                          // 负数
+        if (0 > number)                                                          // 负数
         {
             *str ++ = '-';
             number = -number;
         }
-        else if(0 == number)                                                    // 或者这是个 0
+        else if (0 == number)                                                    // 或者这是个 0
         {
             *str = '0';
             break;
         }
 
-        while(0 != number)                                                      // 循环直到数值归零
+        while (0 != number)                                                      // 循环直到数值归零
         {
             number_temp = number % 10;
             data_temp[bit ++] = func_abs(number_temp);                          // 倒序将数值提取出来
             number /= 10;                                                       // 削减被提取的个位数
         }
-        while(0 != bit)                                                         // 提取的数字个数递减处理
+        while (0 != bit)                                                         // 提取的数字个数递减处理
         {
             *str ++ = (data_temp[bit - 1] + 0x30);                              // 将数字从倒序数组中倒序取出 变成正序放入字符串
             bit --;
         }
-    }while(0);
+    }while (0);
 }
 
 //-------------------------------------------------------------------------------------------------------------------
@@ -173,17 +173,17 @@ uint32 func_str_to_uint (char *str)
 
     do
     {
-        if(NULL == str)
+        if (NULL == str)
         {
             break;
         }
 
-        while(('0' <= *str) && ('9' >= *str))                                  // 确定这是个数字
+        while (('0' <= *str) && ('9' >= *str))                                  // 确定这是个数字
         {
             temp = temp * 10 + ((uint8)(*str) - 0x30);                         // 计算数值
             str ++;
         }
-    }while(0);
+    }while (0);
 
     return temp;
 }
@@ -204,28 +204,28 @@ void func_uint_to_str (char *str, uint32 number)
 
     do
     {
-        if(NULL == str)
+        if (NULL == str)
         {
             break;
         }
 
-        if(0 == number)                                                         // 这是个 0
+        if (0 == number)                                                         // 这是个 0
         {
             *str = '0';
             break;
         }
 
-        while(0 != number)                                                      // 循环直到数值归零
+        while (0 != number)                                                      // 循环直到数值归零
         {
             data_temp[bit ++] = (number % 10);                                  // 倒序将数值提取出来
             number /= 10;                                                       // 削减被提取的个位数
         }
-        while(0 != bit)                                                         // 提取的数字个数递减处理
+        while (0 != bit)                                                         // 提取的数字个数递减处理
         {
             *str ++ = (data_temp[bit - 1] + 0x30);                              // 将数字从倒序数组中倒序取出 变成正序放入字符串
             bit --;
         }
-    }while(0);
+    }while (0);
 }
 
 //-------------------------------------------------------------------------------------------------------------------
@@ -245,31 +245,31 @@ float func_str_to_float (char *str)
 
     do
     {
-        if(NULL == str)
+        if (NULL == str)
         {
             break;
         }
 
-        if('-' == *str)                                                         // 负数
+        if ('-' == *str)                                                         // 负数
         {
             sign = 1;                                                           // 标记负数
             str ++;
         }
-        else if('+' == *str)                                                    // 如果第一个字符是正号
+        else if ('+' == *str)                                                    // 如果第一个字符是正号
         {
             str ++;
         }
 
         // 提取整数部分
-        while(('0' <= *str) && ('9' >= *str))                                   // 确定这是个数字
+        while (('0' <= *str) && ('9' >= *str))                                   // 确定这是个数字
         {
             temp = temp * 10 + ((uint8)(*str) - 0x30);                          // 将数值提取出来
             str ++;
         }
-        if('.' == *str)
+        if ('.' == *str)
         {
             str ++;
-            while(('0' <= *str) && ('9' >= *str) && point_bit < 1000000.0)      // 确认这是个数字 并且精度控制还没到六位
+            while (('0' <= *str) && ('9' >= *str) && point_bit < 1000000.0)      // 确认这是个数字 并且精度控制还没到六位
             {
                 temp_point = temp_point * 10 + ((uint8)(*str) - 0x30);          // 提取小数部分数值
                 point_bit *= 10;                                                // 计算这部分小数的除数
@@ -279,11 +279,11 @@ float func_str_to_float (char *str)
         }
         temp += temp_point;                                                     // 将数值拼合
 
-        if(sign)
+        if (sign)
         {
             temp = -temp;
         }
-    }while(0);
+    }while (0);
     return temp;
 }
 
@@ -307,18 +307,18 @@ void func_float_to_str (char *str, float number, uint8 point_bit)
 
     do
     {
-        if(NULL == str)
+        if (NULL == str)
         {
             break;
         }
 
         // 提取整数部分
         data_int = (int)number;                                                 // 直接强制转换为 int
-        if(0 > number)                                                          // 判断源数据是正数还是负数
+        if (0 > number)                                                          // 判断源数据是正数还是负数
         {
             *str ++ = '-';
         }
-        else if(0.0 == number)                                                  // 如果是个 0
+        else if (0.0 == number)                                                  // 如果是个 0
         {
             *str ++ = '0';
             *str ++ = '.';
@@ -328,7 +328,7 @@ void func_float_to_str (char *str, float number, uint8 point_bit)
 
         // 提取小数部分
         number = number - data_int;                                             // 减去整数部分即可
-        while(bit --)
+        while (bit --)
         {
             number = number * 10;                                               // 将需要的小数位数提取到整数部分
         }
@@ -340,38 +340,38 @@ void func_float_to_str (char *str, float number, uint8 point_bit)
         {
             data_temp[bit ++] = data_int % 10;                                  // 将整数部分倒序写入字符缓冲区
             data_int /= 10;
-        }while(0 != data_int);
-        while(0 != bit)
+        }while (0 != data_int);
+        while (0 != bit)
         {
             *str ++ = (func_abs(data_temp[bit - 1]) + 0x30);                    // 再倒序将倒序的数值写入字符串 得到正序数值
             bit --;
         }
 
         // 小数部分转为字符串
-        if(point_bit != 0)
+        if (point_bit != 0)
         {
             bit = 0;
             *str ++ = '.';
-            if(0 == data_float)
+            if (0 == data_float)
             {
                 *str = '0';
             }
             else
             {
-                while(0 != point_bit)                                           // 判断有效位数
+                while (0 != point_bit)                                           // 判断有效位数
                 {
                     data_temp_point[bit ++] = data_float % 10;                  // 倒序写入字符缓冲区
                     data_float /= 10;
                     point_bit --;                                                
                 }
-                while(0 != bit)
+                while (0 != bit)
                 {
                     *str ++ = (func_abs(data_temp_point[bit - 1]) + 0x30);      // 再倒序将倒序的数值写入字符串 得到正序数值
                     bit --;
                 }
             }
         }
-    }while(0);
+    }while (0);
 }
 
 //-------------------------------------------------------------------------------------------------------------------
@@ -391,31 +391,31 @@ double func_str_to_double (char *str)
 
     do
     {
-        if(NULL == str)
+        if (NULL == str)
         {
             break;
         }
 
-        if('-' == *str)                                                         // 负数
+        if ('-' == *str)                                                         // 负数
         {
             sign = 1;                                                           // 标记负数
             str ++;
         }
-        else if('+' == *str)                                                    // 如果第一个字符是正号
+        else if ('+' == *str)                                                    // 如果第一个字符是正号
         {
             str ++;
         }
 
         // 提取整数部分
-        while(('0' <= *str) && ('9' >= *str))                                   // 确定这是个数字
+        while (('0' <= *str) && ('9' >= *str))                                   // 确定这是个数字
         {
             temp = temp * 10 + ((uint8)(*str) - 0x30);                          // 将数值提取出来
             str ++;
         }
-        if('.' == *str)
+        if ('.' == *str)
         {
             str ++;
-            while(('0' <= *str) && ('9' >= *str) && point_bit < 1000000000.0)   // 确认这是个数字 并且精度控制还没到九位
+            while (('0' <= *str) && ('9' >= *str) && point_bit < 1000000000.0)   // 确认这是个数字 并且精度控制还没到九位
             {
                 temp_point = temp_point * 10 + ((uint8)(*str) - 0x30);          // 提取小数部分数值
                 point_bit *= 10;                                                // 计算这部分小数的除数
@@ -425,11 +425,11 @@ double func_str_to_double (char *str)
         }
         temp += temp_point;                                                     // 将数值拼合
 
-        if(sign)
+        if (sign)
         {
             temp = -temp;
         }
-    }while(0);
+    }while (0);
     return temp;
 
 }
@@ -454,18 +454,18 @@ void func_double_to_str (char *str, double number, uint8 point_bit)
 
     do
     {
-        if(NULL == str)
+        if (NULL == str)
         {
             break;
         }
 
         // 提取整数部分
         data_int = (int)number;                                                 // 直接强制转换为 int
-        if(0 > number)                                                          // 判断源数据是正数还是负数
+        if (0 > number)                                                          // 判断源数据是正数还是负数
         {
             *str ++ = '-';
         }
-        else if(0.0 == number)                                                  // 如果是个 0
+        else if (0.0 == number)                                                  // 如果是个 0
         {
             *str ++ = '0';
             *str ++ = '.';
@@ -475,7 +475,7 @@ void func_double_to_str (char *str, double number, uint8 point_bit)
 
         // 提取小数部分
         number = number - data_int;                                             // 减去整数部分即可
-        while(bit --)
+        while (bit --)
         {
             number = number * 10;                                               // 将需要的小数位数提取到整数部分
         }
@@ -487,36 +487,36 @@ void func_double_to_str (char *str, double number, uint8 point_bit)
         {
             data_temp[bit ++] = data_int % 10;                                  // 将整数部分倒序写入字符缓冲区
             data_int /= 10;
-        }while(0 != data_int);
-        while(0 != bit)
+        }while (0 != data_int);
+        while (0 != bit)
         {
             *str ++ = (func_abs(data_temp[bit - 1]) + 0x30);                    // 再倒序将倒序的数值写入字符串 得到正序数值
             bit --;
         }
 
         // 小数部分转为字符串
-        if(point_bit != 0)
+        if (point_bit != 0)
         {
             bit = 0;
             *str ++ = '.';
-            if(0 == data_float)
+            if (0 == data_float)
                 *str = '0';
             else
             {
-                while(0 != point_bit)                                           // 判断有效位数
+                while (0 != point_bit)                                           // 判断有效位数
                 {
                     data_temp_point[bit ++] = data_float % 10;                  // 倒序写入字符缓冲区
                     data_float /= 10;
                     point_bit --;                                                
                 }
-                while(0 != bit)
+                while (0 != bit)
                 {
                     *str ++ = (func_abs(data_temp_point[bit - 1]) + 0x30);      // 再倒序将倒序的数值写入字符串 得到正序数值
                     bit --;
                 }
             }
         }
-    }while(0);
+    }while (0);
 }
 
 //-------------------------------------------------------------------------------------------------------------------
@@ -536,22 +536,22 @@ uint32 func_str_to_hex (char *str)
 
     do
     {
-        if(NULL == str)
+        if (NULL == str)
         {
             break;
         }
 
-        if(flag)
+        if (flag)
         {
-            if(('a' <= *str) && ('f' >= *str))
+            if (('a' <= *str) && ('f' >= *str))
             {
                 temp = (*str - 87);
             }
-            else if(('A' <= *str) && ('F' >= *str))
+            else if (('A' <= *str) && ('F' >= *str))
             {
                 temp = (*str - 55);
             }
-            else if(('0' <= *str) && ('9' >= *str))
+            else if (('0' <= *str) && ('9' >= *str))
             {
                 temp = (*str - 48);
             }
@@ -563,15 +563,15 @@ uint32 func_str_to_hex (char *str)
         }
         else
         {
-//            if(strncmp("0x", str, 2))
-            if((*str == '0') && (*(str + 1) == 'x'))
+//            if (strncmp("0x", str, 2))
+            if ((*str == '0') && (*(str + 1) == 'x'))
             {
                 str ++;
                 flag = 1;
             }
         }
         str ++;
-    }while(str_len --);
+    }while (str_len --);
 
     return result_data;
 }
@@ -599,28 +599,28 @@ void func_hex_to_str (char *str, uint32 number)
     *str++ = 'x';
     do
     {
-        if(NULL == str)
+        if (NULL == str)
         {
             break;
         }
 
-        if(0 == number)                                                         // 这是个 0
+        if (0 == number)                                                         // 这是个 0
         {
             *str = '0';
             break;
         }
 
-        while(0 != number)                                                      // 循环直到数值归零
+        while (0 != number)                                                      // 循环直到数值归零
         {
             data_temp[bit ++] = (number & 0xF);                                 // 倒序将数值提取出来
             number >>= 4;                                                       // 削减被提取的个位数
         }
-        while(0 != bit)                                                         // 提取的数字个数递减处理
+        while (0 != bit)                                                         // 提取的数字个数递减处理
         {
             *str ++ = hex_index[data_temp[bit - 1]];                            // 将数字从倒序数组中倒序取出 变成正序放入字符串
             bit --;
         }
-    }while(0);
+    }while (0);
 }
 
 //-------------------------------------------------------------------------------------------------------------------
@@ -640,20 +640,20 @@ static uint8 number_conversion_ascii (uint32 dat, int8 *p, uint8 neg_type, uint8
     uint8   temp_data = 0;
     uint8   valid_num = 0;
 
-    if(neg_type)
+    if (neg_type)
     {
         neg_dat = (int32)dat;
-        if(0 > neg_dat)
+        if (0 > neg_dat)
         {
             neg_dat = -neg_dat;
         }
-        while(1)
+        while (1)
         {
             *p = neg_dat%radix + '0';
             neg_dat = neg_dat/radix;
             valid_num ++;
 
-            if(!neg_dat)
+            if (!neg_dat)
             {
                 break;
             }
@@ -663,10 +663,10 @@ static uint8 number_conversion_ascii (uint32 dat, int8 *p, uint8 neg_type, uint8
     else
     {
         pos_dat = dat;
-        while(1)
+        while (1)
         {
             temp_data = pos_dat%radix;
-            if(10 <= temp_data)
+            if (10 <= temp_data)
             {
                 temp_data += 'A'-10;
             }
@@ -680,7 +680,7 @@ static uint8 number_conversion_ascii (uint32 dat, int8 *p, uint8 neg_type, uint8
             pos_dat = pos_dat/radix;
             valid_num ++;
 
-            if(!pos_dat)
+            if (!pos_dat)
             {
                 break;
             }
@@ -702,7 +702,7 @@ static void printf_reverse_order (int8 *d_buff, uint32 len)
 {
     uint32 i;
     int8  temp_data;
-    for(i = 0; len / 2 > i; i ++)
+    for (i = 0; len / 2 > i; i ++)
     {
         temp_data = d_buff[len - 1 - i];
         d_buff[len - 1 -i ] = d_buff[i];
@@ -753,7 +753,7 @@ uint32 zf_sprintf (int8 *buff, const int8 *format, ...)
                         int32 ival = (int32)va_arg(arg, int32);
                         uint8 vlen = number_conversion_ascii((uint32)ival, vstr, 1, 10);
 
-                        if(0 > ival)  
+                        if (0 > ival)  
                         {
                             vstr[vlen] = '-';
                             vlen ++;
@@ -772,7 +772,7 @@ uint32 zf_sprintf (int8 *buff, const int8 *format, ...)
                     double ival = (double)va_arg(arg, double);
                     uint8 vlen = number_conversion_ascii((uint32)(int32)ival, vstr, 1, 10);
 
-                    if(0 > ival)  
+                    if (0 > ival)  
                     {
                         vstr[vlen] = '-';
                         vlen ++;
@@ -783,7 +783,7 @@ uint32 zf_sprintf (int8 *buff, const int8 *format, ...)
                     buff_len += vlen;
 
                     ival = ((double)ival - (int32)ival)*1000000;
-                    if(ival)
+                    if (ival)
                     {
                         vlen = number_conversion_ascii((uint32)(int32)ival, vstr, 1, 10);
                     }
@@ -793,7 +793,7 @@ uint32 zf_sprintf (int8 *buff, const int8 *format, ...)
                         vlen = 6;
                     }
 
-                    while(6 > vlen)
+                    while (6 > vlen)
                     {
                         vstr[vlen] = '0';
                         vlen ++;

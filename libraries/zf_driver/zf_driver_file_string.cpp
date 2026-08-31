@@ -45,7 +45,7 @@
 zf_driver_file_string::zf_driver_file_string(const char* path, const char* mode)
     : m_path(path), m_fp(NULL)
 {
-    if(m_path != NULL)
+    if (m_path != NULL)
     {
         m_fp = fopen(m_path, mode);
     }
@@ -60,7 +60,7 @@ zf_driver_file_string::zf_driver_file_string(const char* path, const char* mode)
 //-------------------------------------------------------------------------------------------------------------------
 zf_driver_file_string::~zf_driver_file_string()
 {
-    if(m_fp != NULL)
+    if (m_fp != NULL)
     {
         fclose(m_fp);
         m_fp = NULL;
@@ -77,13 +77,13 @@ zf_driver_file_string::~zf_driver_file_string()
 //-------------------------------------------------------------------------------------------------------------------
 void zf_driver_file_string::set_path(const char* path, const char* mode)
 {
-    if(m_fp != NULL)
+    if (m_fp != NULL)
     {
         fclose(m_fp);
         m_fp = NULL;
     }
     m_path = path;
-    if(m_path != NULL)
+    if (m_path != NULL)
     {
         m_fp = fopen(m_path, mode);
     }
@@ -98,10 +98,10 @@ void zf_driver_file_string::set_path(const char* path, const char* mode)
 //-------------------------------------------------------------------------------------------------------------------
 int8 zf_driver_file_string::read_string(char *str)
 {
-    if(m_fp == NULL || str == NULL)
+    if (m_fp == NULL || str == NULL)
         return -1;
 
-    if(fscanf(m_fp, "%s", str) > 0)
+    if (fscanf(m_fp, "%s", str) > 0)
         return 0;
     else
         return -1;
@@ -116,7 +116,7 @@ int8 zf_driver_file_string::read_string(char *str)
 //-------------------------------------------------------------------------------------------------------------------
 void  zf_driver_file_string::rewind_file(void)
 {
-    if(m_fp != NULL)
+    if (m_fp != NULL)
     {
         rewind(m_fp);
     }
@@ -131,10 +131,10 @@ void  zf_driver_file_string::rewind_file(void)
 //-------------------------------------------------------------------------------------------------------------------
 int8 zf_driver_file_string::write_string(char *str)
 {
-    if(m_fp == NULL || str == NULL)
+    if (m_fp == NULL || str == NULL)
         return -1;
 
-    if(fputs(str, m_fp) >= 0)
+    if (fputs(str, m_fp) >= 0)
         return 0;
     else
         return -1;

@@ -48,9 +48,9 @@
 zf_driver_file_buffer::zf_driver_file_buffer(const char* path, int flags)
     : m_path(path), m_fd(-1)
 {
-    if(m_path != NULL)
+    if (m_path != NULL)
     {
-        if(flags & O_WRONLY || flags & O_RDWR)
+        if (flags & O_WRONLY || flags & O_RDWR)
         {
             m_fd = open(m_path, flags | O_CREAT | O_TRUNC, FILE_DEFAULT_PERM);
         }
@@ -70,7 +70,7 @@ zf_driver_file_buffer::zf_driver_file_buffer(const char* path, int flags)
 //-------------------------------------------------------------------------------------------------------------------
 zf_driver_file_buffer::~zf_driver_file_buffer()
 {
-    if(m_fd >= 0)
+    if (m_fd >= 0)
     {
         close(m_fd);
         m_fd = -1;
@@ -87,12 +87,12 @@ zf_driver_file_buffer::~zf_driver_file_buffer()
 //-------------------------------------------------------------------------------------------------------------------
 void zf_driver_file_buffer::set_path(const char* path, int flags)
 {
-    if(m_fd >= 0) close(m_fd);
+    if (m_fd >= 0) close(m_fd);
     m_path = path;
     m_fd = -1;
-    if(m_path != NULL)
+    if (m_path != NULL)
     {
-        if(flags & O_WRONLY || flags & O_RDWR)
+        if (flags & O_WRONLY || flags & O_RDWR)
         {
             m_fd = open(m_path, flags | O_CREAT | O_TRUNC, FILE_DEFAULT_PERM);
         }
@@ -113,7 +113,7 @@ void zf_driver_file_buffer::set_path(const char* path, int flags)
 //-------------------------------------------------------------------------------------------------------------------
 int8 zf_driver_file_buffer::read_buff(uint8 *buf, int32 len)
 {
-    if(m_fd < 0 || buf == NULL || len <= 0) return -1;
+    if (m_fd < 0 || buf == NULL || len <= 0) return -1;
     ssize_t r_len = read(m_fd, buf, len);
     return (r_len > 0 && r_len == len) ? 0 : -1;
 }
@@ -128,7 +128,7 @@ int8 zf_driver_file_buffer::read_buff(uint8 *buf, int32 len)
 //-------------------------------------------------------------------------------------------------------------------
 int8 zf_driver_file_buffer::write_buff(uint8 *buf, int32 len)
 {
-    if(m_fd < 0 || buf == NULL || len <= 0) return -1;
+    if (m_fd < 0 || buf == NULL || len <= 0) return -1;
     ssize_t w_len = write(m_fd, buf, len);
     return (w_len > 0 && w_len == len) ? 0 : -1;
 }

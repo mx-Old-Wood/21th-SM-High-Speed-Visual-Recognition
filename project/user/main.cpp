@@ -1,277 +1,570 @@
 #include "zf_common_headfile.hpp"
+#include "../code/sync_data.h"
+#include "../code/detour.h"
+#include <sys/mman.h>
+#include <pthread.h>
+#include <sched.h>
+#include <signal.h>
+#include <cerrno>
+#include <cstring>
+#include <mutex>
+#include <atomic>
+#include <unistd.h>
 
-int main(int, char**) 
+// 远程遥控参数
+#define REMOTE_PWM_MAX (3000)  // 遥控最大PWM占空比
+std::atomic<int16_t> remote_cmd_left{0};  // 遥控左轮速度命令（图像线程写入，速度线程读取）
+std::atomic<int16_t> remote_cmd_right{0}; // 遥控右轮速度命令（图像线程写入，速度线程读取）
+
+// 线程周期定义
+#define THREAD_SPEED_PERIOD_MS      (5)
+#define THREAD_GYRO_PERIOD_MS       (10)
+#define THREAD_IMAGE_PERIOD_MS      DETOUR_PHASE_PERIOD_MS // 绕行相位机与图像线程共用同一周期
+#define THREAD_MODEL_PERIOD_MS      (25) // 40帧
+#define THREAD_MENU_PERIOD_MS       (50)
+
+std::atomic<bool> system_running{true}; // 退出控制
+// 图像线程更新红框时，模型线程不得读取半更新的 ROI 几何。
+static std::mutex red_model_mutex;
+
+static int first_available_cpu(const cpu_set_t& cpuset)
 {
-    // 自动检测设备
-    if(device_self_detect() < 0)
+    long configured_cpus = sysconf(_SC_NPROCESSORS_CONF);
+    if (configured_cpus <= 0 || configured_cpus > CPU_SETSIZE)
     {
-        return -1;
+        configured_cpus = CPU_SETSIZE;
     }
-    while(1)
+
+    for (int cpu = 0; cpu < configured_cpus; cpu++)
     {
-        if(system_self_lock == false || green_detect == false) // 菜单界面
+        if (CPU_ISSET(cpu, &cpuset))
         {
-            UI_menu_display(); // 显示菜单系统
-            #if 1 == USE_GREEN_DETECT
-            if(uvc_dev.wait_image_refresh() == 0) // 阻塞等待摄像头完成新一帧图像的采集和刷新
+            return cpu;
+        }
+    }
+    return -1;
+}
+
+//-------------------------------------------------------------------------------------------------------------------
+// 函数简介  信号处理函数，收到 SIGINT/SIGTERM 时通知线程退出
+//-------------------------------------------------------------------------------------------------------------------
+void signal_handler(int)
+{
+    system_running.store(false);
+}
+
+//-------------------------------------------------------------------------------------------------------------------
+// 函数简介  设置线程的CPU核心亲和性和优先级
+// 参数说明  cpu_core 绑定的CPU核心编号 (0-1)，龙芯LS2K0300为双核
+// 参数说明  priority 优先级数值 (0-99)
+// 返回参数  void
+// 备注信息  绑定CPU避免迁移开销，设置SCHED_FIFO实时优先级
+//-------------------------------------------------------------------------------------------------------------------
+void thread_cpu_and_priority(int cpu_core, int priority)
+{
+    // CPU 核心绑定
+    cpu_set_t allowed_set;
+    CPU_ZERO(&allowed_set);
+    int ret = sched_getaffinity(0, sizeof(cpu_set_t), &allowed_set);
+    if (ret != 0)
+    {
+        printf("Warning: sched_getaffinity failed: %s\n", strerror(errno));
+        CPU_SET(0, &allowed_set);
+    }
+
+    int actual_cpu = cpu_core;
+    if (cpu_core < 0 || cpu_core >= CPU_SETSIZE || !CPU_ISSET(cpu_core, &allowed_set))
+    {
+        actual_cpu = first_available_cpu(allowed_set);
+        printf("Warning: CPU%d unavailable, fallback to CPU%d\n", cpu_core, actual_cpu);
+    }
+
+    if (actual_cpu >= 0)
+    {
+        cpu_set_t bind_set;
+        CPU_ZERO(&bind_set);
+        CPU_SET(actual_cpu, &bind_set);
+        ret = pthread_setaffinity_np(pthread_self(), sizeof(cpu_set_t), &bind_set);
+        if (ret != 0)
+            printf("Warning: pthread_setaffinity_np CPU%d failed: %s\n", actual_cpu, strerror(ret));
+    }
+    else
+    {
+        printf("Warning: no available CPU in affinity mask, skip thread affinity\n");
+    }
+
+    // 实时优先级设置
+    sched_param param;
+    param.sched_priority = priority;
+    ret = pthread_setschedparam(pthread_self(), SCHED_FIFO, &param);
+    if (ret != 0)
+        printf("Warning: Failed to set real-time priority: %s (try sudo?)\n", strerror(ret));
+}
+
+//-------------------------------------------------------------------------------------------------------------------
+// 函数简介  锁定内存防止交换
+// 参数说明  void
+// 返回参数  void
+// 备注信息  防止实时线程的内存被交换到磁盘
+//-------------------------------------------------------------------------------------------------------------------
+void thread_lock_memory(void)
+{
+    if (mlockall(MCL_CURRENT | MCL_FUTURE) != 0)
+        perror("mlockall warning");
+}
+
+// 速度控制
+void thread_speed_control()
+{
+    // 设置CPU0，最高优先级80
+    thread_cpu_and_priority(0, 80);
+    auto next = std::chrono::steady_clock::now();
+    while (system_running.load())
+    {
+        if (system_self_lock && green_detect && BLDC_control.start_lock)
+        {
+            #if 0 == USE_REMOTE_CONTROL
+            // 捕获已发布的快照，本周期内所有读取保持一致
+            const sync_snapshot& snap = sync_snapshot_get_published();
+            // 斑马线/十字/冲出赛道 → 停车 + 切回菜单
+            if (snap.zebra_line_copy.detecte_type() || stop.stop_flag == 2)
             {
-                rgb_image = uvc_dev.get_rgb_image_ptr(); // 获取RGB图像指针
-                float green_area = 0.0f; // 绿色色块面积
-                green_area = detect_green_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN); // 检测绿色块
-                // printf("green_area: %.2f\n", green_area);
-                if(green_area < MIN_START_AERA)
+                drv8701e_pwm_1.set_duty(0);
+                drv8701e_pwm_2.set_duty(0);
+                pid_inc_init(); // PID增量式初始化
+                dir_inner_init(); // 转向环初始化
+                differ_outer_init(); // 偏差环初始化
+                beep.set_level(0); // 关闭蜂鸣器
+                integral_limit_flag = 0;
+                zebra_line.reset_state();
+                crossroad.reset_state();
+                island.left.reset_state();
+                island.right.reset_state();
+                gyro_element.island = 0.0f;
+                roadblock.reset_state();
+                ramp.reset_state();
+                start_misjudge.reset_state();
+                stop.stop_flag = 0;
+                system_self_lock = false; // 切回菜单
+                #if 1 == USE_BLDC
+                esc_set_duty(BLDC_MIN_PWM); // 关闭BLDC
+                #endif
+                BLDC_control.start_lock = false; // 重置起转锁，下次发车重新等待
+                continue; // 跳过本周期 PID 控制
+            }
+            // 速度控制逻辑
+            static uint8_t PIT_5ms_count = 0;
+            PIT_5ms_count = (PIT_5ms_count + 1) % 4;
+            if (PIT_5ms_count == 0)
+                differ_outer_pid(snap); // 偏差环(20ms)
+            if (PIT_5ms_count % 2 == 0)
+                dir_inner_pid(); // 转向环(10ms)
+            speed_control(snap); // 速度控制(5ms)
+            #elif 1 == USE_REMOTE_CONTROL
+            // 远程遥控逻辑：读取上位机指令，直接驱动电机
+            {
+                int16_t cmd_left  = remote_cmd_left.load();
+                int16_t cmd_right = remote_cmd_right.load();
+                // 左轮控制
+                if (cmd_left != 0)
                 {
-                    green_detect = true;
-                    printf("[SUCCESS]发车成功\n");
+                    uint16_t duty_left = (uint16_t)abs(cmd_left) * 25; // 遥控命令转换为PWM占空比，假设遥控命令分别为60、100、140
+                    if (duty_left > REMOTE_PWM_MAX) duty_left = REMOTE_PWM_MAX;
+                    drv8701e_dir_1.set_level(cmd_left > 0 ? 1 : 0);
+                    drv8701e_pwm_1.set_duty(duty_left);
+                }
+                else
+                {
+                    drv8701e_pwm_1.set_duty(0);
+                }
+                // 右轮控制
+                if (cmd_right != 0)
+                {
+                    uint16_t duty_right = (uint16_t)abs(cmd_right) * 25; // 遥控命令转换为PWM占空比，假设遥控命令分别为60、100、140
+                    if (duty_right > REMOTE_PWM_MAX) duty_right = REMOTE_PWM_MAX;
+                    drv8701e_dir_2.set_level(cmd_right > 0 ? 1 : 0);
+                    drv8701e_pwm_2.set_duty(duty_right);
+                }
+                else
+                {
+                    drv8701e_pwm_2.set_duty(0);
                 }
             }
-            #endif
-            #if 1 == USE_WECHAT_APP // 微信小程序
-            
             #endif
         }
         else
         {
-            if(BLDC_control.start_lock == false)
+            // 菜单模式：空闲
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        next += std::chrono::milliseconds(THREAD_SPEED_PERIOD_MS);
+        auto now = std::chrono::steady_clock::now();
+        if (next < now)
+        {
+            next = now + std::chrono::milliseconds(THREAD_SPEED_PERIOD_MS);
+        }
+        std::this_thread::sleep_until(next);
+    }
+}
+
+// 陀螺仪控制
+void thread_gyro()
+{
+    // 设置CPU0，优先级50（低于速度线程80，高于菜单线程30）
+    thread_cpu_and_priority(0, 50);
+    auto next = std::chrono::steady_clock::now();
+    while (system_running.load())
+    {
+        if (system_self_lock && green_detect && BLDC_control.start_lock)
+        {
+            const sync_snapshot& snap = sync_snapshot_get_published();
+            gyro.get_data(snap); // IMU读取 + 四元数解算 + 元素积分 (6ms)
+        }
+        else
+        {
+            // 菜单模式：空闲
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        next += std::chrono::milliseconds(THREAD_GYRO_PERIOD_MS);
+        auto now = std::chrono::steady_clock::now();
+        if (next < now)
+        {
+            next = now + std::chrono::milliseconds(THREAD_GYRO_PERIOD_MS);
+        }
+        std::this_thread::sleep_until(next);
+    }
+}
+
+// 图像控制
+void thread_image_control()
+{
+    // 单核系统：图像线程绑定 CPU0，优先级60
+    thread_cpu_and_priority(0, 60);
+    auto next = std::chrono::steady_clock::now();
+    // 预分配 OTSU 临时缓冲和 image_buffer 包装，避免每帧构造和 memcpy
+    cv::Mat otsu_temp;
+    cv::Mat img_buf(ROW, COL, CV_8UC1, image_buffer[0]);
+    // 获取 UDP 图传句柄（图传和遥控共用）
+    #if (1 == USE_IMAGE_SEND) || (1 == USE_REMOTE_CONTROL)
+    upper_computer_t *upper = upper_computer_get_handle();
+    #endif
+    while (system_running.load())
+    {
+        if (system_self_lock && green_detect)
+        {
+            // ===== BLDC 起转管理 =====
+            if (!BLDC_control.start_lock)
             {
-                system_delay_ms(BLDC_START_WAIT_TIME); // 等待BLDC起动
+                system_delay_ms(BLDC_START_WAIT_TIME); // 等待BLDC起动(1000ms)
                 #if 1 == USE_BLDC
-                bldc_control_start(); // BLDC控制起动
+                BLDC_control.start(); // BLDC控制起动
                 #endif
                 BLDC_control.start_lock = true;
+                #if 1 == USE_REMOTE_CONTROL
+                integral_limit_flag = 1; // 远程调试模式下也开启元素识别
+                #endif
             }
             else
             {
                 #if 1 == USE_BLDC
-                if(stop.stop_flag == 2)
+                BLDC_control.control(differ.differ_BLDC);
+                #endif
+            }
+            // 将相机帧、边线和红框作为一个模型输入快照更新。
+            std::unique_lock<std::mutex> red_frame_lock(red_model_mutex);
+            if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) == 3)
+            {
+                if (rgb_image_ptr != nullptr || gray_image_ptr != nullptr)
                 {
-                    esc_set_duty(BLDC_MIN_PWM);
+                    // OTSU 二值化合并
+                    cv::Mat gray_wrapper(ROW, COL, CV_8UC1, gray_image_ptr);
+                    float OTSU_threshold = cv::threshold(gray_wrapper, otsu_temp, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
+                    cv::threshold(gray_wrapper, img_buf, (OTSU_threshold - 10), 255, cv::THRESH_BINARY);
+                    // 图像处理逻辑
+                    if (!detour.active())
+                    {
+                        if (detour.stop_guard())
+                            detour.tick_stop_guard();
+                        else
+                            motor_control_stop();
+                    }
+                    search_image_edge();
+                    middle_line.obtain_middle_line(boundary);
+                    const bool island_block_red = (island.left.active() && island.left.type != ISLAND_TYPE3) || (island.right.active() && island.right.type != ISLAND_TYPE3);
+                    const bool red_detection_allowed = integral_limit_flag && !roadblock.active() && (detour.active() || (!island_block_red && !detour.cool()));
+                    if (red_detection_allowed)
+                        update_red_detection_image_chain();
+                    else if (!detour.active())
+                        stop.detect_RGB_red = false;
+
+                    if (detour.active())
+                        detour.red_visible = stop.detect_RGB_red;
+                    // 当前帧的图像、边线和红框已对齐，模型线程可开始读取。
+                    red_frame_lock.unlock();
+                    // 发布双缓冲快照供速度/陀螺仪线程读取
+                    {
+                        int16_t feedback = 1 - global_publish_index.load(std::memory_order_relaxed);
+                        sync_snapshot& dst = global_sync_buffer[feedback];
+                        dst.boundary_copy = boundary;
+                        dst.middle_line_copy = middle_line;
+                        dst.angle_line_copy = differ;
+                        dst.island_copy = island;
+                        dst.crossroad_copy = crossroad;
+                        dst.zebra_line_copy = zebra_line;
+                        dst.roadblock_copy = roadblock;
+                        dst.ramp_copy = ramp;
+                        dst.cooldown_copy = cooldown;
+                        global_publish_index.store(feedback, std::memory_order_release);
+                    }
+                    // 上位机
+                    {
+                        #if 1 == USE_IMAGE_SEND
+                        // UDP 图传模式
+                        if (upper != nullptr)
+                        {
+                            #if UDP_SEND_MODE == 0 // 灰度图像
+                            upper_computer_send_mat(upper, gray_wrapper);
+                            #elif UDP_SEND_MODE == 1 // 彩色图像 (BGR565 CV_8UC2 → BGR8 → JPEG)
+                            {
+                                cv::Mat rgb565(UVC_HEIGHT, UVC_WIDTH, CV_8UC2, rgb_image_ptr);
+                                cv::Mat rgb_bgr;
+                                cv::cvtColor(rgb565, rgb_bgr, cv::COLOR_BGR5652BGR);
+                                upper_computer_send_mat(upper, rgb_bgr);
+                            }
+                            #elif UDP_SEND_MODE == 2 // 处理后图像 (image_buffer)
+                            upper_display_image(); // 去掉则是显示二值化图像
+                            upper_computer_set_custom_image(upper, image_buffer[0], COL, ROW);
+                            upper_computer_send_one_frame(upper, COL, ROW, UPPER_MODE_SELF);
+                            #endif
+                        }
+                        #endif
+                        #if 1 == USE_OSCILLOSCOPE
+                        const char *names[] = {"channel1", "channel2", "channel3", "channel4", "channel5", "channel6"};
+                        float values[] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f};
+                        oscilloscop_send_parameter(upper, names, values, 6);
+                        #endif
+                        #if 1 == USE_REMOTE_CONTROL
+                        {
+                            int16_t cmd_left = 0, cmd_right = 0;
+                            if (upper_computer_recv_speed_command(upper, &cmd_left, &cmd_right) == 0)
+                            {
+                                remote_cmd_left.store(cmd_left);
+                                remote_cmd_right.store(cmd_right);
+                            }
+                        }
+                        #endif
+                        #if 1 == USE_DATA_FEEDBACK
+                        send_feedback_data(upper);
+                        #endif
+                        // 数据发送
+                        #if USE_TCP_SERVER != 0
+                        static int16_t i = 0;
+                        if(++i >= 5)
+                        {
+                            TCP_send_data();
+                            i = 0;
+                        }
+                        #endif
+                    }
+                    // debug_information::BLDC_differ_debug(differ.differ_BLDC, 5);
+                    // debug_information::far_differ_debug(differ_dir_outer.err, 20);
+                    // ips200.displayimage_rgb565(rgb_image_ptr, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
+                    // ips200.displayimage_gray(gray_image_ptr, COL, ROW); // 显示二值化图像
+                    // display_image();
+                    // ips200.show_string(0, 180, "differ:");ips200.show_float(60, 180, differ.differ_far, 3, 2);
+                    // ips200.show_string(0, 200, "inf:");
+                    // ips200.show_int(60, 200, boundary.left_inflection.row, 3);ips200.show_int(90, 200, boundary.left_inflection.column, 3);
+                    // ips200.show_int(150, 200, boundary.right_inflection.row, 3);ips200.show_int(180, 200, boundary.right_inflection.column, 3);
+                    // ips200.show_string(0, 220, "fp:");
+                    // ips200.show_int(60, 220, boundary.left_first_point.row, 3);ips200.show_int(90, 220, boundary.left_first_point.column, 3);
+                    // ips200.show_int(150, 220, boundary.right_first_point.row, 3);ips200.show_int(180, 220, boundary.right_first_point.column, 3);
+                    // ips200.show_string(0, 240, "lp:");
+                    // ips200.show_int(60, 240, boundary.left_last_point.row, 3);ips200.show_int(90, 240, boundary.left_last_point.column, 3);
+                    // ips200.show_int(150, 240, boundary.right_last_point.row, 3);ips200.show_int(180, 240, boundary.right_last_point.column, 3);
+                    // ips200.show_string(0, 260, "element:");
+                    // ips200.show_string(0, 280, "stop:");ips200.show_int(60, 280, zebra_line.type, 1);
+                    // ips200.show_string(90, 280, "cross:");ips200.show_int(150, 280, crossroad.cross_type(), 1);
+                    // ips200.show_string(0, 300, "ramp:");ips200.show_int(60, 300, ramp.active(), 1);
+                    // ips200.show_string(90, 300, "island:");ips200.show_int(150, 300, island.left.type, 1);ips200.show_int(210, 300, island.right.type, 1);
                 }
                 else
                 {
-                    esc_set_duty(BLDC_control.bldc_constant_pwm);
+                    std::cerr << "\033[33m[Image Thread] 无有效图像数据，跳过处理\033[0m" << std::endl;
                 }
-                #endif
             }
-            if(uvc_dev.wait_image_refresh() == 0) // 阻塞等待摄像头完成新一帧图像的采集和刷新
-            {
-                rgb_image = uvc_dev.get_rgb_image_ptr(); // 获取RGB图像指针
-                gray_image = uvc_dev.get_gray_image_ptr(); // 获取灰度图像指针
-                if(NULL != rgb_image && NULL != gray_image) // 检查图像指针是否有效
-                {
-                    // 压缩灰度图像存储到image_buffer中
-                    cv::Mat gray_original(ROW, COL, CV_8UC1, gray_image); // 包装灰度图像
-                    float OTSU_threshold = cv::threshold(gray_original, gray_original, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU); // 使用OTSU算法计算阈值
-                    float adjusted_threshold = OTSU_threshold - adaption_threshold; // 调整阈值
-                    cv::threshold(gray_original, gray_original, adjusted_threshold, 255, cv::THRESH_BINARY); // 使用调整后的阈值进行二值化
-                    memcpy(image_buffer[0], gray_original.data, COL * ROW * sizeof(uint8_t)); // 复制到image_buffer
-                    if(stop.misjudge_flag == false)
-                    {
-                        motor_control_stop();
-                        // printf("[SUCCESS]STOP.\r\n");
-                    }
-                    search_image_edge(); // 搜索图像边界
-                    obtain_middle_line(); // 获取中线
-                    // 检测红色色块
-                    if(stop.misjudge_flag == false && judge_ramp.flag == false
-                        && judge_roadblock.left_roadblock_flag == false && judge_roadblock.right_roadblock_flag == false && element_cooldown.roadblock_cooldown == 0
-                        ) // 部分元素内不判断红色色块 && judge_island.left_island_type == 0 && judge_island.right_island_type == 0
-                    {
-                        static uint8_t detect_red_block_count = 0;
-                        if(stop.detect_RGB_red == false)
-                        {
-                            if(++detect_red_block_count >= 2)
-                            {
-                                detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
-                                detect_red_block_count = 0;
-                            }
-                        }
-                        else
-                        {
-                            if(detect_red_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN))
-                            {
-                                detect_red_block_count = 0;
-                            }
-                            else
-                            {
-                                // 连续未检测到红色色块时清除状态，避免卡在低速状态
-                                static uint8_t red_miss_count = 0;
-                                if(++red_miss_count >= 10)
-                                {
-                                    stop.detect_RGB_red = false;
-                                    model_coord_flag = 0;
-                                    red_miss_count = 0;
-                                    printf("[ERROR] Red block lost, reset state.\r\n");
-                                }
-                            }
-                        }
-                    }
-                    // 模型识别
-                    if(stop.detect_RGB_red == true)
-                    {
-                        if(model_area > DEAL_MODEL_AREA && Active_classifier.captureFrame())
-                        {
-                            Active_classifier.runInference();
-                            detect_model();
-                        }
-                    }
-                    // display_image();
-                    // ips200.displayimage_gray(image_buffer[0], COL, ROW);
-                    // ips200.show_float(0, 120, angle_line.differ_far, 4,2);
-                    // ips200.displayimage_rgb565(rgb_image, UVC_WIDTH, UVC_HEIGHT); // 显示RGB图像
-                    // ips200.displayimage_gray(gray_image, COL, ROW); // 显示二值化图像
-                }
-                // ips200.show_int(0, 120, model_control.middle_end_row, 3);
-                // ips200.show_int(80, 120, model_control.middle_end_column, 3);
-                #if USE_TCP_SERVER != 0
-                static uint8_t TCP_count = 0;
-                TCP_count++;
-                if(TCP_count > 0)
-                {
-                    TCP_send_data();
-                    TCP_count = 0;
-                }
-                #endif
-                // crossroad & island
-                // ips200.show_string(0, 120, "lose line:");
-                // ips200.show_string(110, 120, "flag:");ips200.show_int(160, 120, verge.left_lose_line.flag, 1);ips200.show_int(180, 120, verge.right_lose_line.flag, 1);
-                // ips200.show_string(0, 140, "row:");ips200.show_int(60, 140, verge.left_lose_line.row, 3);ips200.show_int(100, 140, verge.right_lose_line.row, 3);
-                // ips200.show_string(0, 160, "first point:");
-                // ips200.show_string(110, 160, "flag:");ips200.show_int(160, 160, verge.left_first_point.flag, 1);ips200.show_int(180, 160, verge.right_first_point.flag, 1);
-                // ips200.show_int(0, 180, verge.left_first_point.row, 3);ips200.show_int(40, 180, verge.left[verge.left_first_point.row].column, 3);
-                // ips200.show_int(90, 180, verge.right_first_point.row, 3);ips200.show_int(130, 180, verge.right[verge.right_first_point.row].column, 3);
-                // ips200.show_string(0, 200, "inflection point:");
-                // ips200.show_int(0, 220, verge.left_inflection.row, 3);ips200.show_int(40, 220, verge.left[verge.left_inflection.row].column, 3);
-                // ips200.show_int(90, 220, verge.right_inflection.row, 3);ips200.show_int(130, 220, verge.right[verge.right_inflection.row].column, 3);
-                // ips200.show_string(0, 240, "last point:");
-                // ips200.show_int(0, 260, verge.left_last_point.row, 3);ips200.show_int(40, 260, verge.left[verge.left_last_point.row].column, 3);
-                // ips200.show_int(90, 260, verge.right_last_point.row, 3);ips200.show_int(130, 260, verge.right[verge.right_last_point.row].column, 3);
-                // ips200.show_string(0, 280, "angle:");ips200.show_float(50, 280, gyro_element.island, 5,2);
-
-                // // ramp
-                // ips200.show_int(0, 120, verge.left[verge.left_last_point.row + 10].column - verge.left[verge.left_first_point.row - 10].column, 3);
-                // ips200.show_int(90, 120, verge.right[verge.right_first_point.row - 10].column - verge.right[verge.right_last_point.row + 10].column, 3);
-                // ips200.show_int(0, 160, verge.left_last_point.row, 3);ips200.show_int(40, 260, verge.left[verge.left_last_point.row].column, 3);
-                // ips200.show_int(90, 160, verge.right_last_point.row, 3);ips200.show_int(130, 260, verge.right[verge.right_last_point.row].column, 3);
-                // ips200.show_int(0, 200, verge.left_lose_line.flag, 3);
-                // ips200.show_int(90, 200, verge.right_lose_line.flag, 3);
-                // ips200.show_int(0, 240, verge.left_first_point.row, 3);
-                // ips200.show_int(90, 240, verge.right_first_point.row, 3);
-
-                // printf("time_interval: %f, island: %f\n", gyro_element.time_interval, gyro_element.island);
-                // printf("angle_line.differ_far: %f\n", angle_line.differ_far);
-                // printf("target_speed: %d\n", decision.target_speed);
-
-                // if(judge_zebra_line.flag == 2 || stop.stop_flag == 2) // 识别到线或停止标志进入菜单界面
-                // {
-                //     system_self_lock = false;
-                //     drv8701e_pwm_1.set_duty(0);
-                //     drv8701e_pwm_2.set_duty(0);
-                //     left_speed.Ki = 0;
-                //     right_speed.Ki = 0;
-                // }
-            }
-            #if 1 == USE_WECHAT_APP
-            // wechat_app_receive_data(); // 处理微信小程序数据
-            #endif
+            if (red_frame_lock.owns_lock())
+                red_frame_lock.unlock();
+            system_delay_ms(2); // 采集间隔，避免过快循环，释放CPU资源
         }
-        system_delay_ms(2); // 控制循环频率，避免占用过多CPU资源
+        else
+        {
+            // 菜单模式：空闲
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        next += std::chrono::milliseconds(THREAD_IMAGE_PERIOD_MS);
+        auto now = std::chrono::steady_clock::now();
+        if (next < now)
+        {
+            next = now + std::chrono::milliseconds(THREAD_IMAGE_PERIOD_MS);
+        }
+        std::this_thread::sleep_until(next);
     }
-    return 0;
 }
 
-/**
- * @brief 处理5ms中断
- * @param void
- * @return void
- * @note 处理图像偏差环、角度环、角速度环、速度环
- * @author YuYu
- */
-void pit_callback(void)
+// 模型识别
+void thread_model()
 {
-    #if 0 == USE_GREEN_DETECT
-    if(system_self_lock && BLDC_control.start_lock)
+    // 单核系统：模型线程绑定 CPU0，优先级70
+    thread_cpu_and_priority(0, 70);
+    auto next = std::chrono::steady_clock::now();
+    while (system_running.load())
     {
-        // 转向环
-        static uint8_t PIT_5ms_count = 0;
-        PIT_5ms_count++;
-        if(PIT_5ms_count >= 4)
+        if (system_self_lock && green_detect && BLDC_control.start_lock && integral_limit_flag)
         {
-            PIT_5ms_count = 0;
-        }
-        if(PIT_5ms_count == 0)
-        {
-            differ_outer_pid(); // 偏差环
-        }
-        if(PIT_5ms_count % 2 == 0)
-        {
-            gyroscope_get_data(); // 更新陀螺仪数据
-            dir_inner_pid(); // 转向环
-        }
-        speed_control(); // 电机控制
-        // // 测量距离
-        // if(NO_FIND_DEVICE != dl1x_dev_type) // 仅当设备初始化成功时读取
-        // {
-        //     static uint8_t PIT_T2_count = 0;
-        //     PIT_T2_count++;
-        //     if(PIT_T2_count == 20)
-        //     {
-        //         dl1x_distance = dl1x_dev.get_distance();
-        //         PIT_T2_count = 0;
-        //     }
-        // }
-        if(stop.misjudge_flag == true)
-        {
-            static uint16_t misjudge_count = 0;
-            misjudge_count++;
-            if(misjudge_count > 300)
+            // 路障: 清除绕行状态
+            if (roadblock.active())
             {
-                stop.misjudge_flag = false;
-                misjudge_count = 0;
+                model_type = 0;
+                last_model_type = 0;
+                detour.reset_state();
+                next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                auto now = std::chrono::steady_clock::now();
+                if (next < now)
+                    next = now + std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+                std::this_thread::sleep_until(next);
+                continue;
+            }
+            // 退出绕行后冷却帧递减
+            detour.tick_cool();
+            // 与图像线程共用互斥锁，确保 Red 几何和截取的模型输入属于同一帧。
+            bool model_frame_ready = false;
+            {
+                std::lock_guard<std::mutex> red_frame_lock(red_model_mutex);
+                if (model_type == 0 && Red.found &&
+                    Red.area > DEAL_MODEL_AREA && Red.area < MAX_MODEL_AREA)
+                {
+                    model_frame_ready = Active_classifier.captureFrame();
+                }
+            }
+            // captureFrame 已深拷贝模型输入，推理时无需继续阻塞图像线程。
+            if (model_frame_ready && Active_classifier.runInference())
+            {
+                detect_model();
+                if (model_type == DETOUR_TURN_LEFT || model_type == DETOUR_TURN_RIGHT)
+                    detour.detour_turn_state(static_cast<detour_type_t>(model_type));
+                else if (model_type == DETOUR_STRAIGHT)
+                {
+                    detour.reset_state();
+                    stop.detect_RGB_red = false;
+                    model_type = 0;
+                }
             }
         }
+        else
+        {
+            // 菜单模式：空闲
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        next += std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+        auto now = std::chrono::steady_clock::now();
+        if (next < now)
+        {
+            next = now + std::chrono::milliseconds(THREAD_MODEL_PERIOD_MS);
+        }
+        std::this_thread::sleep_until(next);
     }
-    #elif 1 == USE_GREEN_DETECT
-    if(system_self_lock && BLDC_control.start_lock && green_detect)
+}
+
+// 菜单
+void thread_menu()
+{
+    // 设置CPU0，优先级30
+    thread_cpu_and_priority(0, 30);
+    auto next = std::chrono::steady_clock::now();
+    while (system_running.load())
     {
-        // 转向环
-        static uint8_t PIT_5ms_count = 0;
-        PIT_5ms_count++;
-        if(PIT_5ms_count >= 4)
+        // 菜单 / 发车过渡：仅在非运行态时进入
+        if (!(system_self_lock && green_detect))
         {
-            PIT_5ms_count = 0;
-        }
-        if(PIT_5ms_count == 0)
-        {
-            differ_outer_pid(); // 偏差环
-        }
-        if(PIT_5ms_count % 2 == 0)
-        {
-            gyroscope_get_data(); // 更新陀螺仪数据
-            dir_inner_pid(); // 转向环
-        }
-        speed_control(); // 电机控制
-        // // 测量距离
-        // if(NO_FIND_DEVICE != dl1x_dev_type) // 仅当设备初始化成功时读取
-        // {
-        //     static uint8_t PIT_T2_count = 0;
-        //     PIT_T2_count++;
-        //     if(PIT_T2_count == 20)
-        //     {
-        //         dl1x_distance = dl1x_dev.get_distance();
-        //         PIT_T2_count = 0;
-        //     }
-        // }
-        if(stop.misjudge_flag == true)
-        {
-            static uint16_t misjudge_count = 0;
-            misjudge_count++;
-            if(misjudge_count > 300)
+            UI_menu_display(); // system_self_lock=true 时立即退出，system_self_lock=false 时阻塞等待
+            // 发车过渡：检测绿色块后才允许图像/速度线程开始工作
+            #if 1 == USE_GREEN_DETECT
+            if (system_self_lock && !green_detect)
             {
-                stop.misjudge_flag = false;
-                misjudge_count = 0;
+                if (camera.capture_and_convert(&gray_image_ptr, &rgb_image_ptr) == 3)
+                {
+                    if (rgb_image_ptr != nullptr || gray_image_ptr != nullptr)
+                    {
+                        float green_area = detect_green_block(DETECT_MIN_ROW, DETECT_MAX_ROW, DETECT_MIN_COLUMN, DETECT_MAX_COLUMN);
+                        if (green_area < MIN_START_AERA)
+                        {
+                            green_detect = true;
+                            printf("[SUCCESS]发车成功\n");
+                        }
+                    }
+                }
             }
+            #endif
         }
+        else
+        {
+            // 驱动模式：空闲
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        next += std::chrono::milliseconds(THREAD_MENU_PERIOD_MS);
+        auto now = std::chrono::steady_clock::now();
+        if (next < now)
+        {
+            next = now + std::chrono::milliseconds(THREAD_MENU_PERIOD_MS);
+        }
+        std::this_thread::sleep_until(next);
+    }
+}
+
+int main(int, char**)
+{
+    // 注册信号处理
+    ::signal(SIGINT, signal_handler);
+    ::signal(SIGTERM, signal_handler);
+    // 锁定内存
+    thread_lock_memory();
+    // 设备初始化
+    if (device_self_detect() < 0)
+    {
+        printf("\033[1;31mDevice initialization failed, exiting.\033[0m\n");
+        return -1;
+    }
+    #if (1 == USE_IMAGE_SEND) || (1 == USE_REMOTE_CONTROL)
+    // 初始化 UDP 上位机
+    if (upper_computer_initial() < 0)
+    {
+        printf("\033[1;31mUDP upper computer init failed, exiting.\033[0m\n");
+        return -1;
     }
     #endif
+    // 创建线程
+    std::thread speed_thread(thread_speed_control);
+    std::thread gyro_thread(thread_gyro);
+    std::thread image_thread(thread_image_control);
+    std::thread model_thread(thread_model);
+    std::thread menu_thread(thread_menu);
+    printf("Speed thread: request CPU0, %dms, priority 80\n", THREAD_SPEED_PERIOD_MS);
+    printf("Gyro thread:  request CPU0, %dms, priority 50\n", THREAD_GYRO_PERIOD_MS);
+    printf("Image thread: request CPU0, %dms, priority 60\n", THREAD_IMAGE_PERIOD_MS);
+    printf("Model thread: request CPU0, %dms, priority 70\n", THREAD_MODEL_PERIOD_MS);
+    printf("Menu thread:  request CPU0, %dms, priority 30\n", THREAD_MENU_PERIOD_MS);
+    printf("\033[1;32mAll threads created successfully!\033[0m\n");
+    printf("\033[1;32mNote: Run with 'sudo' for real-time priority!\033[0m\n");
+    // 等待线程结束
+    speed_thread.join();
+    gyro_thread.join();
+    image_thread.join();
+    model_thread.join();
+    menu_thread.join();
+    #if (1 == USE_IMAGE_SEND) || (1 == USE_REMOTE_CONTROL)
+    // 销毁 UDP 上位机
+    upper_computer_destroy(upper_computer_get_handle());
+    #endif
+    printf("\033[1;32mAll threads exited, system shutdown complete.\033[0m\n");
+    return 0;
 }

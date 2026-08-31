@@ -81,15 +81,15 @@ zf_device_imu::~zf_device_imu(void)
 //-------------------------------------------------------------------------------------------------------------------
 void zf_device_imu::imu_close_all_fd(void)
 {
-    if(fd_acc_x > 0) close(fd_acc_x);
-    if(fd_acc_y > 0) close(fd_acc_y);
-    if(fd_acc_z > 0) close(fd_acc_z);
-    if(fd_gyro_x > 0) close(fd_gyro_x);
-    if(fd_gyro_y > 0) close(fd_gyro_y);
-    if(fd_gyro_z > 0) close(fd_gyro_z);
-    if(fd_mag_x > 0) close(fd_mag_x);
-    if(fd_mag_y > 0) close(fd_mag_y);
-    if(fd_mag_z > 0) close(fd_mag_z);
+    if (fd_acc_x > 0) close(fd_acc_x);
+    if (fd_acc_y > 0) close(fd_acc_y);
+    if (fd_acc_z > 0) close(fd_acc_z);
+    if (fd_gyro_x > 0) close(fd_gyro_x);
+    if (fd_gyro_y > 0) close(fd_gyro_y);
+    if (fd_gyro_z > 0) close(fd_gyro_z);
+    if (fd_mag_x > 0) close(fd_mag_x);
+    if (fd_mag_y > 0) close(fd_mag_y);
+    if (fd_mag_z > 0) close(fd_mag_z);
 
     // 句柄重置为无效值
     fd_acc_x = -1; fd_acc_y = -1; fd_acc_z = -1;
@@ -105,11 +105,11 @@ void zf_device_imu::imu_close_all_fd(void)
 //-------------------------------------------------------------------------------------------------------------------
 int16 zf_device_imu::imu_read_fd_data(int fd)
 {
-    if(imu_type == DEV_NO_FIND || fd < 0) return 0;
+    if (imu_type == DEV_NO_FIND || fd < 0) return 0;
     char str[20] = {0};
     
     lseek(fd, 0, SEEK_SET);          // 关键：偏移到文件头，保证读最新值
-    if(read(fd, str, sizeof(str)-1) <= 0) return 0;
+    if (read(fd, str, sizeof(str)-1) <= 0) return 0;
     
     return atoi(str);
 }
@@ -128,14 +128,14 @@ imu_device_type_enum zf_device_imu::init(void)
 
     // 第一步：写入1 执行IMU硬件初始化 【路径替换为宏定义】
     fd_event = open(IMU_EVENT_PATH, O_RDWR);  // 读写模式打开：先写后读
-    if(fd_event < 0)
+    if (fd_event < 0)
     {
         printf("IMU open event file fail: %s, errno:%d\r\n", IMU_EVENT_PATH, errno);
         imu_type = DEV_NO_FIND;
         return imu_type;
     }
     // 写入字符'1'完成初始化，符合sysfs写入规范
-    if(write(fd_event, "1", 1) != 1)
+    if (write(fd_event, "1", 1) != 1)
     {
         printf("IMU write 1 to event file fail, errno:%d\r\n", errno);
         close(fd_event);
@@ -145,7 +145,7 @@ imu_device_type_enum zf_device_imu::init(void)
 
     // 第二步：读取该文件的值 获取设备型号
     lseek(fd_event, 0, SEEK_SET);  // 写后读，必须偏移到文件头
-    if(read(fd_event, read_buf, sizeof(read_buf)-1) > 0)
+    if (read(fd_event, read_buf, sizeof(read_buf)-1) > 0)
     {
         read_val = atoi(read_buf); // 字符串转整型，直接映射枚举值
     }
@@ -153,11 +153,11 @@ imu_device_type_enum zf_device_imu::init(void)
     fd_event = -1;
 
     // 校验读取的型号值有效性，赋值到设备类型
-    if(read_val == DEV_IMU660RA || read_val == DEV_IMU660RB || read_val == DEV_IMU963RA)
+    if (read_val == DEV_IMU660RA || read_val == DEV_IMU660RB || read_val == DEV_IMU963RA)
     {
         imu_type = (imu_device_type_enum)read_val;
         // 打印数值+对应枚举名称
-        switch(imu_type)
+        switch (imu_type)
         {
             case DEV_IMU660RA:
                 printf("IMU init success, type: %d (DEV_IMU660RA)\r\n", imu_type);
@@ -190,7 +190,7 @@ imu_device_type_enum zf_device_imu::init(void)
     fd_gyro_z = open(IMU_GYRO_Z_PATH, O_RDONLY);
 
     // 只有 IMU963RA 才打开磁力计3个文件，660系列不打开，节省资源
-    if(imu_type == DEV_IMU963RA)
+    if (imu_type == DEV_IMU963RA)
     {
         fd_mag_x  = open(IMU_MAG_X_PATH,  O_RDONLY);
         fd_mag_y  = open(IMU_MAG_Y_PATH,  O_RDONLY);
@@ -198,20 +198,20 @@ imu_device_type_enum zf_device_imu::init(void)
     }
 
     // 第四步：校验文件句柄有效性
-    if(imu_type == DEV_IMU660RA || imu_type == DEV_IMU660RB)
+    if (imu_type == DEV_IMU660RA || imu_type == DEV_IMU660RB)
     {
         // 660系列只校验加速度+陀螺仪
-        if(fd_acc_x<0 || fd_acc_y<0 || fd_acc_z<0 || fd_gyro_x<0 || fd_gyro_y<0 || fd_gyro_z<0)
+        if (fd_acc_x<0 || fd_acc_y<0 || fd_acc_z<0 || fd_gyro_x<0 || fd_gyro_y<0 || fd_gyro_z<0)
         {
             printf("IMU open accel/gyro file error\r\n");
             imu_close_all_fd();
             imu_type = DEV_NO_FIND;
         }
     }
-    else if(imu_type == DEV_IMU963RA)
+    else if (imu_type == DEV_IMU963RA)
     {
         // 963系列校验所有9个文件
-        if(fd_acc_x<0 || fd_acc_y<0 || fd_acc_z<0 || fd_gyro_x<0 || fd_gyro_y<0 || fd_gyro_z<0 || 
+        if (fd_acc_x<0 || fd_acc_y<0 || fd_acc_z<0 || fd_gyro_x<0 || fd_gyro_y<0 || fd_gyro_z<0 || 
            fd_mag_x<0 || fd_mag_y<0 || fd_mag_z<0)
         {
             printf("IMU open all sensor file error\r\n");
@@ -290,7 +290,7 @@ int16 zf_device_imu::get_gyro_z(void) { return imu_read_fd_data(fd_gyro_z); }
 //-------------------------------------------------------------------------------------------------------------------
 int16 zf_device_imu::get_mag_x(void)
 {
-    if(imu_type != DEV_IMU963RA) return 0;
+    if (imu_type != DEV_IMU963RA) return 0;
     return imu_read_fd_data(fd_mag_x);
 }
 
@@ -302,7 +302,7 @@ int16 zf_device_imu::get_mag_x(void)
 //-------------------------------------------------------------------------------------------------------------------
 int16 zf_device_imu::get_mag_y(void)
 {
-    if(imu_type != DEV_IMU963RA) return 0;
+    if (imu_type != DEV_IMU963RA) return 0;
     return imu_read_fd_data(fd_mag_y);
 }
 
@@ -314,6 +314,6 @@ int16 zf_device_imu::get_mag_y(void)
 //-------------------------------------------------------------------------------------------------------------------
 int16 zf_device_imu::get_mag_z(void)
 {
-    if(imu_type != DEV_IMU963RA) return 0;
+    if (imu_type != DEV_IMU963RA) return 0;
     return imu_read_fd_data(fd_mag_z);
 }

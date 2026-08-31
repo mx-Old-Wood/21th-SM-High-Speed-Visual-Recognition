@@ -960,7 +960,7 @@ __NO_RETURN __STATIC_INLINE void __NVIC_SystemReset(void)
                  SCB_AIRCR_SYSRESETREQ_Msk);
   __DSB();                                                          /* Ensure completion of memory access */
 
-  for(;;)                                                           /* wait until reset */
+  for (;;)                                                           /* wait until reset */
   {
     __NOP();
   }

@@ -23,7 +23,7 @@ zf_driver_adc::zf_driver_adc(const char* adc_path, const char* mode)
 {
     memset(read_buf, 0x00, sizeof(read_buf));
     // 1. 只读方式打开 ADC原始值 文件
-    if(NULL != adc_path)
+    if (NULL != adc_path)
     {
         fd_convert = open(adc_path, O_RDONLY);
     }
@@ -41,13 +41,13 @@ zf_driver_adc::zf_driver_adc(const char* adc_path, const char* mode)
 zf_driver_adc::~zf_driver_adc(void)
 {
     // 关闭ADC原始值文件描述符
-    if(fd_convert >= 0)
+    if (fd_convert >= 0)
     {
         close(fd_convert);
         fd_convert = -1;
     }
     // 关闭ADC校准系数文件描述符
-    if(fd_scale >= 0)
+    if (fd_scale >= 0)
     {
         close(fd_scale);
         fd_scale = -1;
@@ -64,11 +64,11 @@ zf_driver_adc::~zf_driver_adc(void)
 uint16 zf_driver_adc::convert(void)
 {
     uint16 adc_reg = 0;
-    if(fd_convert < 0) return adc_reg;  // 文件描述符无效，返回0
+    if (fd_convert < 0) return adc_reg;  // 文件描述符无效，返回0
 
     lseek(fd_convert, 0, SEEK_SET);     // 重置文件偏移量到开头，必加！解决值重复问题
     ssize_t read_len = read(fd_convert, read_buf, sizeof(read_buf) - 1);
-    if(read_len > 0)                    // 读取成功
+    if (read_len > 0)                    // 读取成功
     {
         read_buf[read_len] = '\0';      // 手动补字符串结束符，系统调用不会自动补
         adc_reg = (uint16)atoi(read_buf);
@@ -87,11 +87,11 @@ uint16 zf_driver_adc::convert(void)
 float zf_driver_adc::get_scale(void)
 {
     float scale = 0.0f;
-    if(fd_scale < 0) return scale;      // 文件描述符无效，返回0.0f
+    if (fd_scale < 0) return scale;      // 文件描述符无效，返回0.0f
 
     lseek(fd_scale, 0, SEEK_SET);       // 重置文件偏移量到开头
     ssize_t read_len = read(fd_scale, read_buf, sizeof(read_buf) - 1);
-    if(read_len > 0)                    // 读取成功
+    if (read_len > 0)                    // 读取成功
     {
         read_buf[read_len] = '\0';      // 手动补字符串结束符
         scale = atof(read_buf);

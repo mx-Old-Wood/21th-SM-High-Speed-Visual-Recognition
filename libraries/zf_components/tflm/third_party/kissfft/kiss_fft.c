@@ -74,7 +74,7 @@ static void kf_bfly4(
         tw3 += fstride*3;
         C_ADDTO( *Fout , scratch[3] );
 
-        if(st->inverse) {
+        if (st->inverse) {
             Fout[m].r = scratch[5].r - scratch[4].i;
             Fout[m].i = scratch[5].i + scratch[4].r;
             Fout[m3].r = scratch[5].r + scratch[4].i;
@@ -86,7 +86,7 @@ static void kf_bfly4(
             Fout[m3].i = scratch[5].i + scratch[4].r;
         }
         ++Fout;
-    }while(--k);
+    }while (--k);
 }
 
 static void kf_bfly3(
@@ -130,7 +130,7 @@ static void kf_bfly3(
          Fout[m].i += scratch[0].r;
 
          ++Fout;
-     }while(--k);
+     }while (--k);
 }
 
 static void kf_bfly5(
@@ -277,7 +277,7 @@ void kf_work(
         do{
             *Fout = *f;
             f += fstride*in_stride;
-        }while(++Fout != Fout_end );
+        }while (++Fout != Fout_end );
     }else{
         do{
             // recursive call:
@@ -286,7 +286,7 @@ void kf_work(
             // each one takes a decimated version of the input
             kf_work( Fout , f, fstride*p, in_stride, factors,st);
             f += fstride*in_stride;
-        }while( (Fout += m) != Fout_end );
+        }while ( (Fout += m) != Fout_end );
     }
 
     Fout=Fout_beg;
@@ -395,7 +395,7 @@ void kiss_fft_cleanup(void)
 
 int kiss_fft_next_fast_size(int n)
 {
-    while(1) {
+    while (1) {
         int m=n;
         while ( (m%2) == 0 ) m/=2;
         while ( (m%3) == 0 ) m/=3;

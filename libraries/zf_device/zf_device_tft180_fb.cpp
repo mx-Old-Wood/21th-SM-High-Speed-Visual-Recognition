@@ -74,9 +74,9 @@ void zf_device_tft180::clear(void)
 void zf_device_tft180::full(const uint16 color)
 {
     uint16 i,j;
-    for(i=0;i<240; i++)
+    for (i=0;i<240; i++)
     {
-        for(j=0; j<320; j++)
+        for (j=0; j<320; j++)
         {
             draw_point(i, j, color);
         }
@@ -94,7 +94,7 @@ void zf_device_tft180::full(const uint16 color)
 //-------------------------------------------------------------------------------------------------------------------
 void zf_device_tft180::draw_point(uint16 x, uint16 y, const uint16 color)
 {
-    if(nullptr != screen_base)
+    if (nullptr != screen_base)
     {
         screen_base[y * width + x] = color;
     }
@@ -120,14 +120,14 @@ void zf_device_tft180::draw_line (uint16 x_start, uint16 y_start, uint16 x_end, 
 
     do
     {
-        if(x_start != x_end)
+        if (x_start != x_end)
         {
             temp_rate = (float)(y_start - y_end) / (float)(x_start - x_end);
             temp_b = (float)y_start - (float)x_start * temp_rate;
         }
         else
         {
-            while(y_start != y_end)
+            while (y_start != y_end)
             {
                 draw_point(x_start, y_start, color);
                 y_start += y_dir;
@@ -135,9 +135,9 @@ void zf_device_tft180::draw_line (uint16 x_start, uint16 y_start, uint16 x_end, 
             draw_point(x_start, y_start, color);
             break;
         }
-        if(func_abs(y_start - y_end) > func_abs(x_start - x_end))
+        if (func_abs(y_start - y_end) > func_abs(x_start - x_end))
         {
-            while(y_start != y_end)
+            while (y_start != y_end)
             {
                 draw_point(x_start, y_start, color);
                 y_start += y_dir;
@@ -147,7 +147,7 @@ void zf_device_tft180::draw_line (uint16 x_start, uint16 y_start, uint16 x_end, 
         }
         else
         {
-            while(x_start != x_end)
+            while (x_start != x_end)
             {
                 draw_point(x_start, y_start, color);
                 x_start += x_dir;
@@ -155,7 +155,7 @@ void zf_device_tft180::draw_line (uint16 x_start, uint16 y_start, uint16 x_end, 
             }
             draw_point(x_start, y_start, color);
         }
-    }while(0);
+    }while (0);
 }
 
 //-------------------------------------------------------------------------------------------------------------------
@@ -176,15 +176,15 @@ void zf_device_tft180::show_wave (uint16 x, uint16 y, const uint16 *wave, uint16
     uint32 i = 0, j = 0;
     uint32 width_index = 0, value_max_index = 0;
 
-    for(j = 0; j < dis_value_max; j ++)
+    for (j = 0; j < dis_value_max; j ++)
     {
-        for(i = 0; i < dis_width; i ++)
+        for (i = 0; i < dis_width; i ++)
         {
             draw_point(i, y + j, bg_color);
         }
     }
 
-    for(i = 0; i < dis_width; i ++)
+    for (i = 0; i < dis_width; i ++)
     {
         width_index = i * width / dis_width;
         value_max_index = *(wave + width_index) * (dis_value_max - 1) / value_max;
@@ -204,13 +204,13 @@ void zf_device_tft180::show_wave (uint16 x, uint16 y, const uint16 *wave, uint16
 void zf_device_tft180::show_char(uint16 x, uint16 y, const char dat)
 {
     uint8 i = 0, j = 0;
-    for(i = 0; 8 > i; i ++)
+    for (i = 0; 8 > i; i ++)
     {
         uint8 temp_top = ascii_font_8x16[dat - 32][i];
         uint8 temp_bottom = ascii_font_8x16[dat - 32][i + 8];
-        for(j = 0; 8 > j; j ++)
+        for (j = 0; 8 > j; j ++)
         {
-            if(temp_top & 0x01)
+            if (temp_top & 0x01)
             {
                 draw_point(x + i, y + j, pen_color);
             }
@@ -221,9 +221,9 @@ void zf_device_tft180::show_char(uint16 x, uint16 y, const char dat)
             temp_top >>= 1;
         }
 
-        for(j = 0; 8 > j; j ++)
+        for (j = 0; 8 > j; j ++)
         {
-            if(temp_bottom & 0x01)
+            if (temp_bottom & 0x01)
             {
                 draw_point(x + i, y + j + 8, pen_color);
             }
@@ -249,7 +249,7 @@ void zf_device_tft180::show_string(uint16 x, uint16 y, const char dat[])
 {
     uint16 j = 0;
 
-    while('\0' != dat[j])
+    while ('\0' != dat[j])
     {
         show_char(x + 8 * j,  y, dat[j]);
         j ++;
@@ -275,9 +275,9 @@ void zf_device_tft180::show_int(uint16 x, uint16 y, const int32 dat, uint8 num)
     std::memset(data_buffer, 0, 12);
     std::memset(data_buffer, ' ', num+1);
 
-    if(10 > num)
+    if (10 > num)
     {
-        for(; 0 < num; num --)
+        for (; 0 < num; num --)
         {
             offset *= 10;
         }
@@ -305,9 +305,9 @@ void zf_device_tft180::show_uint(uint16 x, uint16 y, const uint32 dat, uint8 num
     std::memset(data_buffer, 0, 12);
     std::memset(data_buffer, ' ', num);
 
-    if(10 > num)
+    if (10 > num)
     {
-        for(; 0 < num; num --)
+        for (; 0 < num; num --)
         {
             offset *= 10;
         }
@@ -336,7 +336,7 @@ void zf_device_tft180::show_float (uint16 x, uint16 y, const double dat, uint8 n
     std::memset(data_buffer, 0, 17);
     std::memset(data_buffer, ' ', num+pointnum+2);
 
-    for(; 0 < num; num --)
+    for (; 0 < num; num --)
     {
         offset *= 10;
     }
@@ -366,19 +366,19 @@ void zf_device_tft180::show_gray_image (uint16 x, uint16 y, const uint8 *image, 
     uint32 x_start = 0, y_start = 0;
     uint16 color = 0;
 
-    for(y_start = y; y_start < (y + height); y_start++)
+    for (y_start = y; y_start < (y + height); y_start++)
     {
-        for(x_start = x; x_start < (x + width); x_start++)
+        for (x_start = x; x_start < (x + width); x_start++)
         {
             uint8 gray_value = image[(x_start - x) + (y_start- y) * width];
-            if(threshold == 0)
+            if (threshold == 0)
             {
                 uint16 r = (gray_value >> 3) & 0b11111;
                 uint16 g = (gray_value >> 2) & 0b111111;
                 uint16 b = (gray_value >> 3) & 0b11111;
                 color = (r << 11) | (g << 5) | (b << 0);
             }
-            else if(gray_value < threshold)
+            else if (gray_value < threshold)
             {
                 color = (RGB565_BLACK);
             }
@@ -410,12 +410,12 @@ void zf_device_tft180::show_gray_image (uint16 x, uint16 y, const uint8 *image, 
 void zf_device_tft180::show_rgb565_image (uint16 x, uint16 y, const uint16 *image, uint16 width, uint16 height, uint16 dis_width, uint16 dis_height, uint8 color_mode)
 {
     uint32 x_start = 0, y_start = 0;
-    for(y_start = y; y_start < (y + height); y_start++)
+    for (y_start = y; y_start < (y + height); y_start++)
     {
-        for(x_start = x; x_start < (x + width); x_start++)
+        for (x_start = x; x_start < (x + width); x_start++)
         {
             uint16 color = image[(x_start - x) + (y_start- y) * width];
-            if(1 == color_mode)
+            if (1 == color_mode)
             {
                 color = ((color & 0x00FF) << 8) | ((color & 0xFF00) >> 8);
             }
@@ -446,7 +446,7 @@ void zf_device_tft180::init(const char *path, uint8 is_reload_driver)
         usleep(200*1000); // 延时200ms，保证驱动卸载干净，避免加载失败
         printf("tft180: insmod fb_st7735r driver ...\n");
         // 重新加载fb_st7735r驱动模块，必须保证驱动文件路径正确
-        if(system("insmod /lib/modules/4.19.190/fb_st7735r.ko") != 0)
+        if (system("insmod /lib/modules/4.19.190/fb_st7735r.ko") != 0)
         {
             perror("insmod fb_st7735r error");
             exit(EXIT_FAILURE);
@@ -474,9 +474,9 @@ void zf_device_tft180::init(const char *path, uint8 is_reload_driver)
         exit(EXIT_FAILURE);
     }
 
-    for(uint16 i=0;i<this->width;i++)
+    for (uint16 i=0;i<this->width;i++)
     {
-        for(uint16 j=0;j<this->height;j++)
+        for (uint16 j=0;j<this->height;j++)
         {
             draw_point(i, j, DEFAULT_BGCOLOR);
         }

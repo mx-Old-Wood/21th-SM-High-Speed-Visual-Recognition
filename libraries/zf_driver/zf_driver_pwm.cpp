@@ -56,7 +56,7 @@ zf_driver_pwm::zf_driver_pwm(const char* path, int flags)
 //-------------------------------------------------------------------------------------------------------------------
 void zf_driver_pwm::get_dev_info(pwm_info *pwm_info)
 {
-    if(NULL != pwm_info)
+    if (NULL != pwm_info)
     {
         this->read_buff((uint8 *)pwm_info, sizeof(struct pwm_info));
     }

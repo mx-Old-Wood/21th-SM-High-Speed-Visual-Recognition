@@ -65,7 +65,7 @@ zf_device_dl1x::~zf_device_dl1x(void)
 //-------------------------------------------------------------------------------------------------------------------
 void zf_device_dl1x::dl1x_close_all_fd(void)
 {
-    if(fd_distance > 0) close(fd_distance);
+    if (fd_distance > 0) close(fd_distance);
     fd_distance = -1;  // 重置为无效值，防止重复关闭
 }
 
@@ -77,11 +77,11 @@ void zf_device_dl1x::dl1x_close_all_fd(void)
 //-------------------------------------------------------------------------------------------------------------------
 int16 zf_device_dl1x::dl1x_read_fd_data(int fd)
 {
-    if(dl1x_dev_type == NO_FIND_DEVICE || fd < 0) return 0;  // 枚举常量未变，无需修改
+    if (dl1x_dev_type == NO_FIND_DEVICE || fd < 0) return 0;  // 枚举常量未变，无需修改
     char str[20] = {0};
     
     lseek(fd, 0, SEEK_SET);          // 关键：偏移到文件头，保证读最新值
-    if(read(fd, str, sizeof(str)-1) <= 0) return 0;
+    if (read(fd, str, sizeof(str)-1) <= 0) return 0;
     
     return atoi(str);
 }
@@ -100,14 +100,14 @@ enum dl1x_device_type_enum zf_device_dl1x::init(void)  // 【同步修改：返�
 
     // 第一步：写入1 执行DL1X硬件初始化
     fd_event = open(DL1X_EVENT_PATH, O_RDWR);  // 读写模式打开：先写后读
-    if(fd_event < 0)
+    if (fd_event < 0)
     {
         printf("DL1X open event file fail: %s, errno:%d\r\n", DL1X_EVENT_PATH, errno);
         dl1x_dev_type = NO_FIND_DEVICE;       
         return dl1x_dev_type;
     }
     // 写入字符'1'完成初始化，符合sysfs写入规范
-    if(write(fd_event, "1", 1) != 1)
+    if (write(fd_event, "1", 1) != 1)
     {
         printf("DL1X write 1 to event file fail, errno:%d\r\n", errno);
         close(fd_event);
@@ -117,7 +117,7 @@ enum dl1x_device_type_enum zf_device_dl1x::init(void)  // 【同步修改：返�
 
     // 第二步：读取该文件的值 获取设备型号
     lseek(fd_event, 0, SEEK_SET);  // 写后读，必须偏移到文件头
-    if(read(fd_event, read_buf, sizeof(read_buf)-1) > 0)
+    if (read(fd_event, read_buf, sizeof(read_buf)-1) > 0)
     {
         read_val = atoi(read_buf); // 字符串转整型，直接映射枚举值
     }
@@ -125,11 +125,11 @@ enum dl1x_device_type_enum zf_device_dl1x::init(void)  // 【同步修改：返�
     fd_event = -1;
 
     // 校验读取的型号值有效性，赋值到设备类型
-    if(read_val == ZF_DEVICE_DL1A || read_val == ZF_DEVICE_DL1B)
+    if (read_val == ZF_DEVICE_DL1A || read_val == ZF_DEVICE_DL1B)
     {
         dl1x_dev_type = (enum dl1x_device_type_enum)read_val;  // 【核心修改：强制转换类型同步更新】
         // 打印数值+对应枚举名称
-        switch(dl1x_dev_type)  // switch判断的变量类型已同步更新，case常量不变
+        switch (dl1x_dev_type)  // switch判断的变量类型已同步更新，case常量不变
         {
             case ZF_DEVICE_DL1A:
                 printf("DL1X init success, type: %d (ZF_DEVICE_DL1A)\r\n", dl1x_dev_type);
@@ -151,7 +151,7 @@ enum dl1x_device_type_enum zf_device_dl1x::init(void)  // 【同步修改：返�
 
     // 第三步：打开距离数据文件
     fd_distance = open(DL1X_DISTANCE_PATH, O_RDONLY);
-    if(fd_distance < 0)
+    if (fd_distance < 0)
     {
         printf("DL1X open distance file error, errno:%d\r\n", errno);
         dl1x_close_all_fd();

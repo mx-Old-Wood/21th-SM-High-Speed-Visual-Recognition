@@ -2441,7 +2441,7 @@ arm_cmsis_nn_status arm_transpose_s8(const int8_t *input_data,
  *        will be used to store the input tensor in the correct position in the output tensor
  *
  *        i.e.    offset_x = 0
- *                for(i = 0 i < num_input_tensors; ++i)
+ *                for (i = 0 i < num_input_tensors; ++i)
  *                {
  *                    arm_concatenation_s8_x(&input[i], ..., &output, ..., ..., offset_x)
  *                    offset_x += input_x[i]
@@ -2488,7 +2488,7 @@ void arm_concatenation_s8_x(const int8_t *input,
  *        will be used to store the input tensor in the correct position in the output tensor
  *
  *        i.e.    offset_y = 0
- *                for(i = 0 i < num_input_tensors; ++i)
+ *                for (i = 0 i < num_input_tensors; ++i)
  *                {
  *                    arm_concatenation_s8_y(&input[i], ..., &output, ..., ..., offset_y)
  *                    offset_y += input_y[i]
@@ -2535,7 +2535,7 @@ void arm_concatenation_s8_y(const int8_t *input,
  *        will be used to store the input tensor in the correct position in the output tensor
  *
  *        i.e.    offset_z = 0
- *                for(i = 0 i < num_input_tensors; ++i)
+ *                for (i = 0 i < num_input_tensors; ++i)
  *                {
  *                    arm_concatenation_s8_z(&input[i], ..., &output, ..., ..., offset_z)
  *                    offset_z += input_z[i]
@@ -2582,7 +2582,7 @@ void arm_concatenation_s8_z(const int8_t *input,
  *        will be used to store the input tensor in the correct position in the output tensor
  *
  *        i.e.    offset_w = 0
- *                for(i = 0 i < num_input_tensors; ++i)
+ *                for (i = 0 i < num_input_tensors; ++i)
  *                {
  *                    arm_concatenation_s8_w(&input[i], ..., &output, ..., ..., offset_w)
  *                    offset_w += input_w[i]

@@ -128,7 +128,7 @@ uint32 zf_driver_udp::read_data(uint8 *buff, uint32 length)
     if (str_len == -1) 
     {
         // 非阻塞无数据时不打印error，减少日志污染
-        if(errno != EAGAIN && errno != EWOULDBLOCK)
+        if (errno != EAGAIN && errno != EWOULDBLOCK)
         {
             printf("recvfrom() error, errno:%d\r\n", errno);
         }

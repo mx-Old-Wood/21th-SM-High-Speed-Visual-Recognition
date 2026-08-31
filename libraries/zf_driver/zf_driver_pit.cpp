@@ -155,7 +155,7 @@ void *zf_driver_pit::pit_timer_thread(void *arg)
             if (events[i].data.fd == pit_obj->pit_timer_fd && (events[i].events & EPOLLIN))
             {
                 read(pit_obj->pit_timer_fd, &timer_expire_cnt, sizeof(uint64_t));
-                if(pit_obj->pit_user_callback != NULL)
+                if (pit_obj->pit_user_callback != NULL)
                 {
                     pit_obj->pit_user_callback();
                 }
@@ -182,7 +182,7 @@ int zf_driver_pit::init_ms(uint32_t period_ms, pit_callback_fun callback)
 
     pit_period_ms = period_ms;
 
-    if(callback == NULL)
+    if (callback == NULL)
     {
         printf("pit_init error: callback function is null!\n");
         return -1;
@@ -263,23 +263,23 @@ int zf_driver_pit::init_ms(uint32_t period_ms, pit_callback_fun callback)
 //-------------------------------------------------------------------------------------------------------------------
 void zf_driver_pit::stop(void)
 {
-    if(pit_exit_flag) return;
+    if (pit_exit_flag) return;
 
     pit_exit_flag = 1;
 
-    if(pit_thread_id != 0)    // ✅ 修复2: 无符号类型判断，0表示未创建线程，非0表示有效线程ID
+    if (pit_thread_id != 0)    // ✅ 修复2: 无符号类型判断，0表示未创建线程，非0表示有效线程ID
     {
         pthread_join(pit_thread_id, NULL);
         pit_thread_id = 0;    // ✅ 修复3: 重置为0，而非-1，无符号类型规范赋值
     }
 
-    if(pit_timer_fd >= 0)
+    if (pit_timer_fd >= 0)
     {
         close(pit_timer_fd);
         pit_timer_fd = -1;
     }
 
-    if(pit_epoll_fd >= 0)
+    if (pit_epoll_fd >= 0)
     {
         close(pit_epoll_fd);
         pit_epoll_fd = -1;

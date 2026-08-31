@@ -2715,7 +2715,7 @@ __NO_RETURN __STATIC_INLINE void __NVIC_SystemReset(void)
                             SCB_AIRCR_SYSRESETREQ_Msk    );         /* Keep priority group unchanged */
   __DSB();                                                          /* Ensure completion of memory access */
 
-  for(;;)                                                           /* wait until reset */
+  for (;;)                                                           /* wait until reset */
   {
     __NOP();
   }
@@ -2735,7 +2735,7 @@ __NO_RETURN __STATIC_INLINE void __SW_SystemReset(void)
                             SCB_AIRCR_SYSRESETREQ_Msk    );
   __DSB();                                                          /* Ensure completion of memory access */
 
-  for(;;)                                                           /* wait until reset */
+  for (;;)                                                           /* wait until reset */
   {
     __NOP();
   }
@@ -3265,7 +3265,7 @@ __STATIC_FORCEINLINE void SCB_EnableDCache (void)
           __schedule_barrier();
         #endif
       } while (ways-- != 0U);
-    } while(sets-- != 0U);
+    } while (sets-- != 0U);
     __DSB();
 
     SCB->CCR |=  (uint32_t)SCB_CCR_DC_Msk;  /* enable D-Cache */
@@ -3306,7 +3306,7 @@ __STATIC_FORCEINLINE void SCB_DisableDCache (void)
           __schedule_barrier();
         #endif
       } while (ways-- != 0U);
-    } while(sets-- != 0U);
+    } while (sets-- != 0U);
 
     __DSB();
     __ISB();
@@ -3341,7 +3341,7 @@ __STATIC_FORCEINLINE void SCB_InvalidateDCache (void)
           __schedule_barrier();
         #endif
       } while (ways-- != 0U);
-    } while(sets-- != 0U);
+    } while (sets-- != 0U);
 
     __DSB();
     __ISB();
@@ -3376,7 +3376,7 @@ __STATIC_FORCEINLINE void SCB_CleanDCache (void)
           __schedule_barrier();
         #endif
       } while (ways-- != 0U);
-    } while(sets-- != 0U);
+    } while (sets-- != 0U);
 
     __DSB();
     __ISB();
@@ -3411,7 +3411,7 @@ __STATIC_FORCEINLINE void SCB_CleanInvalidateDCache (void)
           __schedule_barrier();
         #endif
       } while (ways-- != 0U);
-    } while(sets-- != 0U);
+    } while (sets-- != 0U);
 
     __DSB();
     __ISB();

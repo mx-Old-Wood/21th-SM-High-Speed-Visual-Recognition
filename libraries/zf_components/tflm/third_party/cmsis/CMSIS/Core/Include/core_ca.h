@@ -1264,7 +1264,7 @@ __STATIC_FORCEINLINE uint8_t __log2_up(uint32_t n)
   }
   uint8_t log = 0U;
   uint32_t t = n;
-  while(t > 1U)
+  while (t > 1U)
   {
     log++;
     t >>= 1U;
@@ -1300,9 +1300,9 @@ __STATIC_FORCEINLINE void __L1C_MaintainDCacheSetWay(uint32_t level, uint32_t ma
     return; // FATAL ERROR
   }
   shift_way = 32U - log2_num_ways;
-  for(int32_t way = num_ways-1; way >= 0; way--)
+  for (int32_t way = num_ways-1; way >= 0; way--)
   {
-    for(int32_t set = num_sets-1; set >= 0; set--)
+    for (int32_t set = num_sets-1; set >= 0; set--)
     {
       Dummy = (level << 1U) | (((uint32_t)set) << log2_linesize) | (((uint32_t)way) << shift_way);
       switch (maint)
@@ -1323,7 +1323,7 @@ __STATIC_FORCEINLINE void L1C_CleanInvalidateCache(uint32_t op) {
   uint32_t clidr;
   uint32_t cache_type;
   clidr =  __get_CLIDR();
-  for(uint32_t i = 0U; i<7U; i++)
+  for (uint32_t i = 0U; i<7U; i++)
   {
     cache_type = (clidr >> i*3U) & 0x7UL;
     if ((cache_type >= 2U) && (cache_type <= 4U))
@@ -1390,7 +1390,7 @@ __STATIC_INLINE void L2C_InvAllByWay (void)
   }
 
   L2C_310->INV_WAY = (1U << assoc) - 1U;
-  while(L2C_310->INV_WAY & ((1U << assoc) - 1U)); //poll invalidate
+  while (L2C_310->INV_WAY & ((1U << assoc) - 1U)); //poll invalidate
 
   L2C_Sync();
 }
@@ -1408,7 +1408,7 @@ __STATIC_INLINE void L2C_CleanInvAllByWay (void)
   }
 
   L2C_310->CLEAN_INV_WAY = (1U << assoc) - 1U;
-  while(L2C_310->CLEAN_INV_WAY & ((1U << assoc) - 1U)); //poll invalidate
+  while (L2C_310->CLEAN_INV_WAY & ((1U << assoc) - 1U)); //poll invalidate
 
   L2C_Sync();
 }
@@ -1823,7 +1823,7 @@ __STATIC_INLINE void GIC_CPUInterfaceInit(void)
   //SGI and PPI
   for (i = 0U; i < 32U; i++)
   {
-    if(i > 15U) {
+    if (i > 15U) {
       //Set level-sensitive (and N-N model) for PPI
       GIC_SetConfiguration((IRQn_Type)i, 0U);
     }
@@ -2675,7 +2675,7 @@ __STATIC_INLINE int MMU_MemorySection(uint32_t *descriptor_l1, mmu_memory_Type m
   else if (NORMAL == mem)
   {
    *descriptor_l1 |= 1 << SECTION_TEX2_SHIFT;
-   switch(inner)
+   switch (inner)
    {
       case NON_CACHEABLE:
         break;
@@ -2689,7 +2689,7 @@ __STATIC_INLINE int MMU_MemorySection(uint32_t *descriptor_l1, mmu_memory_Type m
         *descriptor_l1 |= (1 << SECTION_B_SHIFT) | (1 << SECTION_C_SHIFT);
         break;
     }
-    switch(outer)
+    switch (outer)
     {
       case NON_CACHEABLE:
         break;
@@ -2743,7 +2743,7 @@ __STATIC_INLINE int MMU_MemoryPage(uint32_t *descriptor_l2, mmu_memory_Type mem,
     else if (NORMAL == mem)
     {
       *descriptor_l2 |= 1 << PAGE_4K_TEX2_SHIFT;
-      switch(inner)
+      switch (inner)
       {
         case NON_CACHEABLE:
           break;
@@ -2757,7 +2757,7 @@ __STATIC_INLINE int MMU_MemoryPage(uint32_t *descriptor_l2, mmu_memory_Type mem,
           *descriptor_l2 |= (1 << PAGE_4K_B_SHIFT) | (1 << PAGE_4K_C_SHIFT);
           break;
       }
-      switch(outer)
+      switch (outer)
       {
         case NON_CACHEABLE:
           break;
