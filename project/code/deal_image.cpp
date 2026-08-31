@@ -38,6 +38,7 @@ zf_driver_gpio  beep(BEEP_PATH, O_RDWR);
 uint8_t element_debug = 0; // 菜单元素测试标志
 element_reminder_t element_reminder_state;
 start_misjudge_t start_misjudge;
+bool blind_box_tast_flag = false;
 
 //=================================================== 基础循迹 =================================================
 void search_edge_init(void)
@@ -1461,6 +1462,15 @@ void judge_element(void)
         return;
     // 绕行RETURN阶段里程计数，达标后自动退出绕行
     detour.tick_return();
+    // 斑马线识别后编码器积分，2000内不判断任何元素和红色色块
+    if (zebra_line.detecte_type())
+    {
+        zebra_line.tick_encoder(encoder.left, encoder.right);
+        if (zebra_line.suppress_elements())
+            return;
+        // 超过抑制距离，清除斑马线状态，恢复其他元素判断
+        zebra_line.reset_state();
+    }
     // TURN/KEEP阶段不判断普通元素，避免补线干扰绕出过程；RETURN恢复元素判断以处理十字入口。
     if (detour.phase == DETOUR_PHASE_TURN || detour.phase == DETOUR_PHASE_KEEP)
         return;

@@ -151,15 +151,16 @@ void speed_calculate_dir(const sync_snapshot& snap)
             stop_count = 0;
         }
     }
-    else if (snap.zebra_line_copy.detecte_type()) // 斑马线停车
+    else if (blind_box_tast_flag && model_type) // 盲盒模式下模型输出后停车
     {
-        static int16_t zebra_line_count = 0;
-        zebra_line_count++;
-        if (zebra_line_count >= 400) // T = T0 * 400 = 2s
-        {
-            stop.stop_flag = 2;
-            zebra_line_count = 0;
-        }
+        left_speed.set = 0.0;
+        right_speed.set = 0.0;
+    }
+    else if (snap.zebra_line_copy.detecte_type()) // 斑马线: 激活盲盒模式
+    {
+        blind_box_tast_flag = true;
+        model_type = 0;           // 清除斑马线前的旧模型结果, 避免误触盲盒停车
+        detour.reset_state();     // 若绕行未完成则强制退出, 等待盲盒新决策
     }
     else
     {

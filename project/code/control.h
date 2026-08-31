@@ -41,6 +41,7 @@ struct motor_stop_t // 电机停止结构体（跨核共享：模型线程写入
     motor_stop_t() : stop_flag(0), finish_stop_flag(0), detect_RGB_red(false) {}
 };
 extern motor_stop_t stop;
+extern bool blind_box_tast_flag; // 盲盒任务模式标志（跨核共享：模型线程写入/速度线程读取）
 struct model_control_t // 模型控制速度结构体（跨核共享：速度线程写入/模型线程读取）
 {
     uint8_t block_x;            // 红色色块中心x坐标

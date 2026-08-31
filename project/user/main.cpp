@@ -133,7 +133,7 @@ void thread_speed_control()
             // 捕获已发布的快照，本周期内所有读取保持一致
             const sync_snapshot& snap = sync_snapshot_get_published();
             // 斑马线/十字/冲出赛道 → 停车 + 切回菜单
-            if (snap.zebra_line_copy.detecte_type() || stop.stop_flag == 2)
+            if (stop.stop_flag == 2)
             {
                 drv8701e_pwm_1.set_duty(0);
                 drv8701e_pwm_2.set_duty(0);
@@ -528,7 +528,8 @@ void thread_model()
                             detour.reset_state();
                             stop.detect_RGB_red = false;
                             reset_fast_red_size_state();
-                            model_type = 0;
+                            if (!blind_box_tast_flag)
+                                model_type = 0;
                         }
                     }
                 }

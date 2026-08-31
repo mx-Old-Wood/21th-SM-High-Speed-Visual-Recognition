@@ -102,6 +102,7 @@ void search_cross_road(void); // 搜索十字路口
 #define ZEBRA_MISJUDGE_CRUSOR       (40)        // 黑色色块误判列
 #define ZEBRA_MAX_TIMES             (9)         // 判断斑马线最大个数
 #define ZEBRA_MIN_TIMES             (4)         // 判断斑马线最小个数
+#define ZEBRA_SUPPRESS_DISTANCE     (2000)      // 斑马线识别后抑制元素判断的编码器距离
 
 enum zebra_line_type_t : uint8_t
 {
@@ -112,10 +113,14 @@ enum zebra_line_type_t : uint8_t
 struct zebra_line_t // 斑马线
 {
     zebra_line_type_t type;
-    zebra_line_t() : type(ZEBRA_NONE) {}
+    int32_t encoder_count;
+
+    zebra_line_t() : type(ZEBRA_NONE), encoder_count(0) {}
 
     bool search_type(void) const { return type == ZEBRA_SEARCH; }
     bool detecte_type(void) const { return type == ZEBRA_DETECTED; }
+    bool suppress_elements(void) const { return type == ZEBRA_DETECTED && encoder_count < ZEBRA_SUPPRESS_DISTANCE; }
+    void tick_encoder(int16_t left, int16_t right) { encoder_count += (int32_t)(left + right); }
     void start_search(void)
     {
         type = ZEBRA_SEARCH;
@@ -123,12 +128,15 @@ struct zebra_line_t // 斑马线
     void set_detecte(void)
     {
         type = ZEBRA_DETECTED;
+        encoder_count = 0;
     }
     void reset_state(void)
     {
         type = ZEBRA_NONE;
+        encoder_count = 0;
     }
 };
+extern bool blind_box_tast_flag;
 extern zebra_line_t zebra_line;
 
 void search_zebra_line(void); // 搜索斑马线
@@ -137,8 +145,8 @@ void search_zebra_line(void); // 搜索斑马线
 //=================================================== 避障 =================================================
 #define OBSTACLE_START_ROW          (75)        // 避障的起点行
 #define OBSTACLE_LOSE_LINE_ROW      (50)        // 避障的丢线行
-#define OBSTACLE_DIFFER             (10)        // 避障的误差阈值
-#define OBSTACLE_THRESHOLD          (3)         // 避障黑色像素阈值
+#define OBSTACLE_DIFFER             (8)         // 避障的误差阈值
+#define OBSTACLE_THRESHOLD          (2)         // 避障黑色像素阈值
 #define OBSTACLE_RED_PIXEL          (180)       // 避障红色色块面积阈值
 #define OBSTACLE_END_ROW            (40)        // 避障结束行
 #define OBSTACLE_DISTANCE           (3800)      // 计算退出避障的距离 20cm
